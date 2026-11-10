@@ -74,6 +74,21 @@ def _overlaps(a: tuple[int, int, int, int], b: tuple[int, int, int, int]) -> boo
     return a[0] < b[0] + b[2] and b[0] < a[0] + a[2] and a[1] < b[1] + b[3] and b[1] < a[1] + a[3]
 
 
+def detect_gaps(line: np.ndarray) -> list[tuple[tuple[int, int, int, int], float, float]]:
+    """The 7.4 detector on one line layer: (bbox x y w h, confidence, gap px) for each break found.
+
+    Shared with 7.2, which only trusts a region that is enclosed solely by the closing when a
+    line break is found on its boundary.
+    """
+    mask = rg.line_mask(line)
+    if not mask.any():
+        return []
+    ends = _endpoints(skeletonize(mask))
+    found = LineGapCheck._facing_pairs(ends)
+    found += [b for b in LineGapCheck._sealed(line, mask, ends) if not any(_overlaps(b[0], f[0]) for f in found)]
+    return found
+
+
 class LineGapCheck(Check):
     code = "LINE_GAP"
 
@@ -82,14 +97,8 @@ class LineGapCheck(Check):
         for layer, drawing in rg.iter_drawings(cut, "line"):
             line = rg.load(cut, "line", layer, drawing)
             assert line is not None
-            mask = rg.line_mask(line)
-            if not mask.any():
-                continue
             frames = cut.timesheet.frames_showing(layer, drawing)
-            ends = _endpoints(skeletonize(mask))
-            found = self._facing_pairs(ends)
-            found += [b for b in self._sealed(line, mask, ends) if not any(_overlaps(b[0], f[0]) for f in found)]
-            for bbox, conf, gap in found:
+            for bbox, conf, gap in detect_gaps(line):
                 flags.append(
                     Flag(
                         code="LINE_GAP", layer=layer, drawing=drawing, frames=frames, bbox=bbox,

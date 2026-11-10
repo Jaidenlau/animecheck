@@ -39,12 +39,17 @@ class Enclosed:
     areas: dict[int, int]
 
 
-def enclosed_areas(line_rgba: np.ndarray) -> Enclosed:
-    """SPEC 7.2 steps 1-3: close small gaps, label what is left, drop areas touching the border."""
-    k = config.MISSED_CLOSE_PX
-    closed = cv2.morphologyEx(
-        line_mask(line_rgba).astype(np.uint8), cv2.MORPH_CLOSE, np.ones((k, k), np.uint8)
-    )
+def enclosed_areas(line_rgba: np.ndarray, close_px: int | None = None) -> Enclosed:
+    """SPEC 7.2: label the free areas of the line mask and drop those touching the border.
+
+    ``close_px`` is the size of the morphological closing applied first (default
+    ``MISSED_CLOSE_PX``, so a small gap does not make the inside read as outside). Pass 0 for the
+    raw mask: areas that are enclosed with no closing at all.
+    """
+    k = config.MISSED_CLOSE_PX if close_px is None else close_px
+    closed = line_mask(line_rgba).astype(np.uint8)
+    if k > 1:
+        closed = cv2.morphologyEx(closed, cv2.MORPH_CLOSE, np.ones((k, k), np.uint8))
     n, labels, stats, _ = cv2.connectedComponentsWithStats((closed == 0).astype(np.uint8), connectivity=4)
     h, w = closed.shape
     ids: list[int] = []

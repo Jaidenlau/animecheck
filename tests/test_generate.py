@@ -105,21 +105,33 @@ def test_every_painted_pixel_is_enclosed_by_lines(cut_dir: Path) -> None:
         assert not (paint & outside).any(), f"{path.name}: paint reachable from outside the lines"
 
 
-def test_no_unpainted_enclosed_areas(cut_dir: Path) -> None:
-    """Contract for Step 4: SPEC 7.2's method must find nothing on a clean cut."""
-    for path in _all_pngs(cut_dir, "line"):
-        line = read_rgba(path)[..., 3] > 128
-        closed = cv2.morphologyEx(line.astype(np.uint8), cv2.MORPH_CLOSE, np.ones((5, 5), np.uint8))
-        n, cc, stats, _ = cv2.connectedComponentsWithStats((1 - closed).astype(np.uint8), connectivity=4)
-        covered = read_rgba(cut_dir / "paint" / path.name)[..., 3] > 0
-        covered |= read_rgba(cut_dir / "shadow" / path.name)[..., 3] > 0
-        h, w = line.shape
-        for c in range(1, n):
-            x, y, bw, bh, area = (int(v) for v in stats[c])
-            if x == 0 or y == 0 or x + bw == w or y + bh == h or area <= 30:
-                continue
-            empty = (~covered[cc == c]).mean()
-            assert empty <= 0.5, f"{path.name}: enclosed area at {(x, y, bw, bh)} is {empty:.0%} unpainted"
+def test_clean_cut_has_no_missed_paint_under_the_current_7_2_rule(cut_dir: Path) -> None:
+    """SPEC 7.2: zero flags on a clean cut. The generator's narrow slits must stay (real figures have
+    them); 7.2 handles them, the geometry is not changed to dodge the check."""
+    from animecheck.checks.missed_paint import MissedPaintCheck
+
+    assert MissedPaintCheck().run(load_cut(cut_dir)) == []
+
+
+@pytest.fixture(scope="module")
+def full_cut(tmp_path_factory: pytest.TempPathFactory) -> Path:
+    return generate_cut(tmp_path_factory.mktemp("full") / "cut_001", GenerateParams(seed=1))
+
+
+def test_full_size_cut_keeps_its_narrow_slits_and_still_has_no_missed_paint(full_cut: Path) -> None:
+    from animecheck.checks import _regions as rg
+    from animecheck.checks.missed_paint import MissedPaintCheck
+
+    cut = load_cut(full_cut)
+    slit_drawings = 0
+    for layer, d in rg.iter_drawings(cut, "line"):
+        line = read_rgba(cut.path_for("line", layer, d))  # type: ignore[arg-type]
+        strict = rg.enclosed_areas(line, close_px=0)
+        closed = rg.enclosed_areas(line)
+        only = np.isin(closed.labels, closed.ids) & ~np.isin(strict.labels, strict.ids)
+        slit_drawings += bool(only.any())
+    assert slit_drawings >= 1, "the generator no longer produces enclosed-only-by-closing slits"
+    assert MissedPaintCheck().run(cut) == []
 
 
 def test_no_stray_specks_on_clean_cut(cut_dir: Path) -> None:

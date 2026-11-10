@@ -123,3 +123,14 @@ def test_refuses_to_write_over_or_inside_the_original(tmp_path: Path, where: str
     with pytest.raises(ValueError):
         fix_cut(src, out)
     assert not (src / "fixed").exists()
+
+
+def test_area_sealed_by_a_line_gap_is_flagged_but_never_auto_filled(tmp_path: Path) -> None:
+    from tests.fixtures.builder import blank
+    from tests.test_missed_paint import _chamber
+
+    src = write_cut(tmp_path / "src", line={"0001": _chamber("gap")}, paint={"0001": blank()})
+    assert [f.confidence for f in MissedPaintCheck().run(load_cut(src))] == [0.7]
+    log = fix_cut(src, tmp_path / "out")
+    assert log.fixes == []
+    assert "below" in log.unfixed[0].reason

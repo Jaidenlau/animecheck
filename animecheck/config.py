@@ -129,8 +129,13 @@ MISSED_MIN_BLOB_PX: int = 30
 MISSED_ERODE_PX: int = 1
 # Painted means alpha at or above this on the paint, shadow or highlight layer.
 MISSED_PAINTED_ALPHA_MIN: int = 128
+# (a) areas enclosed with no closing: 0.95 when the blob is the whole area, 0.75 when it is part of one.
+# Keep 0.75 below FIX_FILL_MIN_CONFIDENCE: section 8.2 must never auto-fill a hole inside a painted area.
 MISSED_FULL_CONFIDENCE: float = 0.95
 MISSED_PARTIAL_CONFIDENCE: float = 0.75
+# (b) areas enclosed only by the closing, reported only when 7.4 finds a line break on their boundary.
+# Below FIX_FILL_MIN_CONFIDENCE, so never auto-filled.
+MISSED_SEALED_CONFIDENCE: float = 0.7
 # Unpainted blob over this is a retake (high severity); under it is low.
 MISSED_HIGH_SEVERITY_PX: int = 200
 
