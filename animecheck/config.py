@@ -135,7 +135,11 @@ MISSED_PARTIAL_CONFIDENCE: float = 0.75
 MISSED_HIGH_SEVERITY_PX: int = 200
 
 # 7.3 dust
-DUST_MAX_AREA_PX: int = 12  # components below this are specks
+# Area under 100 px (was 12): the injector's specks are 2 to 10 px wide, up to ~78 px in area.
+DUST_MAX_AREA_PX: int = 100  # components below this are specks
+# ...and compact: an isolated 31x3 px strand has area 93 but is line art (a hair strand), not a speck.
+# Injected specks are at most 10 px wide, so 12 leaves recall untouched.
+DUST_MAX_SIDE_PX: int = 12
 DUST_REAL_LINE_MIN_PX: int = 100  # components above this are real line art
 DUST_LINE_MARGIN_PX: float = 6.0  # real art has small marks (eyelashes); keep clear of it
 DUST_LINE_CONFIDENCE: float = 0.9
@@ -149,6 +153,9 @@ FRAME_ORDER_UNREFERENCED_CONFIDENCE: float = 0.9
 FRAME_ORDER_GAP_CONFIDENCE: float = 0.6
 FRAME_ORDER_DUPLICATE_CONFIDENCE: float = 1.0
 FRAME_ORDER_IDENTICAL_CONFIDENCE: float = 0.8
+# Numbers going down in sheet order usually means a swap, but a looped cycle (1 2 3 1 2 3) does too.
+# Low severity at the minimum reported confidence, so it asks for a look and never claims a retake.
+FRAME_ORDER_NOT_ASCENDING_CONFIDENCE: float = 0.6
 
 # 7.8 flicker
 # Regions in neighbouring drawings are "the same region" above this overlap (IoU). SPEC 7.8.

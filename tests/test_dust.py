@@ -34,3 +34,23 @@ def test_small_mark_within_6_px_of_a_line_is_not_flagged() -> None:
 
 def test_tiny_paint_island_inside_a_painted_cell_is_not_dust() -> None:
     assert run("island_in_cell") == []
+
+
+def test_threshold_is_area_under_100_px() -> None:
+    from animecheck import config
+
+    assert config.DUST_MAX_AREA_PX == 100  # SPEC 7.3: injector specks go up to about 78 px in area
+
+
+def test_long_thin_strand_under_100_px_is_not_dust_but_a_10px_speck_is() -> None:
+    import numpy as np
+
+    from animecheck.checks.dust import _is_speck
+
+    def stat(w: int, h: int, area: int) -> np.ndarray:
+        return np.array([0, 0, w, h, area])
+
+    assert not _is_speck(stat(31, 3, 93))  # the strand_alone fixture shape
+    assert _is_speck(stat(10, 10, 78))  # biggest injected speck
+    assert _is_speck(stat(2, 2, 4))
+    assert not _is_speck(stat(10, 10, 100))

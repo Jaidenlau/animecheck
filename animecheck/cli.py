@@ -7,6 +7,14 @@ from typing import Annotated, Optional
 
 import typer
 
+from animecheck import config
+from animecheck.checks.runner import run_all
+from animecheck.eval.score import format_table, score_folders
+from animecheck.io.cut_folder import CutFormatError, load_cut
+from animecheck.report.html import write_html
+from animecheck.report.json_out import report_to_json
+from animecheck.schemas import Flag
+
 from animecheck.synthetic.evalset import make_evalset as build_evalset
 from animecheck.synthetic.generate import GenerateParams, default_cut_id, generate_cut
 from animecheck.synthetic.inject import InjectionError, inject_errors
@@ -83,3 +91,48 @@ def make_evalset(
         typer.echo(str(e), err=True)
         raise typer.Exit(1) from e
     typer.echo(f"Wrote {len(pairs)} clean cuts and {len(pairs)} broken cuts to {out}")
+
+
+@app.command("check")
+def check_cmd(
+    cut: Annotated[Path, typer.Argument(help="Cut folder to check (never modified).")],
+    out: Annotated[Path, typer.Option("--out", help="Report file to write; report.json goes next to it.")] = Path("report.html"),
+) -> None:
+    """Run every check on a cut and write the HTML and JSON report."""
+    try:
+        loaded = load_cut(cut)
+    except CutFormatError as e:
+        typer.echo(str(e), err=True)
+        raise typer.Exit(1) from e
+    report = run_all(loaded)
+    html_path = write_html(out, loaded, report)
+    json_path = html_path.with_suffix(".json")
+    json_path.write_text(report_to_json(report), encoding="utf-8")
+    shown = [f for f in report.flags if f.confidence >= config.REPORT_MIN_CONFIDENCE]
+    by_sev = {s: sum(f.severity == s for f in shown) for s in ("high", "medium", "low")}
+    typer.echo(
+        f"{len(shown)} problems found: {by_sev['high']} high, {by_sev['medium']} medium, {by_sev['low']} low "
+        f"({len(report.flags) - len(shown)} low-confidence). {report.seconds:.1f}s"
+    )
+    typer.echo(f"Report: {html_path}  JSON: {json_path}")
+
+
+def _flags_for(folder: Path) -> list[Flag]:
+    return run_all(load_cut(folder)).flags
+
+
+@app.command("eval")
+def eval_cmd(
+    dir: Annotated[Path, typer.Option("--dir", help="Folder holding *_broken cuts with truth.json (and clean siblings).")],
+) -> None:
+    """Check every *_broken cut, score against truth.json, and print precision and recall."""
+    broken = sorted(dir.glob("*_broken"))
+    if not broken:
+        typer.echo(f"no *_broken folders under {dir}", err=True)
+        raise typer.Exit(1)
+    typer.echo(format_table(score_folders(dir, _flags_for)))
+    clean = [p for p in sorted(dir.glob("cut_*")) if p.is_dir() and not p.name.endswith("_broken")]
+    if clean:
+        noisy = {p.name: n for p in clean if (n := sum(f.confidence >= config.REPORT_MIN_CONFIDENCE for f in _flags_for(p)))}
+        total = sum(noisy.values())
+        typer.echo(f"\nClean cuts: {total} flags across {len(clean)} cuts" + (f" {noisy}" if noisy else " (required: 0)"))

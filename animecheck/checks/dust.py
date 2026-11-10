@@ -16,6 +16,14 @@ def _components(mask: np.ndarray) -> tuple[int, np.ndarray, np.ndarray]:
     return n, labels, stats
 
 
+def _is_speck(stat: np.ndarray) -> bool:
+    """Small in area and compact: long thin marks are line art, not dust."""
+    return (
+        int(stat[cv2.CC_STAT_AREA]) < config.DUST_MAX_AREA_PX
+        and max(int(stat[cv2.CC_STAT_WIDTH]), int(stat[cv2.CC_STAT_HEIGHT])) <= config.DUST_MAX_SIDE_PX
+    )
+
+
 class DustCheck(Check):
     code = "DUST"
 
@@ -32,7 +40,7 @@ class DustCheck(Check):
             dist = cv2.distanceTransform((~real).astype(np.uint8), cv2.DIST_L2, 3)
 
             for i in range(1, n):
-                if stats[i, cv2.CC_STAT_AREA] < config.DUST_MAX_AREA_PX and dist[labels == i].min() > config.DUST_LINE_MARGIN_PX:
+                if _is_speck(stats[i]) and dist[labels == i].min() > config.DUST_LINE_MARGIN_PX:
                     flags.append(self._flag("line", layer, drawing, frames, stats[i], config.DUST_LINE_CONFIDENCE))
 
             paint = rg.load(cut, "paint", layer, drawing)
@@ -42,7 +50,7 @@ class DustCheck(Check):
             inside_any = np.isin(enclosed.labels, enclosed.ids)
             pn, plabels, pstats = _components(paint[..., 3] > config.DUST_PAINT_ALPHA_MIN)
             for i in range(1, pn):
-                if pstats[i, cv2.CC_STAT_AREA] >= config.DUST_MAX_AREA_PX:
+                if not _is_speck(pstats[i]):
                     continue
                 m = plabels == i
                 if inside_any[m].any() or dist[m].min() <= config.DUST_LINE_MARGIN_PX:

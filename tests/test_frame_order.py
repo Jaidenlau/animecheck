@@ -87,3 +87,26 @@ def test_blank_line_layers_are_not_called_identical(tmp_path: Path) -> None:
         timesheet=sheet({1: "0001", 2: "0002"}),
     )
     assert run(root) == []
+
+
+def test_swapped_numbers_on_the_sheet_are_flagged_low_060(tmp_path: Path) -> None:
+    nums = ["0001", "0002", "0003", "0004", "0005", "0006"]
+    # 0004 and 0005 swapped on the sheet; each drawing held on 2s
+    shown = ["0001", "0002", "0003", "0005", "0004", "0006"]
+    rows = {2 * i + k + 1: n for i, n in enumerate(shown) for k in (0, 1)}
+    (flag,) = run(make(tmp_path, nums, rows))
+    assert (flag.code, flag.layer, flag.drawing) == ("FRAME_ORDER", "A", "0004")
+    assert (flag.severity, flag.confidence, flag.frames) == ("low", 0.6, [9, 10])
+    assert "A_0005" in flag.message_en and "not ascending" in flag.message_en
+    assert flag.bbox is None
+
+
+def test_holds_and_ascending_order_are_not_flagged(tmp_path: Path) -> None:
+    rows = {1: "0001", 2: "0001", 3: "0001", 4: "0002", 5: "0003", 6: "0003"}
+    assert run(make(tmp_path, ["0001", "0002", "0003"], rows)) == []
+
+
+def test_a_looped_cycle_is_flagged_but_only_low_confidence(tmp_path: Path) -> None:
+    rows = {1: "0001", 2: "0002", 3: "0003", 4: "0001", 5: "0002", 6: "0003"}
+    flags = run(make(tmp_path, ["0001", "0002", "0003"], rows))
+    assert [(f.drawing, f.severity, f.confidence) for f in flags] == [("0001", "low", 0.6)]

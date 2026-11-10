@@ -40,6 +40,8 @@ class FrameOrderCheck(Check):
             flags += self._unreferenced(layer, referenced, on_disk)
             flags += self._gaps(layer, set(referenced) | set(on_disk))
             flags += self._identical(cut, layer)
+            if layer in cut.timesheet.layers:
+                flags += self._not_ascending(cut, layer)
         flags += self._duplicates(cut)
         return flags
 
@@ -137,6 +139,30 @@ class FrameOrderCheck(Check):
                         en=f"{layer}_{first} and {layer}_{d} are identical, possible wrong export.",
                         expected="different line art for different drawing numbers",
                         found=f"{layer}_{d} pixel-identical to {layer}_{first}",
+                    )
+                )
+        return out
+
+    # -- 7 ------------------------------------------------------------------
+    def _not_ascending(self, cut: Cut, layer: str) -> list[Flag]:
+        """Drawing numbers should rise in sheet order. A number lower than the one before it is
+        flagged (low confidence: a looped cycle also goes down). Holds on the same drawing are ignored."""
+        runs: list[str] = []
+        for frame in cut.timesheet.frames:
+            d = cut.timesheet.rows[frame].get(layer)
+            if d is not None and (not runs or runs[-1] != d):
+                runs.append(d)
+        out: list[Flag] = []
+        for prev, d in zip(runs, runs[1:]):
+            if int(d) < int(prev):
+                frames = cut.timesheet.frames_showing(layer, d)
+                out.append(
+                    self._flag(
+                        layer, d, frames, "low", config.FRAME_ORDER_NOT_ASCENDING_CONFIDENCE,
+                        ja=f"{layer}_{d} が {layer}_{prev} の後にあります（{_ranges_ja(frames)}）。番号が昇順ではありません（ループ作画なら問題ありません）",
+                        en=f"{layer}_{d} follows {layer}_{prev} on frames {_ranges_en(frames)}: numbers are not ascending in sheet order (possible swap; ignore for a loop).",
+                        expected=f"drawing numbers ascending in sheet order, after {layer}_{prev}",
+                        found=f"{layer}_{d} after {layer}_{prev}",
                     )
                 )
         return out
