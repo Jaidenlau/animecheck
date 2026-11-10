@@ -217,3 +217,13 @@ LOW_CONFIDENCE_NOTE: dict[str, str] = {
     "ja": "（別に低信頼度 {n}件）",
     "en": " (plus {n} low-confidence)",
 }
+
+
+# ---------------------------------------------------------------------------
+# Evaluation (SPEC section 10)
+# ---------------------------------------------------------------------------
+
+# A flag hits a truth error when their boxes overlap by at least this fraction of the SMALLER box.
+# SPEC 6 says "overlaps the truth box by at least 30%"; measuring against the smaller box keeps a
+# tight flag inside a large truth region (or a loose flag around a speck) from being a miss.
+EVAL_MIN_OVERLAP: float = 0.3
