@@ -162,6 +162,27 @@ FRAME_ORDER_IDENTICAL_CONFIDENCE: float = 0.8
 # Low severity at the minimum reported confidence, so it asks for a look and never claims a retake.
 FRAME_ORDER_NOT_ASCENDING_CONFIDENCE: float = 0.6
 
+# 7.7 registration (jump-and-jump-back on the figure's position track)
+REG_BLUR_SIGMA_PX: float = 2.0  # blur of the line alpha before phase correlation
+REG_MIN_RESPONSE: float = 0.2  # weaker correlation peaks are treated as "no estimate" (clean cuts give 0.7+)
+REG_MIN_DRAWINGS: int = 5  # a cubic through four neighbours needs at least five drawings
+REG_JUMP_MIN_PX: float = 3.0  # off the neighbours' trend by at least this much (SPEC: 3 px)
+REG_BACK_MAX_COS: float = -0.5  # the next drawing's residual must point back against the jump
+# ...and be at least this fraction of it. A real shift s echoes about 2s/3 on both sides. A step in
+# position (ordinary fast animation) echoes only about 0.3 on one side and a blip at the second
+# drawing about 0.3 as well, so 0.3 would let both through.
+REG_BACK_MIN_RATIO: float = 0.5
+# An axis is judged only if the lower quartile of its residuals is small. A smooth axis leaves
+# 0.1 to 2.4 px (2.3 with several injected shifts in the track; a median would reach 33 px); the
+# bouncing ball's y axis leaves 8.6 px or more. The lower quartile survives several blips in a
+# track; the median does not.
+REG_SMOOTH_P25_PX: float = 6.0
+# The residuals within two drawings of a candidate must be almost entirely one jump and its echo.
+# Swept on the evalset at jump 3 px: 0.6 gives 9 hits and 3 false alarms (neighbours of a real
+# shift blamed instead); 0.85 gives 7 hits and none; 0.92 gives 4 hits. Precision comes first.
+REG_MIN_EXPLAINED: float = 0.85
+REG_CONFIDENCE: float = 0.85
+
 # 7.8 flicker
 # Regions in neighbouring drawings are "the same region" above this overlap (IoU). SPEC 7.8.
 FLICKER_MATCH_IOU: float = 0.5

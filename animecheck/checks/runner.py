@@ -12,6 +12,7 @@ from animecheck.checks.frame_order import FrameOrderCheck
 from animecheck.checks.line_gaps import LineGapCheck
 from animecheck.checks.missed_paint import MissedPaintCheck
 from animecheck.checks.palette import PaletteCheck
+from animecheck.checks.registration import RegistrationCheck
 from animecheck.checks.trace_lines import TraceLinesCheck
 from animecheck.checks.wrong_layer import WrongLayerCheck
 from animecheck.report.json_out import build_report
@@ -27,6 +28,7 @@ ALL_CHECKS: tuple[type[Check], ...] = (
     WrongLayerCheck,
     TraceLinesCheck,
     LineGapCheck,
+    RegistrationCheck,
 )
 
 

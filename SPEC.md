@@ -284,14 +284,17 @@ Method:
 
 Goal: a drawing shifted relative to where it should be.
 
+Real animation moves, so a drawing is never judged by how far it moved. It is judged by whether it sits where its neighbours say it should: the jump-and-jump-back rule.
+
 Method:
 
-1. Where the timesheet holds the same drawing across consecutive frames, nothing to check (same file). Where consecutive frames show different drawings, compute the shift between their line layers using `cv2.phaseCorrelate` on the blurred alpha masks.
-2. A shift above 15% of the frame width between consecutive drawings is suspicious: flag REGISTRATION, confidence 0.6. Real animation moves, so this is low confidence by design.
-3. Stronger signal: if layer B (background-ish or static element) shifts while the timesheet says it's held, or if a drawing's bounding box jumps and then jumps back on the next drawing, confidence 0.85.
-4. Later (real files): peg-hole detection for scanned drawings, which makes this exact.
+1. Take the drawings that are on the timesheet and have a line file, in drawing-number order (motion belongs to the drawings; a swapped sheet is 7.6's finding). Between each consecutive pair compute the shift of the figure with `cv2.phaseCorrelate` on the blurred line alpha (Gaussian sigma 2 px, Hanning window). Peaks weaker than 0.2 count as "no estimate" and the layer is skipped. Add the shifts up to get a position for every drawing. Fewer than five drawings: not judged.
+2. For each drawing compute the residual: its position minus the cubic through the four nearest other drawings (by drawing number, so a missing drawing is only a longer step), evaluated at that drawing. Smooth motion, acceleration and direction reversals fit a cubic and leave almost nothing. A shift s at one drawing leaves s at that drawing and about -2s/3 at each neighbour.
+3. A drawing is flagged REGISTRATION, confidence 0.85, severity high, when all hold: its jump is 3 px or more; the residuals around it (within two drawings) are almost entirely that one jump and its echo (at least 85% of their energy, fit by least squares to the pattern the cubic's own weights predict); the drawing before and the drawing after both jump back against it by at least half its size; and no neighbour fits the pattern better. A move that stays (a step in position) echoes only about a third on one side and is not flagged.
+4. Guards: only drawings with two neighbours on each side are judged (the first two and the last two serve only as the neighbours that must jump back, since a one-sided cubic cannot tell the shifted drawing from its neighbour). Each axis is judged only if its own motion is smooth (lower quartile of its residuals at most 6 px): a bouncing ball moves smoothly in x and kinks in y, so only x is used for it.
+5. Not built in v0: the 15%-of-frame-width rule (confidence 0.6; real animation moves, so it is mostly noise) and a static-layer shift rule. Later (real files): peg-hole detection for scanned drawings, which makes this exact.
 
-Note: the injector's shifts (3 to 12 px) are far below the 15% rule in step 2, so v0 treats REGISTRATION as best effort (Section 10). The jump-and-jump-back rule in step 3 is the path to catching them.
+v0 on the synthetic evalset: no flags on clean cuts and no false alarms on the broken ones, at a recall of about 0.3. The injector's 3 to 12 px shifts are far below the old 15% rule, and shifts on the first and last drawings or on a bouncing ball's y axis cannot be seen at all, so REGISTRATION stays best effort (Section 10).
 
 ### 7.8 Flicker check (ちらつき)
 
