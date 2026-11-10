@@ -14,7 +14,7 @@ from typer.testing import CliRunner
 from animecheck.cli import app
 from animecheck.io.cut_folder import load_cut, read_rgba
 from animecheck.synthetic.generate import GenerateParams, build_palette, generate_cut
-from animecheck.synthetic.inject import CODES, InjectionError, _shift, inject_errors
+from animecheck.synthetic.inject import CODES, InjectionError, _de, _shift, inject_errors
 from animecheck.synthetic.truth import Truth, TruthError, load_truth
 
 PAL = build_palette()
@@ -82,14 +82,39 @@ def test_deterministic_per_seed(clean: Path, broken: tuple[Path, Truth], tmp_pat
     assert _digest(tmp_path / "other") != _digest(out)
 
 
-def test_wrong_color(clean: Path, broken: tuple[Path, Truth]) -> None:
+def test_wrong_color_is_always_off_palette(clean: Path, broken: tuple[Path, Truth]) -> None:
     out, truth = broken
+    palette_cols = [c for p in PAL.parts for c in (p.normal, p.shadow, p.highlight) if c is not None]
     for e in _by_code(truth, "WRONG_COLOR"):
         old, new = _crop(_plane(clean, "paint", e), e.bbox), _crop(_plane(out, "paint", e), e.bbox)
         changed = np.any(old != new, axis=2)
         assert changed.sum() >= 300
-        assert len({tuple(int(v) for v in c) for c in new[changed][:, :3]}) == 1
-        assert tuple(int(v) for v in old[changed][0][:3]) == next(p.normal for p in PAL.parts if p.name == e.part)
+        new_cols = {tuple(int(v) for v in c) for c in new[changed][:, :3]}
+        assert len(new_cols) == 1
+        (colour,) = new_cols
+        orig = tuple(int(v) for v in old[changed][0][:3])
+        assert orig == next(p.normal for p in PAL.parts if p.name == e.part)
+        assert 4.0 <= _de(orig, colour) <= 12.0
+        assert all(_de(c, colour) >= 4.0 for c in palette_cols), "must not be near any palette colour"
+        assert colour not in NORMALS | SHADOWS
+
+
+@pytest.mark.parametrize("seed", range(1, 9))
+def test_wrong_color_off_palette_across_seeds(clean: Path, tmp_path: Path, seed: int) -> None:
+    truth = inject_errors(clean, tmp_path / "b", n_errors=20, seed=seed)
+    palette_cols = [c for p in PAL.parts for c in (p.normal, p.shadow, p.highlight) if c is not None]
+    for e in _by_code(truth, "WRONG_COLOR"):
+        old, new = _crop(_plane(clean, "paint", e), e.bbox), _crop(_plane(tmp_path / "b", "paint", e), e.bbox)
+        changed = np.any(old != new, axis=2)
+        (colour,) = {tuple(int(v) for v in c) for c in new[changed][:, :3]}
+        assert all(_de(c, colour) >= 4.0 for c in palette_cols)
+        assert "off-palette" in e.note
+
+
+def test_cross_part_colour_is_a_flicker_not_a_wrong_color(broken: tuple[Path, Truth]) -> None:
+    _, truth = broken
+    assert all("shows" not in e.note for e in _by_code(truth, "WRONG_COLOR"))
+    assert all("colour on this drawing only" in e.note for e in _by_code(truth, "FLICKER"))
 
 
 def test_missed_paint(clean: Path, broken: tuple[Path, Truth]) -> None:

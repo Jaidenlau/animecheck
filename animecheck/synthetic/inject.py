@@ -8,6 +8,7 @@ Placement rules keep errors independent so the evaluator can score checks cleanl
   their drawing exclusively;
 * the neighbours of a FLICKER drawing are protected from other paint-changing errors so the
   X, Y, X colour pattern is real;
+* WRONG_COLOR is always an off-palette colour; a valid colour from another part is a FLICKER;
 * any two errors on one drawing keep their boxes apart, and at most three share a drawing.
 """
 
@@ -237,13 +238,9 @@ class _Injector:
                 if not self._free(key, box):
                     continue
                 orig = next(p.normal for p in self.palette.parts if p.name == part)
-                if self.rng.random() < 0.5:
-                    others = [p for p in self.palette.parts if p.name != part]
-                    other = others[int(self.rng.integers(len(others)))]
-                    new, note = other.normal, f"recoloured to {other.name} normal"
-                else:
-                    new, de = self._off_colour(orig)
-                    note = f"recoloured to off colour, dE {de:.1f}"
+                # Off-palette only: a valid colour from another part is a FLICKER, not a WRONG_COLOR.
+                new, de = self._off_colour(orig)
+                note = f"recoloured to off-palette colour, dE {de:.1f}"
                 self.ws.edit("paint", layer, d)[mask, :3] = new
                 self._record(key, box)
                 return TruthError(code="WRONG_COLOR", layer=layer, drawing=d, bbox=box, part=part, note=note,
