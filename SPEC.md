@@ -77,6 +77,8 @@ animecheck/
   synthetic/
     generate.py        makes clean test cuts
     inject.py          breaks them in known ways, writes ground truth
+    truth.py           truth.json model (Truth, TruthError)
+    evalset.py         N clean cuts plus broken versions for eval
   eval/
     score.py           precision and recall per check against ground truth
 cli.py                 typer app: check, fix, eval, generate, inject
@@ -175,7 +177,7 @@ Use Pillow's ImageDraw for shapes. Draw lines on their own transparent image; dr
 |---|---|---|
 | WRONG_COLOR | 色違い | Recolours one part's region on one drawing to an off-palette colour: ΔE 4 to 12 from the original and at least ΔE 4 from every colour in the colour model. Never to another part's palette colour (that is a FLICKER case) |
 | MISSED_PAINT | 塗り残し | Erases paint inside an enclosed region (full part or a blob 50 to 2000 px) |
-| DUST | ゴミ | Adds 1 to 8 specks (2 to 10 px) on line or paint layer away from existing lines |
+| DUST | ゴミ | Adds 1 to 8 specks, each 2 to 10 px wide (up to about 78 px in area), in a cluster on the line or paint layer, at least 14 px from any existing pixel |
 | LINE_GAP | 線切れ | Erases a 3 to 10 px segment of a line, and optionally lets paint leak through |
 | WRONG_LAYER | レイヤー違い | Moves a shadow blob onto the paint layer, or paints a normal colour onto the shadow layer |
 | FRAME_ORDER | 番号違い | Swaps two drawing numbers, deletes a drawing referenced by the timesheet, or adds an unreferenced drawing |
@@ -194,6 +196,8 @@ Use Pillow's ImageDraw for shapes. Draw lines on their own transparent image; dr
   ]
 }
 ```
+
+Optional extra fields, omitted from the JSON when empty: `plane` (line, paint or shadow: where the damage is), `frames` (timesheet frames affected), `drawings` (every drawing involved, e.g. both halves of a swap; `drawing` is the lower number) and `boxes` (one corner-format box per speck for DUST, where `bbox` is their union). The model is `animecheck/synthetic/truth.py`. FRAME_ORDER "swaps two drawing numbers" means the two numbers are exchanged on the timesheet (7.6 rule 7 catches it).
 
 A flag counts as a hit if its code, layer and drawing match and its box overlaps the truth box by at least 30% (`EVAL_MIN_OVERLAP` in `config.py`), or (for frame-level errors like FRAME_ORDER, which have no box) if the drawing matches. Overlap is the intersection area divided by the area of the smaller of the two boxes. Box conventions: `truth.json` boxes are corners `[x0, y0, x1, y1]`; Flag boxes are `(x, y, w, h)`. The scorer converts.
 
@@ -238,11 +242,11 @@ Goal: stray specks that shouldn't be there.
 
 Method:
 
-1. On the line layer: connected components of the alpha mask. Any component with area under 12 px whose distance to the nearest component larger than 100 px is more than 6 px is dust. Confidence 0.9.
-2. On the paint layer: opaque components under 12 px that are not inside any enclosed area from 7.2. Confidence 0.85.
+1. On the line layer: connected components of the alpha mask. Any component with area under 100 px and no side longer than 12 px, whose distance to the nearest component larger than 100 px is more than 6 px, is dust. Confidence 0.9.
+2. On the paint layer: opaque components with area under 100 px and no side longer than 12 px that are not inside any enclosed area from 7.2. Confidence 0.85.
 3. Severity medium.
 
-Guards: don't flag anything within 6 px of a real line, since real line art has small intentional marks (eye highlights, eyelashes). Tune on the synthetic clean cut until it produces zero dust flags.
+Guards: don't flag anything within 6 px of a real line, since real line art has small intentional marks (eye highlights, eyelashes). The 12 px side limit keeps an isolated thin strand (a hair strand can be under 100 px in area) from being called dust. Tune on the synthetic clean cut until it produces zero dust flags. (The area limit was 12 px; it was raised to 100 because injected specks reach about 78 px.)
 
 ### 7.4 Line gap check (線切れ)
 
@@ -275,6 +279,7 @@ Method:
 4. Numbering gaps (0005 then 0007 with no 0006 anywhere): low, confidence 0.6, since some studios skip numbers on purpose.
 5. Duplicate files for one number (e.g., A_0005.png and A_0005 (1).png): high, 1.0.
 6. Visual duplicate: two different drawing numbers whose line layers are pixel-identical: medium, 0.8, "A_0004 and A_0005 are identical, possible wrong export."
+7. Not ascending in sheet order: walking the frames in order and ignoring holds (the same drawing on consecutive frames), a drawing number lower than the one before it is flagged on the lower drawing and its frames: low, confidence 0.6, "A_0004 follows A_0005 on frames 9 to 10: numbers are not ascending in sheet order." This is how a swapped pair shows up. It is deliberately weak: a looped cycle (1 2 3 1 2 3) also goes down, and the message says to ignore it for loops.
 
 ### 7.7 Registration check (ズレ)
 
@@ -286,6 +291,8 @@ Method:
 2. A shift above 15% of the frame width between consecutive drawings is suspicious: flag REGISTRATION, confidence 0.6. Real animation moves, so this is low confidence by design.
 3. Stronger signal: if layer B (background-ish or static element) shifts while the timesheet says it's held, or if a drawing's bounding box jumps and then jumps back on the next drawing, confidence 0.85.
 4. Later (real files): peg-hole detection for scanned drawings, which makes this exact.
+
+Note: the injector's shifts (3 to 12 px) are far below the 15% rule in step 2, so v0 treats REGISTRATION as best effort (Section 10). The jump-and-jump-back rule in step 3 is the path to catching them.
 
 ### 7.8 Flicker check (ちらつき)
 
@@ -347,7 +354,7 @@ DUST          60        55     5       4             0.93       0.92
 
 **v0 targets (synthetic):** precision ≥ 0.9 and recall ≥ 0.9 for WRONG_COLOR, MISSED_PAINT, DUST, FRAME_ORDER, WRONG_LAYER, TRACE_LEFT. Best effort for LINE_GAP, REGISTRATION, FLICKER.
 
-Run eval on at least 10 generated cuts with different seeds, 20 injected errors each, so the numbers mean something.
+Run eval on at least 10 generated cuts with different seeds, 20 injected errors each, so the numbers mean something. `animecheck make-evalset --seeds 10 --errors 20 --out synthetic/evalset` writes them as `cut_NNN` (clean) and `cut_NNN_broken` (injected, with `truth.json`); generation seed *i* is paired with injection seed *i* + 6. After the table, `eval` prints how many flags the clean cuts produced, which must be 0.
 
 This harness is what you imagined as "training." It isn't training a model. It's proving the checker works and tuning thresholds. Keep it forever; every new file format and every real cut gets added to it.
 
