@@ -176,6 +176,17 @@ def build_all(out: Path) -> None:
     fill(s, (15, 15, 30, 25), SKIN)
     write_cut(out / "normal_colour_on_shadow", shadow={"0001": s})
 
+    for name, rgb, box in (
+        ("trace_red", (255, 0, 0), (18, 20, 25, 22)),  # 8x3 = 24 px
+        ("trace_blue", (0, 0, 255), (18, 20, 25, 22)),
+        ("trace_near_red", (250, 10, 10), (18, 20, 25, 22)),  # not pure, still within dE 10
+        ("trace_short", (255, 0, 0), (18, 20, 22, 22)),  # 5x3 = 15 px: "over 15" is required
+        ("trace_dark_brown", (60, 30, 30), (18, 20, 25, 22)),  # a dark line colour variant: not a trace colour
+    ):
+        ln = clean_line()
+        fill(ln, box, rgb)
+        write_cut(out / name, line={"0001": ln})
+
     p = clean_paint()
     erase(p, (38, 28, 43, 33))
     fill(p, (40, 30, 41, 31), SHIRT)  # 2x2 island inside an enclosed, painted cell

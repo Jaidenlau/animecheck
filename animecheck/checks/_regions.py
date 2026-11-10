@@ -115,3 +115,8 @@ def nearest(color: RGB, entries: list[PaletteEntry]) -> tuple[PaletteEntry, floa
     de = deltaE_ciede2000(_lab([color]), _lab([e.rgb for e in entries]))
     i = int(np.argmin(de))
     return entries[i], float(de[i])
+
+
+def delta_e_matrix(colors: list[RGB], refs: list[RGB]) -> np.ndarray:
+    """CIEDE2000 between every colour and every reference: shape (len(colors), len(refs))."""
+    return deltaE_ciede2000(_lab(colors)[:, None, :], _lab(refs)[None, :, :])

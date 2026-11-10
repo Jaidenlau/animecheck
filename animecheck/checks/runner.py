@@ -11,6 +11,8 @@ from animecheck.checks.flicker import FlickerCheck
 from animecheck.checks.frame_order import FrameOrderCheck
 from animecheck.checks.missed_paint import MissedPaintCheck
 from animecheck.checks.palette import PaletteCheck
+from animecheck.checks.trace_lines import TraceLinesCheck
+from animecheck.checks.wrong_layer import WrongLayerCheck
 from animecheck.report.json_out import build_report
 from animecheck.schemas import Cut, Report
 
@@ -21,6 +23,8 @@ ALL_CHECKS: tuple[type[Check], ...] = (
     DustCheck,
     FrameOrderCheck,
     FlickerCheck,
+    WrongLayerCheck,
+    TraceLinesCheck,
 )
 
 

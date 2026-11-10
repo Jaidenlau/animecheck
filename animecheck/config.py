@@ -228,3 +228,13 @@ LOW_CONFIDENCE_NOTE: dict[str, str] = {
 # SPEC 6 says "overlaps the truth box by at least 30%"; measuring against the smaller box keeps a
 # tight flag inside a large truth region (or a loose flag around a speck) from being a miss.
 EVAL_MIN_OVERLAP: float = 0.3
+
+# 7.5 wrong layer
+WRONG_LAYER_CONFIDENCE: float = 0.9
+
+# 7.9 trace lines
+# A line-layer colour this close to a palette trace colour is a leftover trace line. SPEC 7.9.
+TRACE_DELTA_E: float = 10.0
+# Components must be larger than this; shorter marks are dust's business.
+TRACE_MIN_PX: int = 15
+TRACE_CONFIDENCE: float = 0.9
