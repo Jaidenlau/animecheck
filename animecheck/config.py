@@ -123,14 +123,15 @@ PALETTE_FAR_CONFIDENCE: float = 0.95
 # 7.2 missed paint
 # Closing kernel: a gap of up to 3 px must not make the inside of a figure read as outside.
 MISSED_CLOSE_PX: int = 5
-MISSED_MIN_AREA_PX: int = 30
-# Fraction of an enclosed area that must be unpainted before it is flagged.
-MISSED_MIN_FRACTION: float = 0.5
+# Unpainted blobs smaller than this (after the 1 px erosion below) are ignored. SPEC 7.2.
+MISSED_MIN_BLOB_PX: int = 30
+# Erode the unpainted mask by this many px so slivers along line edges vanish.
+MISSED_ERODE_PX: int = 1
 # Painted means alpha at or above this on the paint, shadow or highlight layer.
 MISSED_PAINTED_ALPHA_MIN: int = 128
 MISSED_FULL_CONFIDENCE: float = 0.95
 MISSED_PARTIAL_CONFIDENCE: float = 0.75
-# Unpainted area over this is a retake (high severity); under it is low.
+# Unpainted blob over this is a retake (high severity); under it is low.
 MISSED_HIGH_SEVERITY_PX: int = 200
 
 # 7.3 dust

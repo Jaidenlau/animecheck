@@ -29,8 +29,16 @@ def test_mostly_unpainted_cell_is_flagged_with_partial_confidence() -> None:
     assert flag.bbox == (34, 15, 12, 34)
 
 
-def test_small_hole_under_half_the_cell_is_not_flagged() -> None:
+def test_blob_inside_a_painted_cell_is_flagged_without_any_minimum_fraction() -> None:
+    (flag,) = run("missed_blob")  # 80 px of a 510 px cell
+    assert flag.confidence == 0.75
+    assert flag.severity == "low"  # 80 px is under 200
+    assert flag.bbox == (38, 20, 8, 10)
+
+
+def test_hole_under_30_px_after_erosion_is_not_flagged() -> None:
     assert run("minor_hole") == []
+    assert run("small_blob") == []
 
 
 def test_shadow_layer_paint_counts_as_painted() -> None:

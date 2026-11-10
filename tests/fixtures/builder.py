@@ -157,8 +157,24 @@ def build_all(out: Path) -> None:
     write_cut(out / "missed_most", paint={"0001": p})
 
     p = clean_paint()
-    erase(p, (36, 17, 40, 20))  # 5x4 = 20 px of 510 (4%): under the 50% rule, not flagged
+    erase(p, (36, 17, 40, 20))  # 5x4 = 20 px: 6 px after the 1 px erosion, under the 30 px floor
     write_cut(out / "minor_hole", paint={"0001": p})
+
+    p = clean_paint()
+    erase(p, (38, 20, 45, 29))  # 8x10 = 80 px blob inside a painted cell: 48 px after erosion
+    write_cut(out / "missed_blob", paint={"0001": p})
+
+    p = clean_paint()
+    erase(p, (38, 20, 42, 26))  # 5x7 = 35 px: 15 px after erosion, not flagged
+    write_cut(out / "small_blob", paint={"0001": p})
+
+    p = clean_paint()
+    fill(p, LEFT, SKIN_SHADOW)
+    write_cut(out / "shadow_colour_on_paint", paint={"0001": p})
+
+    s = clean_shadow()
+    fill(s, (15, 15, 30, 25), SKIN)
+    write_cut(out / "normal_colour_on_shadow", shadow={"0001": s})
 
     p = clean_paint()
     erase(p, (38, 28, 43, 33))

@@ -54,3 +54,9 @@ def test_region_under_20_px_after_erosion_is_ignored() -> None:
 
 def test_shadow_colour_on_paint_layer_allowed_when_studio_paints_shadows_there() -> None:
     assert run("shadow_on_paint") == []
+
+
+def test_membership_is_checked_against_the_whole_palette_on_any_layer() -> None:
+    # layer placement is 7.5's job: a shadow colour on paint, or a normal colour on shadow, passes here
+    assert run("shadow_colour_on_paint") == []
+    assert run("normal_colour_on_shadow") == []

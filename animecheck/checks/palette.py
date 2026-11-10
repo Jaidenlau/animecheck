@@ -15,11 +15,11 @@ class PaletteCheck(Check):
         flags: list[Flag] = []
         pal = cut.palette
         tol = pal.tolerance_delta_e
-        paint_kinds = ("normal", "shadow") if cut.meta.shadow_on_paint_layer else ("normal",)
-        for image_kind, allowed_kinds in (("paint", paint_kinds), ("shadow", ("shadow",))):
-            entries = rg.palette_entries(pal, allowed_kinds)
-            if not entries:
-                continue
+        # Membership in the whole palette, on any layer. Layer placement is 7.5's job (SPEC 7.1).
+        entries = rg.palette_entries(pal, ("normal", "shadow", "highlight"))
+        if not entries:
+            return flags
+        for image_kind in ("paint", "shadow", "highlight"):
             for layer, drawing in rg.iter_drawings(cut, image_kind):
                 image = rg.load(cut, image_kind, layer, drawing)
                 line = rg.load(cut, "line", layer, drawing)
