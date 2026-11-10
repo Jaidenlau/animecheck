@@ -1,0 +1,502 @@
+# AnimeCheck: Technical Build Spec, Version 0
+
+**Note:** AnimeCheck is a placeholder name. Rename the package and CLI when the final name is decided; it is one find-and-replace.
+
+**What this is:** the build plan for the first working version of AnimeCheck, the tool that checks anime finishing work (painted frames) before delivery and flags mistakes in minutes.
+
+**Who it's for:** Jaiden, building tonight with Claude Code. Written so Claude Code can follow it step by step with no other context.
+
+**Date:** 11 November 2026
+
+---
+
+## 0. How to use this with Claude Code
+
+1. New empty folder. `git init`. Save this file as `SPEC.md` in the root.
+2. Save Appendix A as `CLAUDE.md` in the root.
+3. First message to Claude Code: "Read SPEC.md and CLAUDE.md. We are on Step 1 of Section 12. Tell me the files you will create before creating them."
+4. Work in the order in Section 12. Do not skip. Each step has a "done when" test.
+5. When something is unclear, Claude Code asks. It does not guess.
+
+---
+
+## 1. What we are building tonight
+
+Version 0 is a command-line tool plus an HTML report. You point it at a folder containing one cut (one shot: the painted frames, the colour model, the timing sheet). In under ten seconds it produces a report listing every mistake it found, where, how sure it is, and a picture of each one.
+
+Tonight's demo is: generate a fake but realistic cut, deliberately break it in twenty known ways, run AnimeCheck, and watch it find them. That demo is what you show studios this week, and it's what you record for Z Fellows.
+
+**Done when:** `animecheck check ./synthetic/cut_001_broken --out report.html` finds at least 90% of injected errors with fewer than 10% false alarms on palette, missed paint, dust and frame order checks, and the report opens in a browser and shows each flagged frame with the problem circled.
+
+**Not tonight:** real studio file formats, a graphical app, installers, machine learning, auto-fixes beyond dust removal. Those are days two to twenty.
+
+---
+
+## 2. Rules that never change
+
+1. **Local only.** Everything runs on the user's machine. No network calls. No cloud. No telemetry in v0.
+2. **Never generate pixels.** The tool flags and, where safe and deterministic, fixes. It never draws, redraws, inpaints or generates. If a fix needs judgement, it's a flag, not a fix.
+3. **Never overwrite originals.** Fixes write to a new folder. Always.
+4. **Precision over recall.** A false alarm costs more than a miss, because inspectors stop trusting a tool that cries wolf. When unsure, lower the confidence or don't flag.
+5. **One format at a time.** v0 uses our own simple folder format. Real studio formats come through adapters later.
+6. **Every flag explains itself.** Frame, location, what's wrong, what it should be, confidence.
+7. **Labels in Japanese and English.** The user is a Japanese or Chinese inspector. English is the fallback, not the default.
+
+---
+
+## 3. Architecture
+
+Plain Python. No frameworks beyond what's listed.
+
+```
+animecheck/
+  __init__.py
+  config.py            thresholds, version, label dictionaries
+  schemas.py           pydantic models: Palette, TimeSheet, Cut, Flag, Report
+  io/
+    cut_folder.py      load our v0 folder format into a Cut object
+    adapters/          later: psd.py, xdts.py, clip_export.py
+  checks/
+    base.py            Check interface: run(cut) -> list[Flag]
+    palette.py         wrong colour vs colour model
+    missed_paint.py    unpainted enclosed areas
+    dust.py            stray specks
+    line_gaps.py       breaks in lines
+    wrong_layer.py     shadow colour on paint layer and vice versa
+    frame_order.py     numbering vs timing sheet
+    registration.py    frame shift
+    flicker.py         colour changing across frames in one cut
+    trace_lines.py     leftover coloured trace lines
+  fixes/
+    dust_remove.py
+    fill_missed.py
+  report/
+    html.py            single-file HTML report with inline images
+    json_out.py
+    overlay.py         draw flag boxes on thumbnails
+  synthetic/
+    generate.py        makes clean test cuts
+    inject.py          breaks them in known ways, writes ground truth
+  eval/
+    score.py           precision and recall per check against ground truth
+cli.py                 typer app: check, fix, eval, generate, inject
+tests/
+```
+
+**Stack:** Python 3.11+, numpy, opencv-python-headless, Pillow, scikit-image, pydantic, typer, jinja2, pytest. Nothing else in v0. Later: psd-tools (PSD import), fastapi + uvicorn (local web UI), pyinstaller (Windows build).
+
+**Why Python and not a web app:** the heavy lifting is image maths, and OpenCV and scikit-image are the fastest way to a working checker. The UI can be anything later. Tonight the UI is an HTML file.
+
+---
+
+## 4. The cut folder format (v0)
+
+Our own simple format. Real studio files get converted into this by adapters later, so every check only ever has to understand one format.
+
+```
+cut_001/
+  cut.json              metadata: cut id, frame size, fps, layers present
+  palette.json          the colour model (see below)
+  timesheet.csv         which drawing shows on which frame
+  line/                 line layer, one PNG per drawing, transparent background, dark lines
+    A_0001.png
+    A_0002.png
+  paint/                flat paint layer, one PNG per drawing, transparent outside the character
+    A_0001.png
+  shadow/               optional: shadow (かげ) layer
+    A_0001.png
+  highlight/            optional: highlight (ハイライト) layer
+  key/                  optional: key drawings (原画) for reference, same naming
+```
+
+**Naming:** `<layer letter>_<drawing number 4 digits>.png`. Layer letters A, B, C are standard cel layers in anime (A is usually the main character). One drawing can be shown on several frames (held on 2s or 3s), which is why the timesheet exists.
+
+**palette.json**
+
+```json
+{
+  "character": "Hero A",
+  "parts": [
+    {"name": "skin",  "name_ja": "肌",   "normal": [255, 220, 190], "shadow": [230, 180, 150], "highlight": null},
+    {"name": "hair",  "name_ja": "髪",   "normal": [40, 40, 60],    "shadow": [20, 20, 35],    "highlight": [90, 90, 120]},
+    {"name": "shirt", "name_ja": "シャツ", "normal": [200, 40, 40],  "shadow": [140, 20, 20],   "highlight": null}
+  ],
+  "line_color": [20, 15, 15],
+  "trace_colors": {"red": [255, 0, 0], "blue": [0, 0, 255], "green": [0, 255, 0]},
+  "tolerance_delta_e": 2.0
+}
+```
+
+Normal colours belong on the paint layer. Shadow colours belong on the shadow layer. If a studio paints shadows on the same layer, `cut.json` says `"shadow_on_paint_layer": true` and the wrong-layer check is skipped.
+
+**timesheet.csv**
+
+```
+frame,A,B
+1,0001,0001
+2,0001,0001
+3,0002,0001
+4,0002,0001
+```
+
+Frame number, then one column per layer with the drawing number shown on that frame. Empty cell means that layer is not visible on that frame. This is a simplified version of a real anime timing sheet. Toei's open XDTS digital timesheet format is the real-world target; a parser for it is a day-two task.
+
+**cut.json**
+
+```json
+{"cut_id": "001", "width": 1920, "height": 1080, "fps": 24, "layers": ["A", "B"], "shadow_on_paint_layer": false}
+```
+
+---
+
+## 5. Synthetic cut generator
+
+We need realistic test data tonight without waiting for a studio. `animecheck generate` draws a simple animated character with code.
+
+**What it draws:** a character made of simple shapes (head circle, hair shape, body, two arms) plus a bouncing ball on layer B. 24 frames, held on 2s (12 drawings for layer A, 8 for layer B). Anti-aliased dark lines about 3 px wide on the line layer. Flat fills from the palette on the paint layer, exact RGB, no anti-aliasing inside (paint in anime is flat). Shadow shapes on the shadow layer using shadow colours. Every drawing shifts slightly so the character "moves."
+
+**Parameters:** seed, frame size (default 1920x1080), number of drawings, line width, whether shadows are on their own layer.
+
+**Output:** a complete valid cut folder plus `truth.json` saying there are zero errors.
+
+Use Pillow's ImageDraw for shapes. Draw lines on their own transparent image; draw fills on another. Keep fills strictly inside lines by drawing fills first with the line shape eroded by half the line width, so clean cuts have no missed paint by construction.
+
+**Done when:** `animecheck check` on a clean generated cut produces zero flags. This is the most important test in the project. If clean data produces flags, the thresholds are wrong, and inspectors will hate the tool.
+
+---
+
+## 6. Error injector
+
+`animecheck inject ./cut_001 --errors 20 --seed 7 --out ./cut_001_broken` copies a clean cut and breaks it in known ways, writing `truth.json` with every injected error so the evaluator can score the checks.
+
+**Error catalogue (v0):**
+
+| Code | Japanese | What the injector does |
+|---|---|---|
+| WRONG_COLOR | 色違い | Recolours one part's region on one drawing to a wrong colour: either another part's colour or a slightly off colour (ΔE 4 to 12) |
+| MISSED_PAINT | 塗り残し | Erases paint inside an enclosed region (full part or a blob 50 to 2000 px) |
+| DUST | ゴミ | Adds 1 to 8 specks (2 to 10 px) on line or paint layer away from existing lines |
+| LINE_GAP | 線切れ | Erases a 3 to 10 px segment of a line, and optionally lets paint leak through |
+| WRONG_LAYER | レイヤー違い | Moves a shadow blob onto the paint layer, or paints a normal colour onto the shadow layer |
+| FRAME_ORDER | 番号違い | Swaps two drawing numbers, deletes a drawing referenced by the timesheet, or adds an unreferenced drawing |
+| REGISTRATION | ズレ | Shifts all layers of one drawing by 3 to 12 px while the timesheet holds the same drawing on neighbouring frames |
+| FLICKER | ちらつき | Changes one part's colour on a single held frame then back |
+| TRACE_LEFT | 色トレス残り | Leaves a red, blue or green trace line segment on the line layer |
+
+**truth.json**
+
+```json
+{
+  "cut_id": "001",
+  "errors": [
+    {"code": "WRONG_COLOR", "layer": "A", "drawing": "0005", "bbox": [812, 300, 940, 420], "part": "shirt", "note": "recoloured to hair normal"},
+    {"code": "DUST", "layer": "A", "drawing": "0002", "bbox": [1500, 900, 1506, 906]}
+  ]
+}
+```
+
+A flag counts as a hit if its code matches and its box overlaps the truth box by at least 30%, or (for frame-level errors like FRAME_ORDER) if the drawing matches.
+
+---
+
+## 7. The checks
+
+Every check follows the same shape: take a `Cut`, return a list of `Flag`. A flag has: `code`, `layer`, `drawing`, `frames` (which frames show it), `bbox` (x, y, w, h), `confidence` (0 to 1), `severity` (high, medium, low), `message_ja`, `message_en`, `expected` (what it should be), `found` (what it is).
+
+Confidence and severity rules: high severity means "this would come back as a retake" (wrong colour, missed paint over 200 px, frame order, registration). Medium: dust, gaps, wrong layer. Low: possible flicker, tiny missed paint. Only flags with confidence ≥ 0.6 appear in the default report; everything else goes to a "low confidence" section the user can expand.
+
+### 7.1 Palette check (色違い)
+
+Goal: every painted pixel region uses a colour from the colour model.
+
+Method:
+
+1. Load the paint layer. Take only pixels with alpha above 250 (fully opaque), then erode the opaque mask by 2 px so anti-aliased edges are ignored.
+2. Find connected regions of identical RGB (exact match, since flat paint is exact).
+3. For each region larger than 20 px, compute ΔE (CIEDE2000, scikit-image `deltaE_ciede2000`) between the region colour and every palette colour allowed on that layer (normal colours on paint layer, shadow colours on shadow layer).
+4. If the smallest ΔE is below `tolerance_delta_e` (2.0): fine. Between 2 and 6: flag, confidence 0.7, message "near [part] but off by ΔE x". Above 6: flag, confidence 0.95, and if it matches a different part's colour within 2.0, say so: "shirt region painted with hair colour".
+
+False alarm guards: ignore regions under 20 px (that's dust's job), ignore pixels within 2 px of a line, ignore semi-transparent pixels.
+
+### 7.2 Missed paint check (塗り残し)
+
+Goal: find enclosed areas inside the lines that have no paint.
+
+Method:
+
+1. Line mask = line layer alpha above 128.
+2. Close small gaps: morphological closing with a 5 px kernel, so a 3 px gap doesn't make the whole character read as "outside."
+3. Invert and label connected regions. Any region touching the image border is "outside." Everything else is an enclosed area.
+4. For each enclosed area larger than 30 px: fraction of its pixels that are transparent on the paint layer AND on the shadow layer AND on the highlight layer. If above 0.5: flag MISSED_PAINT with bbox of the transparent blob. Confidence 0.95 if the area is fully transparent, 0.75 if partially.
+5. Severity: high if area over 200 px, low if under.
+
+False alarm guards: skip areas the palette marks as intentionally unpainted (future: `"transparent_parts"` in cut.json, e.g., glass). Skip areas smaller than 30 px.
+
+### 7.3 Dust check (ゴミ)
+
+Goal: stray specks that shouldn't be there.
+
+Method:
+
+1. On the line layer: connected components of the alpha mask. Any component with area under 12 px whose distance to the nearest component larger than 100 px is more than 6 px is dust. Confidence 0.9.
+2. On the paint layer: opaque components under 12 px that are not inside any enclosed area from 7.2. Confidence 0.85.
+3. Severity medium.
+
+Guards: don't flag anything within 6 px of a real line, since real line art has small intentional marks (eye highlights, eyelashes). Tune on the synthetic clean cut until it produces zero dust flags.
+
+### 7.4 Line gap check (線切れ)
+
+Goal: breaks in a line that should be continuous.
+
+Method:
+
+1. Skeletonize the line mask (scikit-image `skeletonize`).
+2. Endpoints = skeleton pixels with exactly one skeleton neighbour.
+3. For each endpoint, look for another endpoint within 3 to 10 px, in roughly the continuing direction (angle within 45 degrees of the line's direction at that endpoint, estimated from the last 5 skeleton pixels). If found: flag LINE_GAP with bbox around both, confidence 0.8.
+4. Also: if closing the mask with a 5 px kernel merges two enclosed areas that were separate with a 1 px kernel, there's a gap between them; flag at the location of the difference, confidence 0.7.
+
+Guards: intentional open lines exist (hair strands, motion lines). Only flag when the gap is small relative to the surrounding line and the two ends point at each other. Expect this check to need the most tuning. It is allowed to be imperfect in v0.
+
+### 7.5 Wrong layer check (レイヤー違い)
+
+Goal: shadow colours on the paint layer, normal colours on the shadow layer.
+
+Method: reuse 7.1's regions. On the paint layer, any region matching a shadow colour (ΔE under 2) is WRONG_LAYER, confidence 0.9. On the shadow layer, any region matching a normal colour is WRONG_LAYER, confidence 0.9. Skipped entirely when `shadow_on_paint_layer` is true.
+
+### 7.6 Frame order check (番号違い)
+
+Goal: the drawings on disk match the timing sheet.
+
+Method:
+
+1. Parse the timesheet. For every layer, collect the set of drawing numbers referenced.
+2. Drawing referenced but file missing: FRAME_ORDER, high, confidence 1.0, "A_0007 referenced on frames 13 to 14 but not found."
+3. File present but never referenced: FRAME_ORDER, medium, confidence 0.9, "A_0013 exists but is not on the sheet."
+4. Numbering gaps (0005 then 0007 with no 0006 anywhere): low, confidence 0.6, since some studios skip numbers on purpose.
+5. Duplicate files for one number (e.g., A_0005.png and A_0005 (1).png): high, 1.0.
+6. Visual duplicate: two different drawing numbers whose line layers are pixel-identical: medium, 0.8, "A_0004 and A_0005 are identical, possible wrong export."
+
+### 7.7 Registration check (ズレ)
+
+Goal: a drawing shifted relative to where it should be.
+
+Method:
+
+1. Where the timesheet holds the same drawing across consecutive frames, nothing to check (same file). Where consecutive frames show different drawings, compute the shift between their line layers using `cv2.phaseCorrelate` on the blurred alpha masks.
+2. A shift above 15% of the frame width between consecutive drawings is suspicious: flag REGISTRATION, confidence 0.6. Real animation moves, so this is low confidence by design.
+3. Stronger signal: if layer B (background-ish or static element) shifts while the timesheet says it's held, or if a drawing's bounding box jumps and then jumps back on the next drawing, confidence 0.85.
+4. Later (real files): peg-hole detection for scanned drawings, which makes this exact.
+
+### 7.8 Flicker check (ちらつき)
+
+Goal: a part's colour changes for one or two frames and changes back.
+
+Method:
+
+1. For each drawing in sheet order, get the palette regions from 7.1 with their part label and centroid.
+2. Match regions across consecutive drawings by overlap (IoU above 0.5 after accounting for the shift from 7.7).
+3. If a matched region's part label goes X, Y, X across three consecutive drawings: FLICKER, confidence 0.85, high severity. If it goes X then Y and stays Y: low confidence 0.5, "colour changed and stayed, possibly intentional."
+
+### 7.9 Trace line check (色トレス残り)
+
+Goal: coloured trace lines (red, blue, green used as guides for shadow and highlight boundaries) that should have been converted or removed.
+
+Method: on the line layer, pixels whose colour is within ΔE 10 of a palette `trace_colors` entry. Connected components over 15 px: TRACE_LEFT, confidence 0.9, medium. If the palette lists intentional coloured lines (some studios keep coloured outlines, 色トレス線), those colours are excluded.
+
+---
+
+## 8. Fixes (v0: two only)
+
+`animecheck fix ./cut --out ./cut_fixed` applies only deterministic fixes and writes `fixes.json` listing every change. Originals untouched.
+
+1. **Dust removal:** delete components flagged by 7.3 with confidence ≥ 0.9. Set alpha to 0.
+2. **Fill missed paint:** for a MISSED_PAINT region fully enclosed by lines and bordered on all sides by exactly one palette colour, fill it with that colour. If the border touches two colours, do not fix, leave the flag. Confidence requirement 0.95.
+
+No other fixes in v0. Not line gaps, not recolouring, not shifting frames. Those need a human.
+
+---
+
+## 9. The report
+
+**report.html**, single file, works offline, inline base64 thumbnails. Sections:
+
+1. Header: cut id, frames, drawings, time taken, AnimeCheck version, date. Language toggle JA/EN (JA default).
+2. Summary: count of flags by code and severity. One line in words: "12 problems found: 3 high, 7 medium, 2 low. Estimated fix time: 25 minutes." (Fix time estimate: 5 min per high, 2 per medium, 1 per low. Rough, labelled as rough.)
+3. Flag list, sorted by severity then frame. Each row: thumbnail with a magenta box around the problem, code in Japanese, drawing and frames, what was found, what was expected, confidence as a word (確実 / おそらく / 要確認).
+4. Click a row: full-size frame with the overlay.
+5. Low-confidence section, collapsed by default.
+6. Footer: "AnimeCheck checks, it never draws. 検査のみ、描画はしません。"
+
+**report.json**: the same flags as structured data, for the future web UI and for integrations.
+
+Keep the HTML plain and fast: one Jinja2 template, no JavaScript framework, a few hundred lines of CSS at most. It must open instantly on a cheap Windows laptop.
+
+---
+
+## 10. Evaluation harness
+
+`animecheck eval --dir ./synthetic` runs `check` on every `*_broken` folder, compares to `truth.json`, prints a table:
+
+```
+code          injected  found  missed  false_alarms  precision  recall
+WRONG_COLOR   40        39     1       1             0.98       0.98
+MISSED_PAINT  35        33     2       3             0.92       0.94
+DUST          60        55     5       4             0.93       0.92
+...
+```
+
+**v0 targets (synthetic):** precision ≥ 0.9 and recall ≥ 0.9 for WRONG_COLOR, MISSED_PAINT, DUST, FRAME_ORDER, WRONG_LAYER, TRACE_LEFT. Best effort for LINE_GAP, REGISTRATION, FLICKER.
+
+Run eval on at least 10 generated cuts with different seeds, 20 injected errors each, so the numbers mean something.
+
+This harness is what you imagined as "training." It isn't training a model. It's proving the checker works and tuning thresholds. Keep it forever; every new file format and every real cut gets added to it.
+
+---
+
+## 11. Performance targets
+
+- One 1920x1080 drawing with all checks: under 0.5 seconds.
+- A 50-drawing cut: under 10 seconds on a laptop CPU.
+- An episode (300 cuts): under an hour in batch, run overnight. Parallelise by cut with `multiprocessing` once correctness is proven, not before.
+
+---
+
+## 12. Build order
+
+### Tonight (about 8 hours of work)
+
+**Step 1 (45 min): skeleton.**
+Repo, venv, `pyproject.toml`, the folder structure in Section 3, `schemas.py` with Palette, TimeSheet, Cut, Flag, Report as pydantic models, `cut_folder.py` loader, example `palette.json`, `timesheet.csv`, `cut.json` in `examples/`. `pytest` runs and passes one trivial test.
+Done when: `python -c "from animecheck.io.cut_folder import load_cut; print(load_cut('examples/cut_001'))"` prints a Cut.
+
+**Step 2 (75 min): synthetic generator.**
+`animecheck generate --out synthetic/cut_001 --seed 1`. Produces the full clean cut in Section 5.
+Done when: the PNGs open and look like a simple character and a ball, lines are clean, paint is flat and exact palette colours, `truth.json` is empty.
+
+**Step 3 (60 min): error injector.**
+`animecheck inject synthetic/cut_001 --errors 20 --seed 7 --out synthetic/cut_001_broken`. All nine error codes implemented, `truth.json` written.
+Done when: opening the broken frames you can see the injected mistakes, and `truth.json` lists exactly 20.
+
+**Step 4 (120 min): the three core checks.**
+7.1 palette, 7.2 missed paint, 7.3 dust. Unit tests for each using small hand-made 64x64 images plus the synthetic cut.
+Done when: zero flags on the clean cut; the broken cut's WRONG_COLOR, MISSED_PAINT and DUST errors are found at ≥ 0.9 recall.
+
+**Step 5 (45 min): frame order and flicker.**
+7.6 and 7.8.
+Done when: swapped and missing drawings are reported with the right frame numbers; a one-frame colour flip is caught.
+
+**Step 6 (75 min): report.**
+`overlay.py` draws boxes, `html.py` renders the single-file report with JA/EN labels, `json_out.py` writes the JSON.
+Done when: `report.html` opens in a browser, every flag has a thumbnail with a box in the right place, and the Japanese labels are right (check them yourself).
+
+**Step 7 (45 min): CLI and eval.**
+`animecheck check`, `animecheck eval`, README with the five commands. Run eval on 10 seeds.
+Done when: the eval table prints and meets the v0 targets for the core checks. Record a 60-second screen capture: generate, inject, check, open report. That's your demo.
+
+Then stop. Sleep. Do not start Step 8 at 7am.
+
+### Days 2 to 3
+
+- 7.4 line gaps, 7.5 wrong layer, 7.7 registration, 7.9 trace lines.
+- Section 8 fixes with `fixes.json`.
+- Report polish: filters by code and severity, keyboard navigation between flags.
+- Eval on 50 seeds. Tune thresholds. Write down every threshold and why in `config.py`.
+
+### Days 4 to 7 (meeting week)
+
+- Collect real formats from the studios you meet (Section 13).
+- Adapter 1: PSD import with `psd-tools`. Map layer names to line/paint/shadow/highlight using a per-studio mapping file (`studio_profile.json`), because every studio names layers differently.
+- Adapter 2: XDTS timing sheet parser (Toei's open digital timesheet format, supported by Clip Studio Paint and OpenToonz).
+- Colour model import: most studios keep the colour model as a PSD or PNG with labelled swatches. Start with a manual tool: `animecheck palette-from-image model.png` that samples swatches and asks the user to name them. Automatic later.
+
+### Weeks 2 to 3
+
+- Local web UI: FastAPI serving a page where you drag a cut folder, see the report, click fixes. Still fully local, still no network.
+- Windows build with PyInstaller. One `.exe`, double-click, runs. Studios run Windows.
+- First real cut from a studio: adapter, run, before/after video.
+
+---
+
+## 13. What to ask studios this week
+
+Bring: the synthetic demo video, a one-page Japanese and Chinese explanation, an NDA template, a laptop with AnimeCheck installed.
+
+Ask:
+
+1. Which software do your finishing staff paint in? (RETAS PaintMan, Clip Studio Paint, Toon Boom Harmony, Photoshop, something in-house?)
+2. What file format do finished cuts come back as? (PSD layers, TGA sequences, PNG, CLIP files, something else?)
+3. How are layers named? Can we see one folder?
+4. What does the colour model look like? (PSD with swatches, PNG, printed sheet?)
+5. How does the timing sheet travel? (Paper scan, Excel, XDTS, inside the software?)
+6. What are the three most common mistakes that come back as retakes?
+7. How many retakes per episode from overseas finishing, roughly?
+8. Who checks today, and how long does it take per cut?
+9. Would you give us one finished cut under NDA so we can show you what we catch?
+
+Write every answer in a shared doc the same day. The first two studios' answers decide which adapter gets built first.
+
+---
+
+## 14. Definition of done for v0
+
+- [ ] Clean synthetic cuts produce zero flags across 10 seeds.
+- [ ] Core checks meet precision and recall ≥ 0.9 on the eval table.
+- [ ] Report opens offline, labels in Japanese, every flag has a correct overlay.
+- [ ] No network calls anywhere in the code (grep for `requests`, `http`, `urllib`: none).
+- [ ] Originals never modified (test: checksum before and after `fix`).
+- [ ] README has the five commands and a 60-second demo video.
+- [ ] Everything committed, no secrets, no AI attribution lines.
+
+---
+
+## Appendix A: CLAUDE.md
+
+```
+# AnimeCheck
+
+Read SPEC.md before any task. It is the source of truth. If a task conflicts with SPEC.md, stop and ask.
+
+## Rules
+- Local only. No network calls, no telemetry, no cloud SDKs. If a dependency phones home, do not add it.
+- Never generate pixels. Checks flag. Fixes are deterministic and listed in SPEC.md Section 8 only. No inpainting, no ML drawing, ever.
+- Never modify original files. All outputs go to a new folder.
+- Precision over recall. A false alarm is worse than a miss. When unsure, lower confidence; do not flag.
+- One format: the v0 cut folder in SPEC.md Section 4. Real formats come through adapters in animecheck/io/adapters/.
+- Every check is a class in animecheck/checks/ with run(cut) -> list[Flag], and has unit tests on tiny hand-made images plus the synthetic cut.
+- Zero flags on a clean synthetic cut is a required passing test. Never weaken it to make a check pass.
+- Labels and messages exist in Japanese and English (config.py label dictionaries). Japanese is the default in the report.
+- Python 3.11+, type hints everywhere, pydantic for all data shapes. Dependencies only: numpy, opencv-python-headless, Pillow, scikit-image, pydantic, typer, jinja2, pytest. Ask before adding anything else.
+- Run `pytest` before saying a step is done. Report which "done when" criteria pass and which fail.
+- Commit messages: one line, imperative. No AI attribution, no session links.
+
+## Workflow
+- Start each session by stating which Step of SPEC.md Section 12 we are on and listing the files you will touch.
+- Build one step at a time. Do not start the next step until the current one's "done when" passes.
+- When SPEC.md is wrong (a threshold, a format detail), say so and propose the change to SPEC.md first, then code.
+```
+
+---
+
+## Appendix B: Japanese labels for the report
+
+| Code | Label (JA) | Short message (JA) |
+|---|---|---|
+| WRONG_COLOR | 色違い | 色指定と異なる色が塗られています |
+| MISSED_PAINT | 塗り残し | 塗られていない箇所があります |
+| DUST | ゴミ | 不要な点が残っています |
+| LINE_GAP | 線切れ | 線が途切れています |
+| WRONG_LAYER | レイヤー違い | 別のレイヤーに塗られています |
+| FRAME_ORDER | 番号違い | タイムシートと動画番号が一致しません |
+| REGISTRATION | ズレ | 位置がずれています |
+| FLICKER | ちらつき | 同じカット内で色が変わっています |
+| TRACE_LEFT | 色トレス残り | 色トレス線が残っています |
+
+Confidence words: ≥ 0.9 確実, 0.7 to 0.9 おそらく, 0.6 to 0.7 要確認.
+
+Severity words: high 要リテイク, medium 要修正, low 確認推奨.
+
+Have your co-founder check every label before a studio sees the report.
+
+---
+
+*Version 0 spec, 11 November 2026. Change the spec first, then the code.*
