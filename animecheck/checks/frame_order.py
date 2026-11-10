@@ -11,6 +11,7 @@ from animecheck.checks import _regions as rg
 from animecheck.checks.base import Check
 from animecheck.io.cut_folder import KINDS
 from animecheck.schemas import Cut, Flag, Severity
+from animecheck.util import frame_ranges
 
 _EXACT = re.compile(r"^[A-Za-z]_\d{4}\.png$")
 # 'A_0005 (1).png', 'A_0005_copy.png': starts like a drawing but is not exactly one
@@ -19,24 +20,11 @@ _REQUIRED = ("line", "paint")
 
 
 def _ranges_en(frames: list[int]) -> str:
-    return _ranges(frames, " to ")
+    return frame_ranges(frames, " to ")
 
 
 def _ranges_ja(frames: list[int]) -> str:
-    return _ranges(frames, "〜") + "コマ"
-
-
-def _ranges(frames: list[int], joiner: str) -> str:
-    parts: list[str] = []
-    start = prev = frames[0]
-    for f in frames[1:] + [None]:  # type: ignore[list-item]
-        if f is not None and f == prev + 1:
-            prev = f
-            continue
-        parts.append(str(start) if start == prev else f"{start}{joiner}{prev}")
-        if f is not None:
-            start = prev = f
-    return ", ".join(parts)
+    return frame_ranges(frames, "〜") + "コマ"
 
 
 class FrameOrderCheck(Check):

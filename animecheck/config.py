@@ -156,3 +156,64 @@ FLICKER_MATCH_IOU: float = 0.5
 FLICKER_MAX_RUN: int = 2
 FLICKER_CONFIDENCE: float = 0.85
 FLICKER_STAYED_CONFIDENCE: float = 0.5  # below REPORT_MIN_CONFIDENCE: low-confidence section only
+
+
+# ---------------------------------------------------------------------------
+# Report text (SPEC section 9). Japanese is the default; English is the toggle.
+# ---------------------------------------------------------------------------
+
+# Rough fix time per problem, in minutes (SPEC 9.2). Labelled "rough" in the report.
+FIX_MINUTES: dict[str, int] = {"high": 5, "medium": 2, "low": 1}
+
+UI_LABELS: dict[str, dict[str, str]] = {
+    "ja": {
+        "title": "AnimeCheck 検査レポート",
+        "cut": "カット",
+        "frames": "コマ数",
+        "drawings": "動画枚数",
+        "time": "処理時間",
+        "version": "バージョン",
+        "date": "日付",
+        "seconds": "秒",
+        "summary": "概要",
+        "flags": "検出一覧",
+        "low_confidence": "低信頼度（任意で確認）",
+        "none": "問題は見つかりませんでした。",
+        "found": "検出",
+        "expected": "本来",
+        "frame_unit": "コマ",
+        "no_frame": "タイムシートに記載なし",
+        "footer": "検査のみ、描画はしません。",
+        "toggle": "EN",
+    },
+    "en": {
+        "title": "AnimeCheck report",
+        "cut": "Cut",
+        "frames": "Frames",
+        "drawings": "Drawings",
+        "time": "Time taken",
+        "version": "Version",
+        "date": "Date",
+        "seconds": "s",
+        "summary": "Summary",
+        "flags": "Flags",
+        "low_confidence": "Low confidence (review if you like)",
+        "none": "No problems found.",
+        "found": "Found",
+        "expected": "Expected",
+        "frame_unit": "frames",
+        "no_frame": "not on the timing sheet",
+        "footer": "AnimeCheck checks, it never draws.",
+        "toggle": "日本語",
+    },
+}
+
+# {n} problems, {high}/{medium}/{low} counts, {minutes} rough estimate. SPEC 9.2.
+SUMMARY_TEMPLATES: dict[str, str] = {
+    "ja": "{n}件の問題が見つかりました：要リテイク{high}、要修正{medium}、確認推奨{low}。修正時間の目安（概算）：{minutes}分",
+    "en": "{n} problems found: {high} high, {medium} medium, {low} low. Estimated fix time (rough): {minutes} minutes.",
+}
+LOW_CONFIDENCE_NOTE: dict[str, str] = {
+    "ja": "（別に低信頼度 {n}件）",
+    "en": " (plus {n} low-confidence)",
+}
