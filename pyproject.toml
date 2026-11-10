@@ -20,6 +20,9 @@ dependencies = [
 [project.optional-dependencies]
 dev = ["pytest"]
 
+[project.scripts]
+animecheck = "animecheck.cli:app"
+
 [tool.setuptools.packages.find]
 include = ["animecheck*"]
 
