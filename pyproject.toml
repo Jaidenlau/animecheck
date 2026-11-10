@@ -1,0 +1,27 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "animecheck"
+version = "0.1.0"
+description = "Checks anime finishing work before delivery. Flags mistakes; never draws."
+requires-python = ">=3.11"
+dependencies = [
+    "numpy",
+    "opencv-python-headless",
+    "Pillow",
+    "scikit-image",
+    "pydantic>=2",
+    "typer",
+    "jinja2",
+]
+
+[project.optional-dependencies]
+dev = ["pytest"]
+
+[tool.setuptools.packages.find]
+include = ["animecheck*"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
