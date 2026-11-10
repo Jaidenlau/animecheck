@@ -173,14 +173,14 @@ Use Pillow's ImageDraw for shapes. Draw lines on their own transparent image; dr
 
 | Code | Japanese | What the injector does |
 |---|---|---|
-| WRONG_COLOR | 色違い | Recolours one part's region on one drawing to a wrong colour: either another part's colour or a slightly off colour (ΔE 4 to 12) |
+| WRONG_COLOR | 色違い | Recolours one part's region on one drawing to an off-palette colour: ΔE 4 to 12 from the original and at least ΔE 4 from every colour in the colour model. Never to another part's palette colour (that is a FLICKER case) |
 | MISSED_PAINT | 塗り残し | Erases paint inside an enclosed region (full part or a blob 50 to 2000 px) |
 | DUST | ゴミ | Adds 1 to 8 specks (2 to 10 px) on line or paint layer away from existing lines |
 | LINE_GAP | 線切れ | Erases a 3 to 10 px segment of a line, and optionally lets paint leak through |
 | WRONG_LAYER | レイヤー違い | Moves a shadow blob onto the paint layer, or paints a normal colour onto the shadow layer |
 | FRAME_ORDER | 番号違い | Swaps two drawing numbers, deletes a drawing referenced by the timesheet, or adds an unreferenced drawing |
 | REGISTRATION | ズレ | Shifts all layers of one drawing by 3 to 12 px while the timesheet holds the same drawing on neighbouring frames |
-| FLICKER | ちらつき | Changes one part's colour on a single held frame then back |
+| FLICKER | ちらつき | Changes one part's colour on a single held drawing then back, to another part's colour from the colour model (the case the palette check cannot see, since the colour is in the palette) |
 | TRACE_LEFT | 色トレス残り | Leaves a red, blue or green trace line segment on the line layer |
 
 **truth.json**
@@ -195,7 +195,7 @@ Use Pillow's ImageDraw for shapes. Draw lines on their own transparent image; dr
 }
 ```
 
-A flag counts as a hit if its code matches and its box overlaps the truth box by at least 30%, or (for frame-level errors like FRAME_ORDER) if the drawing matches.
+A flag counts as a hit if its code, layer and drawing match and its box overlaps the truth box by at least 30% (`EVAL_MIN_OVERLAP` in `config.py`), or (for frame-level errors like FRAME_ORDER, which have no box) if the drawing matches. Overlap is the intersection area divided by the area of the smaller of the two boxes. Box conventions: `truth.json` boxes are corners `[x0, y0, x1, y1]`; Flag boxes are `(x, y, w, h)`. The scorer converts.
 
 ---
 
@@ -213,8 +213,8 @@ Method:
 
 1. Load the paint layer. Take only pixels with alpha above 250 (fully opaque), then erode the opaque mask by 2 px so anti-aliased edges are ignored.
 2. Find connected regions of identical RGB (exact match, since flat paint is exact).
-3. For each region larger than 20 px, compute ΔE (CIEDE2000, scikit-image `deltaE_ciede2000`) between the region colour and every palette colour allowed on that layer (normal colours on paint layer, shadow colours on shadow layer).
-4. If the smallest ΔE is below `tolerance_delta_e` (2.0): fine. Between 2 and 6: flag, confidence 0.7, message "near [part] but off by ΔE x". Above 6: flag, confidence 0.95, and if it matches a different part's colour within 2.0, say so: "shirt region painted with hair colour".
+3. For each region larger than 20 px, compute ΔE (CIEDE2000, scikit-image `deltaE_ciede2000`) between the region colour and every colour in the palette (normal, shadow and highlight of every part), on any layer. This check only asks "is this colour in the colour model?". Which layer a colour belongs on is 7.5's job. WRONG_COLOR therefore means off-palette only; a region painted with another part's palette colour passes here and is caught across drawings by 7.8.
+4. If the smallest ΔE is below `tolerance_delta_e` (2.0): fine. Between 2 and 6: flag, confidence 0.7, message "near [part] but off by ΔE x". Above 6: flag, confidence 0.95, and the message names the nearest palette colour.
 
 False alarm guards: ignore regions under 20 px (that's dust's job), ignore pixels within 2 px of a line, ignore semi-transparent pixels.
 
@@ -227,10 +227,10 @@ Method:
 1. Line mask = line layer alpha above 128.
 2. Close small gaps: morphological closing with a 5 px kernel, so a 3 px gap doesn't make the whole character read as "outside."
 3. Invert and label connected regions. Any region touching the image border is "outside." Everything else is an enclosed area.
-4. For each enclosed area larger than 30 px: fraction of its pixels that are transparent on the paint layer AND on the shadow layer AND on the highlight layer. If above 0.5: flag MISSED_PAINT with bbox of the transparent blob. Confidence 0.95 if the area is fully transparent, 0.75 if partially.
-5. Severity: high if area over 200 px, low if under.
+4. Inside every enclosed area, find the pixels that are transparent on the paint layer AND on the shadow layer AND on the highlight layer. Erode that unpainted mask by 1 px (so slivers along line edges vanish), label connected blobs, and keep blobs of at least 30 px. Flag each as MISSED_PAINT with the bbox of the blob (grown back by the 1 px). There is no minimum fraction of the area: a blob inside a larger painted area counts. Confidence 0.95 if the blob is the whole enclosed area, 0.75 if it is part of one.
+5. Severity: high if the blob is over 200 px, low if under.
 
-False alarm guards: skip areas the palette marks as intentionally unpainted (future: `"transparent_parts"` in cut.json, e.g., glass). Skip areas smaller than 30 px.
+False alarm guards: skip areas the palette marks as intentionally unpainted (future: `"transparent_parts"` in cut.json, e.g., glass). Skip blobs smaller than 30 px after erosion.
 
 ### 7.3 Dust check (ゴミ)
 
@@ -261,7 +261,7 @@ Guards: intentional open lines exist (hair strands, motion lines). Only flag whe
 
 Goal: shadow colours on the paint layer, normal colours on the shadow layer.
 
-Method: reuse 7.1's regions. On the paint layer, any region matching a shadow colour (ΔE under 2) is WRONG_LAYER, confidence 0.9. On the shadow layer, any region matching a normal colour is WRONG_LAYER, confidence 0.9. Skipped entirely when `shadow_on_paint_layer` is true.
+Method: reuse 7.1's regions. This is the only check that judges which layer a colour sits on. On the paint layer, any region matching a shadow colour (ΔE under 2) is WRONG_LAYER, confidence 0.9. On the shadow layer, any region matching a normal colour is WRONG_LAYER, confidence 0.9. Skipped entirely when `shadow_on_paint_layer` is true.
 
 ### 7.6 Frame order check (番号違い)
 

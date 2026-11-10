@@ -98,3 +98,171 @@ def confidence_word(confidence: float, lang: str = "ja") -> str:
     else:
         key = "check"
     return CONFIDENCE_LABELS[lang][key]
+
+
+# ---------------------------------------------------------------------------
+# Check thresholds. SPEC section 7 is the source; each comment says why.
+# ---------------------------------------------------------------------------
+
+# Line art counts as "line" above this alpha; anti-aliased fringes below it are ignored. SPEC 7.2.
+LINE_ALPHA_MIN: int = 128
+
+# 7.1 palette: only fully opaque paint is judged, so anti-aliased edges never produce flags.
+PALETTE_ALPHA_MIN: int = 250
+# Erode the opaque mask by this many px (5x5 kernel) so edge pixels are ignored.
+PALETTE_ERODE_PX: int = 2
+# Ignore pixels this close to a line: paint tucked under the line fringe is not a colour error.
+PALETTE_LINE_MARGIN_PX: int = 2
+# Smaller regions are dust's job, not the colour model's.
+PALETTE_MIN_REGION_PX: int = 20
+# Between tolerance and this: "near but off" (0.7). Above: wrong colour (0.95).
+PALETTE_NEAR_MAX_DELTA_E: float = 6.0
+PALETTE_NEAR_CONFIDENCE: float = 0.7
+PALETTE_FAR_CONFIDENCE: float = 0.95
+
+# 7.2 missed paint
+# Closing kernel: a gap of up to 3 px must not make the inside of a figure read as outside.
+MISSED_CLOSE_PX: int = 5
+# Unpainted blobs smaller than this (after the 1 px erosion below) are ignored. SPEC 7.2.
+MISSED_MIN_BLOB_PX: int = 30
+# Erode the unpainted mask by this many px so slivers along line edges vanish.
+MISSED_ERODE_PX: int = 1
+# Painted means alpha at or above this on the paint, shadow or highlight layer.
+MISSED_PAINTED_ALPHA_MIN: int = 128
+MISSED_FULL_CONFIDENCE: float = 0.95
+MISSED_PARTIAL_CONFIDENCE: float = 0.75
+# Unpainted blob over this is a retake (high severity); under it is low.
+MISSED_HIGH_SEVERITY_PX: int = 200
+
+# 7.3 dust
+DUST_MAX_AREA_PX: int = 12  # components below this are specks
+DUST_REAL_LINE_MIN_PX: int = 100  # components above this are real line art
+DUST_LINE_MARGIN_PX: float = 6.0  # real art has small marks (eyelashes); keep clear of it
+DUST_LINE_CONFIDENCE: float = 0.9
+DUST_PAINT_CONFIDENCE: float = 0.85
+DUST_PAINT_ALPHA_MIN: int = 250
+
+# 7.6 frame order
+FRAME_ORDER_MISSING_CONFIDENCE: float = 1.0
+FRAME_ORDER_UNREFERENCED_CONFIDENCE: float = 0.9
+# Some studios skip numbers on purpose, so a numbering gap is only a weak hint.
+FRAME_ORDER_GAP_CONFIDENCE: float = 0.6
+FRAME_ORDER_DUPLICATE_CONFIDENCE: float = 1.0
+FRAME_ORDER_IDENTICAL_CONFIDENCE: float = 0.8
+
+# 7.8 flicker
+# Regions in neighbouring drawings are "the same region" above this overlap (IoU). SPEC 7.8.
+FLICKER_MATCH_IOU: float = 0.5
+# A colour that flips and returns within this many drawings is flicker ("one or two frames").
+FLICKER_MAX_RUN: int = 2
+FLICKER_CONFIDENCE: float = 0.85
+FLICKER_STAYED_CONFIDENCE: float = 0.5  # below REPORT_MIN_CONFIDENCE: low-confidence section only
+
+
+# ---------------------------------------------------------------------------
+# Report text (SPEC section 9). Japanese is the default; English is the toggle.
+# ---------------------------------------------------------------------------
+
+# Rough fix time per problem, in minutes (SPEC 9.2). Labelled "rough" in the report.
+FIX_MINUTES: dict[str, int] = {"high": 5, "medium": 2, "low": 1}
+
+UI_LABELS: dict[str, dict[str, str]] = {
+    "ja": {
+        "title": "AnimeCheck 検査レポート",
+        "cut": "カット",
+        "frames": "コマ数",
+        "drawings": "動画枚数",
+        "time": "処理時間",
+        "version": "バージョン",
+        "date": "日付",
+        "seconds": "秒",
+        "summary": "概要",
+        "flags": "検出一覧",
+        "low_confidence": "低信頼度（任意で確認）",
+        "none": "問題は見つかりませんでした。",
+        "found": "検出",
+        "expected": "本来",
+        "frame_unit": "コマ",
+        "no_frame": "タイムシートに記載なし",
+        "footer": "検査のみ、描画はしません。",
+        "toggle": "EN",
+    },
+    "en": {
+        "title": "AnimeCheck report",
+        "cut": "Cut",
+        "frames": "Frames",
+        "drawings": "Drawings",
+        "time": "Time taken",
+        "version": "Version",
+        "date": "Date",
+        "seconds": "s",
+        "summary": "Summary",
+        "flags": "Flags",
+        "low_confidence": "Low confidence (review if you like)",
+        "none": "No problems found.",
+        "found": "Found",
+        "expected": "Expected",
+        "frame_unit": "frames",
+        "no_frame": "not on the timing sheet",
+        "footer": "AnimeCheck checks, it never draws.",
+        "toggle": "日本語",
+    },
+}
+
+# {n} problems, {high}/{medium}/{low} counts, {minutes} rough estimate. SPEC 9.2.
+SUMMARY_TEMPLATES: dict[str, str] = {
+    "ja": "{n}件の問題が見つかりました：要リテイク{high}、要修正{medium}、確認推奨{low}。修正時間の目安（概算）：{minutes}分",
+    "en": "{n} problems found: {high} high, {medium} medium, {low} low. Estimated fix time (rough): {minutes} minutes.",
+}
+LOW_CONFIDENCE_NOTE: dict[str, str] = {
+    "ja": "（別に低信頼度 {n}件）",
+    "en": " (plus {n} low-confidence)",
+}
+
+
+# ---------------------------------------------------------------------------
+# Evaluation (SPEC section 10)
+# ---------------------------------------------------------------------------
+
+# A flag hits a truth error when their boxes overlap by at least this fraction of the SMALLER box.
+# SPEC 6 says "overlaps the truth box by at least 30%"; measuring against the smaller box keeps a
+# tight flag inside a large truth region (or a loose flag around a speck) from being a miss.
+EVAL_MIN_OVERLAP: float = 0.3
+
+# 7.5 wrong layer
+WRONG_LAYER_CONFIDENCE: float = 0.9
+
+# 7.9 trace lines
+# A line-layer colour this close to a palette trace colour is a leftover trace line. SPEC 7.9.
+TRACE_DELTA_E: float = 10.0
+# Components must be larger than this; shorter marks are dust's business.
+TRACE_MIN_PX: int = 15
+TRACE_CONFIDENCE: float = 0.9
+
+# 7.4 line gaps (best effort in v0)
+# SPEC says endpoints 3 to 10 px apart. A skeleton shrinks each stroke end by about 1 px, so the
+# endpoints of a gap of g px on the mask sit about g + 2 px apart (measured: g=3 -> 5.1, g=6 -> 8.1, g=10 -> 13.0).
+# The window below is the SPEC's 3-10 px gap expressed on skeleton endpoints.
+LINE_GAP_MIN_END_DIST_PX: float = 4.5
+LINE_GAP_MAX_END_DIST_PX: float = 13.5
+LINE_GAP_END_SHRINK_PX: float = 2.0  # subtracted to report the gap size on the mask
+LINE_GAP_MAX_ANGLE_DEG: float = 45.0  # each end must point at the other within this angle
+LINE_GAP_DIR_STEPS: int = 5  # skeleton pixels walked back from an endpoint to get its direction
+LINE_GAP_MIN_DIR_STEPS: int = 3  # fewer than this and the end is a stub: direction unreliable
+LINE_GAP_MIN_STROKE_PX: int = 10  # both strokes must be longer than this (skeleton px)
+LINE_GAP_PAIR_CONFIDENCE: float = 0.8
+# Closing test: a closing-filled bridge up to this big, next to a stroke end, that separates two regions.
+LINE_GAP_BRIDGE_MAX_PX: int = 60
+LINE_GAP_BRIDGE_MAX_SIDE_PX: int = 12
+LINE_GAP_BRIDGE_ENDPOINT_PX: int = 3
+LINE_GAP_SEAL_CONFIDENCE: float = 0.7
+
+# Section 8 fixes
+# Only line-layer dust (confidence 0.9) is removed automatically; paint-layer dust (0.85) is left as a flag.
+FIX_DUST_MIN_CONFIDENCE: float = 0.9
+# Clear faint anti-aliased fringe around a removed speck. Safe because 7.3 only flags specks more than
+# DUST_LINE_MARGIN_PX (6) from real line art, so this padding cannot reach it.
+FIX_DUST_PAD_PX: int = 2
+FIX_FILL_MIN_CONFIDENCE: float = 0.95
+# How far from the hole (px) to read the surrounding paint: past the enclosing line (about 3 px wide).
+FIX_FILL_REACH_PX: int = 6

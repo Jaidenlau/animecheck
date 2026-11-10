@@ -1,0 +1,11 @@
+{
+  "cut_id": "001",
+  "errors": [
+    {"code": "WRONG_COLOR", "layer": "A", "drawing": "0005", "bbox": [812, 300, 940, 420], "part": "shirt", "note": "recoloured to hair normal"},
+    {"code": "WRONG_COLOR", "layer": "A", "drawing": "0008", "bbox": [0, 0, 100, 100], "part": "skin"},
+    {"code": "DUST", "layer": "A", "drawing": "0002", "bbox": [1500, 900, 1506, 906]},
+    {"code": "DUST", "layer": "A", "drawing": "0003", "bbox": [100, 100, 104, 104]},
+    {"code": "MISSED_PAINT", "layer": "A", "drawing": "0006", "bbox": [200, 200, 260, 260]},
+    {"code": "FRAME_ORDER", "layer": "A", "drawing": "0007"}
+  ]
+}

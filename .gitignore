@@ -5,3 +5,4 @@ __pycache__/
 /synthetic/
 report.html
 report.json
+/reports/

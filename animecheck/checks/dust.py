@@ -1,0 +1,68 @@
+"""7.3 Dust check (ゴミ): stray specks on the line or paint layer."""
+
+from __future__ import annotations
+
+import cv2
+import numpy as np
+
+from animecheck import config
+from animecheck.checks import _regions as rg
+from animecheck.checks.base import Check
+from animecheck.schemas import Cut, Flag
+
+
+def _components(mask: np.ndarray) -> tuple[int, np.ndarray, np.ndarray]:
+    n, labels, stats, _ = cv2.connectedComponentsWithStats(mask.astype(np.uint8), connectivity=8)
+    return n, labels, stats
+
+
+class DustCheck(Check):
+    code = "DUST"
+
+    def run(self, cut: Cut) -> list[Flag]:
+        flags: list[Flag] = []
+        for layer, drawing in rg.iter_drawings(cut, "line"):
+            line = rg.load(cut, "line", layer, drawing)
+            assert line is not None
+            frames = cut.timesheet.frames_showing(layer, drawing)
+
+            n, labels, stats = _components(rg.line_mask(line))
+            real = np.isin(labels, [i for i in range(1, n) if stats[i, cv2.CC_STAT_AREA] > config.DUST_REAL_LINE_MIN_PX])
+            # distance from every pixel to the nearest real line pixel (inf-like when there is none)
+            dist = cv2.distanceTransform((~real).astype(np.uint8), cv2.DIST_L2, 3)
+
+            for i in range(1, n):
+                if stats[i, cv2.CC_STAT_AREA] < config.DUST_MAX_AREA_PX and dist[labels == i].min() > config.DUST_LINE_MARGIN_PX:
+                    flags.append(self._flag("line", layer, drawing, frames, stats[i], config.DUST_LINE_CONFIDENCE))
+
+            paint = rg.load(cut, "paint", layer, drawing)
+            if paint is None:
+                continue
+            enclosed = rg.enclosed_areas(line)
+            inside_any = np.isin(enclosed.labels, enclosed.ids)
+            pn, plabels, pstats = _components(paint[..., 3] > config.DUST_PAINT_ALPHA_MIN)
+            for i in range(1, pn):
+                if pstats[i, cv2.CC_STAT_AREA] >= config.DUST_MAX_AREA_PX:
+                    continue
+                m = plabels == i
+                if inside_any[m].any() or dist[m].min() <= config.DUST_LINE_MARGIN_PX:
+                    continue
+                flags.append(self._flag("paint", layer, drawing, frames, pstats[i], config.DUST_PAINT_CONFIDENCE))
+        return flags
+
+    @staticmethod
+    def _flag(kind: str, layer: str, drawing: str, frames: list[int], stat: np.ndarray, conf: float) -> Flag:
+        x, y, w, h, area = (int(v) for v in stat)
+        return Flag(
+            code="DUST",
+            layer=layer,
+            drawing=drawing,
+            frames=frames,
+            bbox=(x, y, w, h),
+            confidence=conf,
+            severity="medium",
+            message_ja=f"{'線' if kind == 'line' else '塗り'}レイヤーに不要な点（{area}px）が残っています",
+            message_en=f"Stray speck ({area} px) on the {kind} layer",
+            expected="no isolated marks away from the line art",
+            found=f"{area} px speck at ({x}, {y})",
+        )
