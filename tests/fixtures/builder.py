@@ -78,6 +78,24 @@ def clean_shadow() -> np.ndarray:
     return img
 
 
+def hole_line() -> np.ndarray:
+    """Outline plus a small square ring (interior x/y 25..34 = 100 px) in the middle of the figure."""
+    img = clean_line()
+    fill(img, (22, 22, 37, 37), LINE)
+    img[25:35, 25:35] = 0
+    return img
+
+
+def hole_paint(two_colours: bool = False) -> np.ndarray:
+    """Skin everywhere inside the outline except the ring interior, which is left unpainted."""
+    img = blank()
+    fill(img, (15, 15, 48, 48), SKIN)
+    if two_colours:
+        fill(img, (30, 15, 48, 48), SHIRT)
+    erase(img, (25, 25, 34, 34))
+    return img
+
+
 def write_png(path: Path, arr: np.ndarray) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
     Image.fromarray(arr, "RGBA").save(path)
@@ -175,6 +193,9 @@ def build_all(out: Path) -> None:
     s = clean_shadow()
     fill(s, (15, 15, 30, 25), SKIN)
     write_cut(out / "normal_colour_on_shadow", shadow={"0001": s})
+
+    write_cut(out / "hole_in_skin", line={"0001": hole_line()}, paint={"0001": hole_paint()})
+    write_cut(out / "hole_two_colours", line={"0001": hole_line()}, paint={"0001": hole_paint(two_colours=True)})
 
     for name, box in (
         ("gap_top_3", (20, 12, 22, 14)),  # 3 px gap in the top line

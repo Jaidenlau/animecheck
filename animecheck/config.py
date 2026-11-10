@@ -256,3 +256,13 @@ LINE_GAP_BRIDGE_MAX_PX: int = 60
 LINE_GAP_BRIDGE_MAX_SIDE_PX: int = 12
 LINE_GAP_BRIDGE_ENDPOINT_PX: int = 3
 LINE_GAP_SEAL_CONFIDENCE: float = 0.7
+
+# Section 8 fixes
+# Only line-layer dust (confidence 0.9) is removed automatically; paint-layer dust (0.85) is left as a flag.
+FIX_DUST_MIN_CONFIDENCE: float = 0.9
+# Clear faint anti-aliased fringe around a removed speck. Safe because 7.3 only flags specks more than
+# DUST_LINE_MARGIN_PX (6) from real line art, so this padding cannot reach it.
+FIX_DUST_PAD_PX: int = 2
+FIX_FILL_MIN_CONFIDENCE: float = 0.95
+# How far from the hole (px) to read the surrounding paint: past the enclosing line (about 3 px wide).
+FIX_FILL_REACH_PX: int = 6
