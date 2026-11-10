@@ -140,3 +140,19 @@ DUST_LINE_MARGIN_PX: float = 6.0  # real art has small marks (eyelashes); keep c
 DUST_LINE_CONFIDENCE: float = 0.9
 DUST_PAINT_CONFIDENCE: float = 0.85
 DUST_PAINT_ALPHA_MIN: int = 250
+
+# 7.6 frame order
+FRAME_ORDER_MISSING_CONFIDENCE: float = 1.0
+FRAME_ORDER_UNREFERENCED_CONFIDENCE: float = 0.9
+# Some studios skip numbers on purpose, so a numbering gap is only a weak hint.
+FRAME_ORDER_GAP_CONFIDENCE: float = 0.6
+FRAME_ORDER_DUPLICATE_CONFIDENCE: float = 1.0
+FRAME_ORDER_IDENTICAL_CONFIDENCE: float = 0.8
+
+# 7.8 flicker
+# Regions in neighbouring drawings are "the same region" above this overlap (IoU). SPEC 7.8.
+FLICKER_MATCH_IOU: float = 0.5
+# A colour that flips and returns within this many drawings is flicker ("one or two frames").
+FLICKER_MAX_RUN: int = 2
+FLICKER_CONFIDENCE: float = 0.85
+FLICKER_STAYED_CONFIDENCE: float = 0.5  # below REPORT_MIN_CONFIDENCE: low-confidence section only

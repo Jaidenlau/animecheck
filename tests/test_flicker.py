@@ -1,0 +1,63 @@
+from pathlib import Path
+
+import numpy as np
+
+from animecheck.checks.flicker import FlickerCheck
+from animecheck.io.cut_folder import load_cut
+from tests.fixtures.builder import RIGHT, clean_line, clean_paint, fill, write_cut
+
+HAIR = (40, 40, 60)
+
+
+def make(tmp: Path, shirt_colours: list[tuple[int, int, int]], shift: bool = False) -> Path:
+    """One drawing per entry; the shirt cell takes the given colour. Optionally the figure drifts 2 px."""
+    line, paint = {}, {}
+    for i, colour in enumerate(shirt_colours):
+        ln, pt = clean_line(), clean_paint()
+        fill(pt, RIGHT, colour)
+        if shift and i:
+            ln, pt = np.roll(ln, (1, 2), axis=(0, 1)), np.roll(pt, (1, 2), axis=(0, 1))
+        n = f"{i + 1:04d}"
+        line[n], paint[n] = ln, pt
+    sheet = "frame,A\n" + "".join(f"{i + 1},{i + 1:04d}\n" for i in range(len(shirt_colours)))
+    return write_cut(tmp / "c", line=line, paint=paint, timesheet=sheet)
+
+
+def run(root: Path):
+    return FlickerCheck().run(load_cut(root))
+
+
+SHIRT = (200, 40, 40)
+
+
+def test_steady_colours_have_zero_flags(tmp_path: Path) -> None:
+    assert run(make(tmp_path, [SHIRT] * 4, shift=True)) == []
+
+
+def test_one_drawing_flip_and_back_is_flicker_even_when_the_figure_drifts(tmp_path: Path) -> None:
+    (flag,) = run(make(tmp_path, [SHIRT, HAIR, SHIRT], shift=True))
+    assert flag.code == "FLICKER"
+    assert (flag.layer, flag.drawing, flag.frames) == ("A", "0002", [2])
+    assert (flag.confidence, flag.severity) == (0.85, "high")
+    x, y, w, h = flag.bbox
+    assert 34 <= x and x + w <= 52 and 15 <= y and y + h <= 52  # on the shifted shirt cell
+    assert "shirt" in flag.message_en and "hair" in flag.message_en
+
+
+def test_two_drawing_flip_and_back_flags_both_drawings(tmp_path: Path) -> None:
+    flags = run(make(tmp_path, [SHIRT, HAIR, HAIR, SHIRT]))
+    assert [(f.drawing, f.confidence) for f in flags] == [("0002", 0.85), ("0003", 0.85)]
+
+
+def test_change_that_stays_is_low_confidence_050(tmp_path: Path) -> None:
+    (flag,) = run(make(tmp_path, [SHIRT, SHIRT, HAIR, HAIR]))
+    assert (flag.drawing, flag.confidence, flag.severity) == ("0003", 0.5, "low")
+    assert "intentional" in flag.message_en
+
+
+def test_long_detour_back_to_the_original_is_not_flagged(tmp_path: Path) -> None:
+    assert run(make(tmp_path, [SHIRT, HAIR, HAIR, HAIR, SHIRT])) == []
+
+
+def test_off_palette_colour_is_left_to_the_palette_check(tmp_path: Path) -> None:
+    assert run(make(tmp_path, [SHIRT, (60, 200, 60), SHIRT])) == []
