@@ -238,3 +238,21 @@ TRACE_DELTA_E: float = 10.0
 # Components must be larger than this; shorter marks are dust's business.
 TRACE_MIN_PX: int = 15
 TRACE_CONFIDENCE: float = 0.9
+
+# 7.4 line gaps (best effort in v0)
+# SPEC says endpoints 3 to 10 px apart. A skeleton shrinks each stroke end by about 1 px, so the
+# endpoints of a gap of g px on the mask sit about g + 2 px apart (measured: g=3 -> 5.1, g=6 -> 8.1, g=10 -> 13.0).
+# The window below is the SPEC's 3-10 px gap expressed on skeleton endpoints.
+LINE_GAP_MIN_END_DIST_PX: float = 4.5
+LINE_GAP_MAX_END_DIST_PX: float = 13.5
+LINE_GAP_END_SHRINK_PX: float = 2.0  # subtracted to report the gap size on the mask
+LINE_GAP_MAX_ANGLE_DEG: float = 45.0  # each end must point at the other within this angle
+LINE_GAP_DIR_STEPS: int = 5  # skeleton pixels walked back from an endpoint to get its direction
+LINE_GAP_MIN_DIR_STEPS: int = 3  # fewer than this and the end is a stub: direction unreliable
+LINE_GAP_MIN_STROKE_PX: int = 10  # both strokes must be longer than this (skeleton px)
+LINE_GAP_PAIR_CONFIDENCE: float = 0.8
+# Closing test: a closing-filled bridge up to this big, next to a stroke end, that separates two regions.
+LINE_GAP_BRIDGE_MAX_PX: int = 60
+LINE_GAP_BRIDGE_MAX_SIDE_PX: int = 12
+LINE_GAP_BRIDGE_ENDPOINT_PX: int = 3
+LINE_GAP_SEAL_CONFIDENCE: float = 0.7

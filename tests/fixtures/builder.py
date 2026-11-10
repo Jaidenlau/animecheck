@@ -176,6 +176,30 @@ def build_all(out: Path) -> None:
     fill(s, (15, 15, 30, 25), SKIN)
     write_cut(out / "normal_colour_on_shadow", shadow={"0001": s})
 
+    for name, box in (
+        ("gap_top_3", (20, 12, 22, 14)),  # 3 px gap in the top line
+        ("gap_left_8", (12, 28, 14, 35)),  # 8 px gap in the long left line
+        ("gap_left_10", (12, 25, 14, 34)),  # 10 px: the largest the injector makes
+        ("gap_left_14", (12, 25, 14, 38)),  # beyond the window: never flagged
+        ("gap_corner", (12, 12, 16, 16)),  # a corner opened up: ends point 45 degrees off each other
+    ):
+        write_cut(out / name, line={"0001": erase(clean_line(), box)})
+
+    ln = clean_line()
+    fill(ln, (20, 40, 25, 42), LINE)  # a free-standing strand 5 px clear of both walls: intentional open line
+    write_cut(out / "open_strand", line={"0001": ln})
+
+    ln = blank()
+    fill(ln, (10, 30, 40, 32), LINE)  # a lone hair strand on an empty drawing
+    write_cut(out / "strand_alone", line={"0001": ln})
+
+    ln = blank()
+    fill(ln, (10, 30, 29, 32), LINE)
+    fill(ln, (35, 30, 54, 32), LINE)  # two strokes 5 px apart, pointing at each other: a gap
+    write_cut(out / "strokes_facing", line={"0001": ln})
+
+    write_cut(out / "gap_divider", line={"0001": erase(clean_line(), (31, 46, 33, 48))})  # divider stops 3 px short
+
     for name, rgb, box in (
         ("trace_red", (255, 0, 0), (18, 20, 25, 22)),  # 8x3 = 24 px
         ("trace_blue", (0, 0, 255), (18, 20, 25, 22)),

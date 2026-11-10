@@ -1,0 +1,152 @@
+"""7.4 Line gap check (線切れ). Best effort in v0: it must stay silent on clean art.
+
+Two signals:
+1. Pairs of skeleton endpoints a few px apart that point at each other (confidence 0.8).
+2. A gap that the 5 px closing seals: a small bridge next to a stroke end that separates two
+   regions which were joined through the gap (confidence 0.7). SPEC 7.4 step 4 words this as
+   "merges two enclosed areas"; closing separates, it never merges, so the test is written that way.
+Intentional open lines (hair strands, motion lines) have no partner end pointing back, so are left alone.
+"""
+
+from __future__ import annotations
+
+import math
+from dataclasses import dataclass
+
+import cv2
+import numpy as np
+from skimage.morphology import skeletonize
+
+from animecheck import config
+from animecheck.checks import _regions as rg
+from animecheck.checks.base import Check
+from animecheck.schemas import Cut, Flag
+
+_NEIGHBOURS = [(1, 0), (-1, 0), (0, 1), (0, -1), (1, 1), (1, -1), (-1, 1), (-1, -1)]  # orthogonal first
+
+
+@dataclass(frozen=True)
+class _End:
+    x: int
+    y: int
+    direction: tuple[float, float] | None  # unit vector pointing out of the stroke
+    stroke_px: int  # skeleton pixels in this stroke's connected piece
+
+
+def _endpoints(skel: np.ndarray) -> list[_End]:
+    s = skel.astype(np.uint8)
+    count = cv2.filter2D(s, cv2.CV_8U, np.ones((3, 3), np.float32), borderType=cv2.BORDER_CONSTANT) - s
+    ys, xs = np.nonzero(skel & (count == 1))
+    if len(xs) == 0:
+        return []
+    _, labels, stats, _ = cv2.connectedComponentsWithStats(s, connectivity=8)
+    h, w = skel.shape
+    ends: list[_End] = []
+    for x, y in zip(xs.tolist(), ys.tolist()):
+        path = [(x, y)]
+        seen = {(x, y)}
+        for _ in range(config.LINE_GAP_DIR_STEPS):
+            cx, cy = path[-1]
+            nxt = next(
+                ((cx + dx, cy + dy) for dx, dy in _NEIGHBOURS
+                 if 0 <= cx + dx < w and 0 <= cy + dy < h and skel[cy + dy, cx + dx] and (cx + dx, cy + dy) not in seen),
+                None,
+            )
+            if nxt is None:
+                break
+            path.append(nxt)
+            seen.add(nxt)
+        direction = None
+        if len(path) - 1 >= config.LINE_GAP_MIN_DIR_STEPS:
+            dx, dy = x - path[-1][0], y - path[-1][1]
+            norm = math.hypot(dx, dy)
+            direction = (dx / norm, dy / norm) if norm else None
+        ends.append(_End(x, y, direction, int(stats[labels[y, x], cv2.CC_STAT_AREA])))
+    return ends
+
+
+def _angle(a: tuple[float, float], b: tuple[float, float]) -> float:
+    dot = max(-1.0, min(1.0, a[0] * b[0] + a[1] * b[1]))
+    return round(math.degrees(math.acos(dot)), 3)  # rounded so an exact 45 degrees is not lost to float noise
+
+
+def _overlaps(a: tuple[int, int, int, int], b: tuple[int, int, int, int]) -> bool:
+    return a[0] < b[0] + b[2] and b[0] < a[0] + a[2] and a[1] < b[1] + b[3] and b[1] < a[1] + a[3]
+
+
+class LineGapCheck(Check):
+    code = "LINE_GAP"
+
+    def run(self, cut: Cut) -> list[Flag]:
+        flags: list[Flag] = []
+        for layer, drawing in rg.iter_drawings(cut, "line"):
+            line = rg.load(cut, "line", layer, drawing)
+            assert line is not None
+            mask = rg.line_mask(line)
+            if not mask.any():
+                continue
+            frames = cut.timesheet.frames_showing(layer, drawing)
+            ends = _endpoints(skeletonize(mask))
+            found = self._facing_pairs(ends)
+            found += [b for b in self._sealed(line, mask, ends) if not any(_overlaps(b[0], f[0]) for f in found)]
+            for bbox, conf, gap in found:
+                flags.append(
+                    Flag(
+                        code="LINE_GAP", layer=layer, drawing=drawing, frames=frames, bbox=bbox,
+                        confidence=conf, severity="medium",
+                        message_ja=f"線が途切れています（約{gap:.0f}px）",
+                        message_en=f"Line is broken: about {gap:.0f} px gap between two stroke ends",
+                        expected="continuous line", found=f"gap of about {gap:.0f} px",
+                    )
+                )
+        return flags
+
+    @staticmethod
+    def _facing_pairs(ends: list[_End]) -> list[tuple[tuple[int, int, int, int], float, float]]:
+        out = []
+        for i, a in enumerate(ends):
+            for b in ends[i + 1 :]:
+                if a.direction is None or b.direction is None:
+                    continue
+                if min(a.stroke_px, b.stroke_px) <= config.LINE_GAP_MIN_STROKE_PX:
+                    continue
+                vx, vy = b.x - a.x, b.y - a.y
+                dist = math.hypot(vx, vy)
+                if not config.LINE_GAP_MIN_END_DIST_PX <= dist <= config.LINE_GAP_MAX_END_DIST_PX:
+                    continue
+                to_b = (vx / dist, vy / dist)
+                if (_angle(a.direction, to_b) <= config.LINE_GAP_MAX_ANGLE_DEG
+                        and _angle(b.direction, (-to_b[0], -to_b[1])) <= config.LINE_GAP_MAX_ANGLE_DEG):
+                    x0, y0 = max(0, min(a.x, b.x) - 2), max(0, min(a.y, b.y) - 2)
+                    box = (x0, y0, max(a.x, b.x) + 3 - x0, max(a.y, b.y) + 3 - y0)
+                    out.append((box, config.LINE_GAP_PAIR_CONFIDENCE, max(0.0, dist - config.LINE_GAP_END_SHRINK_PX)))
+        return out
+
+    @staticmethod
+    def _sealed(line: np.ndarray, mask: np.ndarray, ends: list[_End]) -> list[tuple[tuple[int, int, int, int], float, float]]:
+        k = config.MISSED_CLOSE_PX
+        closed = cv2.morphologyEx(mask.astype(np.uint8), cv2.MORPH_CLOSE, np.ones((k, k), np.uint8)).astype(bool)
+        bridges = closed & ~mask
+        if not bridges.any() or not ends:
+            return []
+        enclosed = rg.enclosed_areas(line)
+        if not enclosed.ids:
+            return []
+        n, blabels, stats, _ = cv2.connectedComponentsWithStats(bridges.astype(np.uint8), connectivity=8)
+        out = []
+        for i in range(1, n):
+            x, y, w, h, area = (int(v) for v in stats[i])
+            if area > config.LINE_GAP_BRIDGE_MAX_PX or max(w, h) > config.LINE_GAP_BRIDGE_MAX_SIDE_PX:
+                continue
+            near_end = any(
+                x - config.LINE_GAP_BRIDGE_ENDPOINT_PX <= e.x < x + w + config.LINE_GAP_BRIDGE_ENDPOINT_PX
+                and y - config.LINE_GAP_BRIDGE_ENDPOINT_PX <= e.y < y + h + config.LINE_GAP_BRIDGE_ENDPOINT_PX
+                for e in ends
+            )
+            if not near_end:
+                continue
+            ring = cv2.dilate((blabels == i).astype(np.uint8), np.ones((3, 3), np.uint8)).astype(bool) & ~(blabels == i)
+            touching = {int(v) for v in np.unique(enclosed.labels[ring]) if v > 0}
+            if len(touching) >= 2 and touching & set(enclosed.ids):
+                out.append(((x, y, w, h), config.LINE_GAP_SEAL_CONFIDENCE, float(max(w, h))))
+        return out

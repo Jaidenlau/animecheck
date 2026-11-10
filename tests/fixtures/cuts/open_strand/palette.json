@@ -1,0 +1,77 @@
+{
+  "character": "Hero A",
+  "parts": [
+    {
+      "name": "skin",
+      "name_ja": "肌",
+      "normal": [
+        255,
+        220,
+        190
+      ],
+      "shadow": [
+        230,
+        180,
+        150
+      ],
+      "highlight": null
+    },
+    {
+      "name": "hair",
+      "name_ja": "髪",
+      "normal": [
+        40,
+        40,
+        60
+      ],
+      "shadow": [
+        20,
+        20,
+        35
+      ],
+      "highlight": [
+        90,
+        90,
+        120
+      ]
+    },
+    {
+      "name": "shirt",
+      "name_ja": "シャツ",
+      "normal": [
+        200,
+        40,
+        40
+      ],
+      "shadow": [
+        140,
+        20,
+        20
+      ],
+      "highlight": null
+    }
+  ],
+  "line_color": [
+    20,
+    15,
+    15
+  ],
+  "trace_colors": {
+    "red": [
+      255,
+      0,
+      0
+    ],
+    "blue": [
+      0,
+      0,
+      255
+    ],
+    "green": [
+      0,
+      255,
+      0
+    ]
+  },
+  "tolerance_delta_e": 2.0
+}
