@@ -98,3 +98,45 @@ def confidence_word(confidence: float, lang: str = "ja") -> str:
     else:
         key = "check"
     return CONFIDENCE_LABELS[lang][key]
+
+
+# ---------------------------------------------------------------------------
+# Check thresholds. SPEC section 7 is the source; each comment says why.
+# ---------------------------------------------------------------------------
+
+# Line art counts as "line" above this alpha; anti-aliased fringes below it are ignored. SPEC 7.2.
+LINE_ALPHA_MIN: int = 128
+
+# 7.1 palette: only fully opaque paint is judged, so anti-aliased edges never produce flags.
+PALETTE_ALPHA_MIN: int = 250
+# Erode the opaque mask by this many px (5x5 kernel) so edge pixels are ignored.
+PALETTE_ERODE_PX: int = 2
+# Ignore pixels this close to a line: paint tucked under the line fringe is not a colour error.
+PALETTE_LINE_MARGIN_PX: int = 2
+# Smaller regions are dust's job, not the colour model's.
+PALETTE_MIN_REGION_PX: int = 20
+# Between tolerance and this: "near but off" (0.7). Above: wrong colour (0.95).
+PALETTE_NEAR_MAX_DELTA_E: float = 6.0
+PALETTE_NEAR_CONFIDENCE: float = 0.7
+PALETTE_FAR_CONFIDENCE: float = 0.95
+
+# 7.2 missed paint
+# Closing kernel: a gap of up to 3 px must not make the inside of a figure read as outside.
+MISSED_CLOSE_PX: int = 5
+MISSED_MIN_AREA_PX: int = 30
+# Fraction of an enclosed area that must be unpainted before it is flagged.
+MISSED_MIN_FRACTION: float = 0.5
+# Painted means alpha at or above this on the paint, shadow or highlight layer.
+MISSED_PAINTED_ALPHA_MIN: int = 128
+MISSED_FULL_CONFIDENCE: float = 0.95
+MISSED_PARTIAL_CONFIDENCE: float = 0.75
+# Unpainted area over this is a retake (high severity); under it is low.
+MISSED_HIGH_SEVERITY_PX: int = 200
+
+# 7.3 dust
+DUST_MAX_AREA_PX: int = 12  # components below this are specks
+DUST_REAL_LINE_MIN_PX: int = 100  # components above this are real line art
+DUST_LINE_MARGIN_PX: float = 6.0  # real art has small marks (eyelashes); keep clear of it
+DUST_LINE_CONFIDENCE: float = 0.9
+DUST_PAINT_CONFIDENCE: float = 0.85
+DUST_PAINT_ALPHA_MIN: int = 250
