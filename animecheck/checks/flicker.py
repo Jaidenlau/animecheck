@@ -3,9 +3,10 @@
 Regions come from the palette check's region finder. Each is labelled with the palette part and
 colour kind it matches (within tolerance); off-palette regions are the palette check's business and
 are left out here so one mistake is not flagged twice. Regions are matched between consecutive
-drawings by overlap (IoU). The shift estimate from 7.7 is not available yet, so matching uses the
-raw masks; a figure that drifts by more than about half a region's width will not match and is
-simply not judged (a miss, never a false alarm).
+drawings by overlap (IoU) after moving the earlier drawing's regions by the figure's shift between
+the two drawings (7.7's phase-correlation estimate). Without that, a figure that moves by more than
+about half a region's width would not match and the part would simply not be judged. When no shift
+can be estimated the raw masks are used: a miss, never a false alarm.
 """
 
 from __future__ import annotations
@@ -15,13 +16,16 @@ import numpy as np
 from animecheck import config
 from animecheck.checks import _regions as rg
 from animecheck.checks.base import Check
+from animecheck.checks.registration import line_shift
 from animecheck.schemas import Cut, Flag
 
 Label = tuple[str, str]  # (part name, kind)
 
 
-def _iou(a: rg.Region, b: rg.Region) -> float:
+def _iou(a: rg.Region, b: rg.Region, dx: int = 0, dy: int = 0) -> float:
+    """Overlap of ``a`` (moved by dx, dy) with ``b``."""
     ax, ay, aw, ah = a.bbox
+    ax, ay = ax + dx, ay + dy
     bx, by, bw, bh = b.bbox
     x0, y0, x1, y1 = max(ax, bx), max(ay, by), min(ax + aw, bx + bw), min(ay + ah, by + bh)
     if x1 <= x0 or y1 <= y0:
@@ -30,17 +34,23 @@ def _iou(a: rg.Region, b: rg.Region) -> float:
     return inter / (a.area + b.area - inter)
 
 
-def _match(prev: list[rg.Region], nxt: list[rg.Region]) -> dict[int, int]:
-    """Mutual-best overlap pairs above the IoU threshold: index in prev -> index in nxt."""
+def _match(prev: list[rg.Region], nxt: list[rg.Region], shift: tuple[int, int] = (0, 0)) -> dict[int, int]:
+    """Mutual-best overlap pairs above the IoU threshold: index in prev -> index in nxt.
+    ``shift`` is how far the figure moved from the earlier drawing to the later one."""
     if not prev or not nxt:
         return {}
-    iou = np.array([[_iou(a, b) for b in nxt] for a in prev])
+    iou = np.array([[_iou(a, b, *shift) for b in nxt] for a in prev])
     out: dict[int, int] = {}
     for i in range(len(prev)):
         j = int(iou[i].argmax())
         if iou[i, j] > config.FLICKER_MATCH_IOU and int(iou[:, j].argmax()) == i:
             out[i] = j
     return out
+
+
+def _figure_shift(cut: Cut, layer: str, a: str, b: str) -> tuple[int, int]:
+    est = line_shift(cut, layer, a, b)
+    return (0, 0) if est is None else (round(est[0]), round(est[1]))
 
 
 class FlickerCheck(Check):
@@ -64,7 +74,10 @@ class FlickerCheck(Check):
                     if de < tol:
                         items.append((region, (e.part.name, e.kind)))
                 labelled.append(items)
-            matches = [_match([r for r, _ in a], [r for r, _ in b]) for a, b in zip(labelled, labelled[1:])]
+            matches = [
+                _match([r for r, _ in a], [r for r, _ in b], _figure_shift(cut, layer, d0, d1))
+                for a, b, d0, d1 in zip(labelled, labelled[1:], seq, seq[1:])
+            ]
             flags += self._chains(cut, layer, seq, labelled, matches)
         return flags
 

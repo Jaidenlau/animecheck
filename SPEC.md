@@ -303,7 +303,7 @@ Goal: a part's colour changes for one or two frames and changes back.
 Method:
 
 1. For each drawing in sheet order, get the palette regions from 7.1 with their part label and centroid.
-2. Match regions across consecutive drawings by overlap (IoU above 0.5 after accounting for the shift from 7.7).
+2. Match regions across consecutive drawings (sheet order, holds collapsed) by overlap: move the earlier drawing's regions by the figure's shift between the two drawings (the phase-correlation estimate from 7.7, rounded to whole pixels), then take mutual-best matches with IoU above 0.5. If no shift can be estimated, use zero shift: the part is then simply not judged, never flagged.
 3. If a matched region's part label goes X, Y, X across three consecutive drawings: FLICKER, confidence 0.85, high severity. If it goes X then Y and stays Y: low confidence 0.5, "colour changed and stayed, possibly intentional."
 
 ### 7.9 Trace line check (色トレス残り)
