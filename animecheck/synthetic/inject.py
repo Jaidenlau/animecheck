@@ -6,6 +6,7 @@ error. The source cut is never modified. Injection is deterministic for a given 
 Placement rules keep errors independent so the evaluator can score checks cleanly:
 * frame-level errors (FRAME_ORDER, REGISTRATION) and the middle drawing of a FLICKER consume
   their drawing exclusively;
+* two FLICKER drawings on one layer have at least three drawings between them;
 * the neighbours of a FLICKER drawing are protected from other paint-changing errors so the
   X, Y, X colour pattern is real;
 * WRONG_COLOR is always an off-palette colour; a valid colour from another part is a FLICKER;
@@ -54,6 +55,9 @@ WRONG_LAYER_BLOB_AREA = (200, 2000)
 MIN_REGION_AREA = 300  # smallest paint region worth damaging
 MIN_SHADOW_AREA = 150
 MAX_PER_DRAWING = 3
+# Drawings required between two FLICKER injections on one layer. Closer ones give colour patterns like
+# X Y X Y X, where the middle X is as much a flicker as the Y's and the truth cannot say which is meant.
+FLICKER_MIN_BETWEEN = 3
 BOX_PAD = 10
 DUST_GUARD = 14  # specks stay this far from any existing pixel
 PHASE1 = ("FRAME_ORDER", "FLICKER", "REGISTRATION")  # exclusive errors are placed first
@@ -168,6 +172,7 @@ class _Injector:
         self.counts: Counter[tuple[str, str]] = Counter()
         self.next_number: dict[str, int] = {c: max((int(d) for d in ds), default=0) + 1 for c, ds in self.drawings.items()}
         self.errors: list[TruthError] = []
+        self.flicker_at: dict[str, list[int]] = {}  # layer -> drawing numbers already given a FLICKER
 
     # ------------------------------------------------------------ helpers
     def _perm(self, items: list) -> list:
@@ -533,10 +538,13 @@ class _Injector:
                 continue
             if (layer, prev) in self.reserved_all or (layer, nxt) in self.reserved_all:
                 continue
+            if any(abs(i - j) <= FLICKER_MIN_BETWEEN for j in self.flicker_at.get(layer, [])):
+                continue  # fewer than three drawings between two flickers
             for part, mask, box, _ in self._regions(layer, d, MIN_REGION_AREA):
                 others = [p for p in self.palette.parts if p.name != part]
                 other = others[int(self.rng.integers(len(others)))]
                 self.ws.edit("paint", layer, d)[mask, :3] = other.normal
+                self.flicker_at.setdefault(layer, []).append(i)
                 self.reserved_all.add(key)
                 self.reserved_paint.update({(layer, prev), (layer, nxt)})
                 self.counts[key] += 1

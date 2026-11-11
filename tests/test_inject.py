@@ -263,3 +263,22 @@ def test_cli_inject(clean: Path, tmp_path: Path) -> None:
     assert "Injected 20 errors" in res.output
     assert len(load_truth(out / "truth.json").errors) == 20
     assert CliRunner().invoke(app, ["inject", str(clean), "--out", str(out)]).exit_code == 1
+
+
+@pytest.mark.parametrize("seed", range(1, 9))
+def test_flickers_on_a_layer_have_at_least_three_drawings_between_them(clean: Path, tmp_path: Path, seed: int) -> None:
+    """No X Y X Y X colour patterns: the middle X would be a flicker the truth does not list."""
+    truth = inject_errors(clean, tmp_path / "b", n_errors=20, seed=seed)
+    by_layer: dict[str, list[int]] = {}
+    for e in _by_code(truth, "FLICKER"):
+        by_layer.setdefault(e.layer, []).append(int(e.drawing))
+    assert sum(map(len, by_layer.values())) >= 2
+    for layer, numbers in by_layer.items():
+        numbers.sort()
+        assert all(b - a >= 4 for a, b in zip(numbers, numbers[1:])), (layer, numbers)
+
+
+def test_the_spacing_constant_matches_the_rule() -> None:
+    from animecheck.synthetic.inject import FLICKER_MIN_BETWEEN
+
+    assert FLICKER_MIN_BETWEEN == 3
