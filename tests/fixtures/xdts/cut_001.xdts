@@ -1,0 +1,56 @@
+exchangeDigitalTimeSheet Save Data
+{
+    "header": {"cut": "001", "scene": "12"},
+    "timeTables": [
+        {
+            "duration": 12,
+            "name": "C001",
+            "timeTableHeaders": [
+                {"fieldId": 0, "names": ["A", "B"]},
+                {"fieldId": 3, "names": ["dialog"]},
+                {"fieldId": 5, "names": ["camera"]}
+            ],
+            "fields": [
+                {
+                    "fieldId": 0,
+                    "tracks": [
+                        {"trackNo": 0, "frames": [
+                            {"frame": 0,  "data": [{"id": 0, "values": ["1"]}]},
+                            {"frame": 2,  "data": [{"id": 0, "values": ["2"]}]},
+                            {"frame": 4,  "data": [{"id": 0, "values": ["3"]}]},
+                            {"frame": 6,  "data": [{"id": 0, "values": ["4"]}]},
+                            {"frame": 8,  "data": [{"id": 0, "values": ["5"]}]},
+                            {"frame": 10, "data": [{"id": 0, "values": ["6"]}]},
+                            {"frame": 12, "data": [{"id": 0, "values": ["SYMBOL_NULL_CELL"]}]}
+                        ]},
+                        {"trackNo": 1, "frames": [
+                            {"frame": 0,  "data": [{"id": 0, "values": ["1"]}]},
+                            {"frame": 3,  "data": [{"id": 0, "values": ["SYMBOL_TICK_1"]}]},
+                            {"frame": 6,  "data": [{"id": 0, "values": ["2"]}]},
+                            {"frame": 9,  "data": [{"id": 0, "values": ["SYMBOL_HYPHEN"]}]},
+                            {"frame": 12, "data": [{"id": 0, "values": ["SYMBOL_NULL_CELL"]}]}
+                        ]}
+                    ]
+                },
+                {
+                    "fieldId": 3,
+                    "tracks": [
+                        {"trackNo": 0, "frames": [
+                            {"frame": 2, "data": [{"id": 0, "values": ["Hero", "Good morning"]}]},
+                            {"frame": 3, "data": [{"id": 0, "values": ["SYMBOL_HYPHEN"]}]}
+                        ]}
+                    ]
+                },
+                {
+                    "fieldId": 5,
+                    "tracks": [
+                        {"trackNo": 0, "frames": [
+                            {"frame": 0, "data": [{"id": 0, "values": ["PAN", "0", "0", "100", "0", "0", "0"]}]}
+                        ]}
+                    ]
+                }
+            ]
+        }
+    ],
+    "version": 10
+}

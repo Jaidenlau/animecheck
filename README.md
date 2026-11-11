@@ -139,6 +139,12 @@ cut_001/
 
 `examples/cut_001` is a tiny hand-made example. The full definition is in `SPEC.md`, Section 4.
 
+## Importing real studio files
+
+Real formats are converted into the cut folder format by adapters in `animecheck/io/adapters/`.
+
+**Timing sheets (XDTS).** `animecheck.io.adapters.xdts.parse_xdts("cut.xdts")` reads Toei's open digital timesheet format (the one Clip Studio Paint EX and OpenToonz write) and returns a `TimeSheet`; `timesheet_csv()` turns it into the `timesheet.csv` a cut folder needs. It follows the official Celsys spec (versions 5 and 10) and OpenToonz's reader. Frame numbers become 1-based, a cell number like `12` becomes the drawing `0012`, and holds are filled in. It ignores the dialog and camerawork fields, any timetable after the first, the `header` cut and scene numbers (returned, not used), keyframe and reference-frame marks, and the `subversion` extension; every ignored item is listed in `XdtsImport.ignored`. It refuses, rather than guesses at, cell numbers with a letter suffix (`12A`), unknown markers, negative frames, and layer names that are not a single letter unless you pass `layer_map={"cel1": "A"}`. The full list is at the top of `xdts.py`.
+
 ## Rules
 
 * **Local only.** No outbound network calls, no telemetry, no cloud. The web UI listens on 127.0.0.1 and nothing else.
