@@ -186,3 +186,77 @@ def test_cli_generate(tmp_path: Path) -> None:
     assert load_cut(out).meta.cut_id == "042"
     again = CliRunner().invoke(app, ["generate", "--out", str(out)])
     assert again.exit_code == 1
+
+
+def test_open_hair_tip_erases_only_the_strand_outline() -> None:
+    """A body outline that passes under a strand tip stays whole; the strand's own outline vanishes in the disc."""
+    from animecheck.synthetic.generate import _open_tips
+
+    under = np.zeros((40, 40), np.uint8)
+    under[:, 20] = 255  # a vertical body outline running through the tip
+    alpha = under.copy()
+    alpha[18:22, 15:26] = 255  # the strand's own outline around its tip
+    _open_tips(alpha, [under], [(20.0, 20.0)], 8.0)
+    assert (alpha[:, 20] == 255).all(), "the body outline was cut"
+    assert alpha[20, 17] == 0 and alpha[20, 24] == 0, "the strand's outline was not opened"
+    assert (alpha[:, :19] == under[:, :19]).all() and (alpha[:, 22:] == under[:, 22:]).all(), "strand outline left behind"
+
+
+def test_open_hair_tip_leaves_no_hole_where_a_thin_line_crosses_its_rim() -> None:
+    """A 1 px diagonal that is one pixel off between the two label sources must stay 8-connected across the disc rim."""
+    from animecheck.synthetic.generate import _open_tips
+
+    n = 60
+    under = np.zeros((n, n), np.uint8)
+    alpha = np.zeros((n, n), np.uint8)
+    for i in range(n):
+        under[i, i] = 255
+        alpha[i, min(i + 1, n - 1)] = 255  # the same diagonal, one pixel to the right, as the strand's labels draw it
+    _open_tips(alpha, [under], [(30.0, 30.0)], 10.0)
+    rows = sorted(set(np.nonzero(alpha)[0].tolist()))
+    assert rows == list(range(n)), "a row of the diagonal has no line pixel left"
+    ncomp, _ = cv2.connectedComponents((alpha > 0).astype(np.uint8), connectivity=8)
+    assert ncomp == 2, "the line fell into pieces at the disc rim"
+
+
+def test_free_ink_strokes_never_end_near_each_other() -> None:
+    """Two collinear strokes a few px apart read as one broken line, so the generator keeps them clear."""
+    import math
+
+    from animecheck.synthetic.generate import STROKE_CLEARANCE_PX, _character_labels, _Extras, _geometry, expand_presets
+
+    p = GenerateParams(seed=1, width=640, height=360, drawings=6)
+    features = expand_presets(["hair_strands"])
+    k = p.height / 1080
+    for seed in range(1, 41):
+        p = GenerateParams(seed=seed, width=640, height=360, drawings=6)
+        for i in range(6):
+            extras = _Extras()
+            _character_labels(p, _geometry(seed), i, features, extras)
+            pts = [s for s in extras.strokes]
+            for a in range(len(pts)):
+                for b in range(a + 1, len(pts)):
+                    nearest = min(math.hypot(x - u, y - v) for x, y in pts[a] for u, v in pts[b])
+                    assert nearest >= STROKE_CLEARANCE_PX * k, (seed, i, a, b, nearest)
+
+
+def test_a_strand_tip_does_not_open_the_outline_of_another_strand() -> None:
+    """Two strands overlap: strand 0's tip lies on strand 1's edge. Opening tip 0 must leave strand 1's outline whole."""
+    from animecheck.synthetic.generate import LABEL_HAIR, _Extras, _line_alpha, _open_tips, _tip_unders
+
+    h = w = 80
+    solo0 = np.zeros((h, w), bool)
+    solo0[10:40, 20:24] = True  # strand 0 runs down to a tip at (22, 39)
+    solo1 = np.zeros((h, w), bool)
+    solo1[30:70, 22:26] = True  # strand 1 starts beside that tip and runs on below it
+    extras = _Extras(tips=[(22.0, 39.0), (24.0, 69.0)], solos=[solo0, solo1], base=np.zeros((h, w), np.uint8))
+    labels = extras.base.copy()
+    labels[solo0 | solo1] = LABEL_HAIR
+    alpha = _line_alpha(labels, 3)
+    unders = _tip_unders(extras, 3, False)
+    _open_tips(alpha, unders, extras.tips, 8.0)
+    edge = _line_alpha(np.where(solo1, LABEL_HAIR, 0).astype(np.uint8), 3)
+    around_tip0 = np.zeros((h, w), bool)
+    around_tip0[31:48, 14:31] = True
+    kept = (edge > 0) & around_tip0 & ~(solo0 & ~solo1)
+    assert (alpha[kept] > 0).mean() > 0.95, "strand 1's outline was cut by strand 0's tip"

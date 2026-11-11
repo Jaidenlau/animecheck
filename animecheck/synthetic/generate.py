@@ -36,7 +36,7 @@ from pathlib import Path
 import cv2
 import numpy as np
 from PIL import Image, ImageDraw
-from pydantic import BaseModel, Field, field_validator
+from pydantic import BaseModel, ConfigDict, Field, field_validator
 from skimage.color import deltaE_ciede2000, lab2rgb, rgb2lab
 
 from animecheck.schemas import CutMeta, Palette, PalettePart
@@ -67,6 +67,10 @@ HARD_PRESETS: tuple[str, ...] = (
 )
 THIN_PX, THICK_PX = 1, 6
 CLOSE_COLOR_DE = 3.0  # collar vs shirt, CIEDE2000
+TIP_RING_PX = 2  # width of the ring around an open tip where the strand's outline and the lines under it are both drawn
+LABEL_HAIR = 5  # hair strands are painted with the hair label, so overlapping strands merge into one region
+STROKE_TRIES = 200  # attempts to place a free stroke clear of the others
+STROKE_CLEARANCE_PX = 40  # at 1080 p: two free strokes never end closer than this, so they never read as one broken line
 SLIT_WIDTHS_PX = (2, 3, 4, 6, 8)  # narrow slits between fingers, in px at any frame size
 HOLDS = (1, 2, 3)
 
@@ -226,8 +230,12 @@ def _strand(d: ImageDraw.ImageDraw, root: tuple[float, float], angle: float, len
 class _Extras(BaseModel):
     """Line-layer details that are not boundaries of the label map."""
 
-    tips: list[tuple[float, float]] = Field(default_factory=list)  # open ends: the outline is erased around them
+    model_config = ConfigDict(arbitrary_types_allowed=True)
+
+    tips: list[tuple[float, float]] = Field(default_factory=list)  # open ends: the strand's own outline is erased around them
     strokes: list[list[tuple[float, float]]] = Field(default_factory=list)  # free-floating ink strokes
+    base: np.ndarray | None = None  # the labels before the strands were drawn: what the lines under a tip look like
+    solos: list[np.ndarray] = Field(default_factory=list)  # one boolean mask per strand, parallel to ``tips``
 
 
 def _character_labels(
@@ -255,16 +263,26 @@ def _character_labels(
     hh = hr * 0.55
     d.ellipse((cx - hr, cy - hh - hr, cx + hr, cy - hh + hr), fill=5)  # hair
     if "hair_strands" in features and extras is not None:
+        extras.base = np.asarray(img).copy()
         for side in (-1, 1):
             for j in range(2):
                 root = (cx + side * hr * (0.80 - 0.18 * j), cy - hh + hr * (0.60 + 0.12 * j))
                 ang = side * float(rng.uniform(0.10, 0.35))
-                extras.tips.append(_strand(d, root, ang, float(rng.uniform(110, 170)) * k, side * float(rng.uniform(8, 22)) * k, k, 5))
+                length = float(rng.uniform(110, 170)) * k
+                sway = side * float(rng.uniform(8, 22)) * k
+                solo = Image.new("L", img.size, 0)
+                _strand(ImageDraw.Draw(solo), root, ang, length, sway, k, LABEL_HAIR)
+                extras.solos.append(np.asarray(solo) > 0)
+                extras.tips.append(_strand(d, root, ang, length, sway, k, LABEL_HAIR))
         for _ in range(3):  # free ink strokes on arcs well clear of the head and hair
-            a0 = float(rng.uniform(-math.pi * 0.95, -math.pi * 0.15))
-            span = float(rng.uniform(0.25, 0.45))
-            rad = hr + 45 * k
-            extras.strokes.append([(cx + rad * math.cos(a0 + span * u), cy - hh + rad * math.sin(a0 + span * u)) for u in np.linspace(0, 1, 10)])
+            for _try in range(STROKE_TRIES):
+                a0 = float(rng.uniform(-math.pi * 0.95, -math.pi * 0.15))
+                span = float(rng.uniform(0.25, 0.45))
+                rad = hr + 45 * k
+                pts = [(cx + rad * math.cos(a0 + span * u), cy - hh + rad * math.sin(a0 + span * u)) for u in np.linspace(0, 1, 10)]
+                if _clear_of(pts, extras.strokes, STROKE_CLEARANCE_PX * k):
+                    extras.strokes.append(pts)
+                    break  # no clear slot after STROKE_TRIES: that stroke is left out rather than placed on top of another
     return np.asarray(img).copy()
 
 
@@ -367,10 +385,41 @@ def _line_alpha(labels: np.ndarray, line_width: int, mix: bool = False) -> np.nd
     return _alpha(core, line_width)
 
 
-def _open_tips(alpha: np.ndarray, tips: list[tuple[float, float]], radius: float) -> None:
-    """Erase the outline in a disc around each tip: the paint runs to the end of the strand, the line does not."""
-    for x, y in tips:
-        cv2.circle(alpha, (int(round(x)), int(round(y))), int(round(radius)), 0, -1)
+def _clear_of(pts: list[tuple[float, float]], others: list[list[tuple[float, float]]], gap: float) -> bool:
+    """True when no point of ``pts`` is within ``gap`` px of any point of the other strokes."""
+    return all(math.hypot(x - a, y - b) >= gap for o in others for a, b in o for x, y in pts)
+
+
+def _tip_unders(extras: _Extras, width: int, mix: bool) -> list[np.ndarray]:
+    """For each strand tip, the line layer with only that strand missing: the base art plus every other strand."""
+    assert extras.base is not None
+    unders = []
+    for i in range(len(extras.tips)):
+        labels = extras.base.copy()
+        for j, solo in enumerate(extras.solos):
+            if j != i:
+                labels[solo] = LABEL_HAIR
+        unders.append(_line_alpha(_clean_labels(labels), width, mix=mix))
+    return unders
+
+
+def _open_tips(alpha: np.ndarray, unders: list[np.ndarray], tips: list[tuple[float, float]], radius: float) -> None:
+    """Open the strand tips: the paint runs to the end of the strand, its outline does not.
+
+    Inside a disc around a tip only the lines of that tip's ``under`` (the art without this one strand) are drawn, so the
+    strand's own outline vanishes while a body outline or another strand passing under the tip is not cut. In a thin ring
+    just outside the disc both sources are drawn: a hard switch between two line sources that differ by a pixel leaves a
+    1 px hole in a 1 px line.
+    """
+    for (x, y), under in zip(tips, unders):
+        c = (int(round(x)), int(round(y)))
+        inner = np.zeros(alpha.shape, np.uint8)
+        outer = np.zeros(alpha.shape, np.uint8)
+        cv2.circle(inner, c, int(round(radius)), 1, -1)
+        cv2.circle(outer, c, int(round(radius)) + TIP_RING_PX, 1, -1)
+        ring = outer.astype(bool) & ~inner.astype(bool)
+        alpha[ring] = np.maximum(alpha, under)[ring]
+        alpha[inner.astype(bool)] = under[inner.astype(bool)]
 
 
 def _draw_strokes(alpha: np.ndarray, strokes: list[list[tuple[float, float]]], width: int) -> None:
@@ -485,7 +534,8 @@ def generate_cut(out_dir: str | Path, params: GenerateParams | None = None) -> P
             labels = _clean_labels(raw)
 
             alpha = _line_alpha(labels, width, mix="line_mix" in features)
-            _open_tips(alpha, extras.tips, 6 * k + width)
+            if extras.tips and extras.base is not None:
+                _open_tips(alpha, _tip_unders(extras, width, "line_mix" in features), extras.tips, 6 * k + width)
             _draw_strokes(alpha, extras.strokes, width)
             line = np.zeros((*labels.shape, 4), np.uint8)
             line[..., :3] = line_rgb
