@@ -203,10 +203,11 @@ def _fingers(
     off = -total / 2
     for i in range(4):
         a, b = off, off + fw
+        edge = b - 1  # PIL fills a polygon's edge pixels too: drawn to b the finger would be a pixel wider and the slit a pixel narrower
         near, far = 0.5 * r, r + 62 * k * lengths[i]
         d.polygon(
             [(ex + dx * near + px * a, ey + dy * near + py * a), (ex + dx * far + px * a, ey + dy * far + py * a),
-             (ex + dx * far + px * b, ey + dy * far + py * b), (ex + dx * near + px * b, ey + dy * near + py * b)],
+             (ex + dx * far + px * edge, ey + dy * far + py * edge), (ex + dx * near + px * edge, ey + dy * near + py * edge)],
             fill=label,
         )
         off = b + (slits[i] if i < 3 else 0)
