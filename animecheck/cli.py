@@ -18,7 +18,7 @@ from animecheck.io.adapters import palette_image as pimg
 from animecheck.io.cut_folder import CutFormatError, load_cut
 from animecheck.report.html import write_html
 from animecheck.report.json_out import report_to_json
-from animecheck.schemas import Flag
+from animecheck.schemas import Flag, Palette
 
 from animecheck.synthetic.evalset import make_evalset as build_evalset
 from animecheck.synthetic.generate import GenerateParams, default_cut_id, generate_cut
@@ -208,21 +208,8 @@ def _ask_color(label: str, default: tuple[int, int, int]) -> tuple[int, int, int
             typer.echo(str(e), err=True)
 
 
-@app.command("palette-from-image")
-def palette_from_image_cmd(
-    image: Annotated[Path, typer.Argument(help="Colour model image (PNG) with flat colour swatches.")],
-    out: Annotated[Path, typer.Option("--out", help="palette.json to write.")] = Path("palette.json"),
-    layout: Annotated[str, typer.Option(help="'rows': one part per row, left to right normal, shadow, highlight. 'columns': one part per column, top to bottom.")] = "rows",
-    min_area: Annotated[int, typer.Option(help="Smallest swatch in pixels.")] = pimg.MIN_AREA_DEFAULT,
-    character: Annotated[Optional[str], typer.Option(help="Character name; asked if not given.")] = None,
-    line_color: Annotated[Optional[str], typer.Option(help="Line colour as r,g,b or #RRGGBB; asked if not given.")] = None,
-    tolerance: Annotated[float, typer.Option(help="Colour tolerance (delta E) written to palette.json.")] = config.DEFAULT_TOLERANCE_DELTA_E,
-    force: Annotated[bool, typer.Option("--force", help="Overwrite an existing palette.json.")] = False,
-) -> None:
-    """Find the swatches in a colour model image and write palette.json, asking you to name each part."""
-    if out.exists() and not force:
-        typer.echo(f"{out} already exists; use --force to overwrite it", err=True)
-        raise typer.Exit(1)
+def _swatch_rows(image: Path, layout: str, min_area: int) -> list[list[pimg.Swatch]]:
+    """Find the swatches and group them into parts, or exit with a clear message."""
     try:
         rows = pimg.group_parts(pimg.find_swatches(pimg.load_rgba(image), min_area), layout)
     except pimg.PaletteImageError as e:
@@ -238,11 +225,12 @@ def palette_from_image_cmd(
         typer.echo(f"{'Row' if layout == 'rows' else 'Column'} {too_big[0]} has {len(rows[too_big[0] - 1])} swatches; "
                    f"a part has at most {pimg.MAX_PER_PART} (normal, shadow, highlight). Check --layout.", err=True)
         raise typer.Exit(1)
+    return rows
 
-    unit = "row" if layout == "rows" else "column"
+
+def _ask_parts(rows: list[list[pimg.Swatch]], unit: str) -> list[tuple[str, str, list[pimg.Swatch]]]:
     typer.echo(f"Found {sum(len(r) for r in rows)} swatches in {len(rows)} {unit}s. Each {unit} is one part: "
                f"{', '.join(pimg.SLOTS)} in that order.\n")
-    name_of_character = character or typer.prompt("Character name", default=image.stem)
     taken: set[str] = set()
     parts: list[tuple[str, str, list[pimg.Swatch]]] = []
     for i, row in enumerate(rows, start=1):
@@ -265,6 +253,41 @@ def palette_from_image_cmd(
         name_ja = typer.prompt("  Japanese name (name_ja)", default=name).strip() or name
         parts.append((name, name_ja, row))
         typer.echo("")
+    return parts
+
+
+def _parse_parts(text: str, rows: list[list[pimg.Swatch]], unit: str) -> list[tuple[str, str, list[pimg.Swatch]]]:
+    """--parts 'skin=肌,hair=髪': one name per row, top to bottom."""
+    names = [item.strip() for item in text.split(",") if item.strip()]
+    if len(names) != len(rows):
+        typer.echo(f"--parts names {len(names)} parts but the image has {len(rows)} {unit}s", err=True)
+        raise typer.Exit(1)
+    parts = []
+    for item, row in zip(names, rows):
+        name, _, name_ja = item.partition("=")
+        parts.append((name.strip(), name_ja.strip() or name.strip(), row))
+    return parts
+
+
+@app.command("palette-from-image")
+def palette_from_image_cmd(
+    image: Annotated[Path, typer.Argument(help="Colour model image (PNG) with flat colour swatches.")],
+    out: Annotated[Path, typer.Option("--out", help="palette.json to write.")] = Path("palette.json"),
+    layout: Annotated[str, typer.Option(help="'rows': one part per row, left to right normal, shadow, highlight. 'columns': one part per column, top to bottom.")] = "rows",
+    min_area: Annotated[int, typer.Option(help="Smallest swatch in pixels.")] = pimg.MIN_AREA_DEFAULT,
+    character: Annotated[Optional[str], typer.Option(help="Character name; asked if not given.")] = None,
+    line_color: Annotated[Optional[str], typer.Option(help="Line colour as r,g,b or #RRGGBB; asked if not given.")] = None,
+    tolerance: Annotated[float, typer.Option(help="Colour tolerance (delta E) written to palette.json.")] = config.DEFAULT_TOLERANCE_DELTA_E,
+    force: Annotated[bool, typer.Option("--force", help="Overwrite an existing palette.json.")] = False,
+) -> None:
+    """Find the swatches in a colour model image and write palette.json, asking you to name each part."""
+    if out.exists() and not force:
+        typer.echo(f"{out} already exists; use --force to overwrite it", err=True)
+        raise typer.Exit(1)
+    rows = _swatch_rows(image, layout, min_area)
+    unit = "row" if layout == "rows" else "column"
+    name_of_character = character or typer.prompt("Character name", default=image.stem)
+    parts = _ask_parts(rows, unit)
     line = pimg.parse_color(line_color) if line_color else _ask_color("Line colour", pimg.DEFAULT_LINE_COLOR)
     try:
         palette = pimg.build_palette(parts, character=name_of_character, line_color=line, tolerance_delta_e=tolerance)
@@ -273,3 +296,76 @@ def palette_from_image_cmd(
         raise typer.Exit(1) from e
     out.write_text(json.dumps(palette.model_dump(mode="json"), ensure_ascii=False, indent=2), encoding="utf-8")
     typer.echo(f"Wrote {out}: {len(palette.parts)} parts for {palette.character!r}. Check it before using it on a real cut.")
+
+
+def _palette_for_import(
+    src: Path, palette_json: Optional[Path], image: Optional[Path], parts: Optional[str], character: Optional[str],
+    line_color: Optional[str], layout: str, tolerance: float,
+) -> Palette:
+    if image is not None:
+        rows = _swatch_rows(image, layout, pimg.MIN_AREA_DEFAULT)
+        unit = "row" if layout == "rows" else "column"
+        name_of_character = character or typer.prompt("Character name", default=image.stem)
+        chosen = _parse_parts(parts, rows, unit) if parts else _ask_parts(rows, unit)
+        line = pimg.parse_color(line_color) if line_color else _ask_color("Line colour", pimg.DEFAULT_LINE_COLOR)
+        try:
+            return pimg.build_palette(chosen, character=name_of_character, line_color=line, tolerance_delta_e=tolerance)
+        except pimg.PaletteImageError as e:
+            typer.echo(str(e), err=True)
+            raise typer.Exit(1) from e
+    path = palette_json or src / "palette.json"
+    if not path.is_file():
+        typer.echo(f"No colour model: pass --palette palette.json or --palette-image model.png (looked for {path})", err=True)
+        raise typer.Exit(1)
+    try:
+        return Palette(**json.loads(path.read_text(encoding="utf-8")))
+    except (OSError, ValueError) as e:
+        typer.echo(f"cannot use the colour model {path}: {e}", err=True)
+        raise typer.Exit(1) from e
+
+
+@app.command("import")
+def import_cmd(
+    src: Annotated[Path, typer.Argument(help="Studio delivery folder: PSDs, one .xdts (or timesheet.csv), the colour model. Never modified.")],
+    out: Annotated[Path, typer.Option("--out", help="New cut folder to write (must be empty or new).")],
+    studio_profile: Annotated[Optional[Path], typer.Option("--studio-profile", help="studio_profile.json mapping layer and file names; default: the one in the delivery folder.")] = None,
+    palette: Annotated[Optional[Path], typer.Option("--palette", help="palette.json; default: the one in the delivery folder.")] = None,
+    palette_image: Annotated[Optional[Path], typer.Option("--palette-image", help="Colour model PNG to sample instead of a palette.json.")] = None,
+    parts: Annotated[Optional[str], typer.Option(help="With --palette-image: part names top to bottom as name=名前,name=名前. Asked if not given.")] = None,
+    character: Annotated[Optional[str], typer.Option(help="With --palette-image: character name; asked if not given.")] = None,
+    line_color: Annotated[Optional[str], typer.Option(help="With --palette-image: line colour r,g,b or #RRGGBB; asked if not given.")] = None,
+    layout: Annotated[str, typer.Option(help="With --palette-image: 'rows' or 'columns'.")] = "rows",
+    tolerance: Annotated[float, typer.Option(help="With --palette-image: colour tolerance (delta E).")] = config.DEFAULT_TOLERANCE_DELTA_E,
+    layer_map: Annotated[Optional[str], typer.Option(help="XDTS column names to cel letters, as cel1=A,cel2=B.")] = None,
+    fps: Annotated[int, typer.Option(help="Frames per second written to cut.json.")] = 24,
+    cut_id: Annotated[Optional[str], typer.Option(help="Cut id; default from the XDTS header or the folder name.")] = None,
+    shadow_on_paint_layer: Annotated[Optional[bool], typer.Option("--shadow-on-paint-layer/--shadow-layer", help="Default: on only when the delivery has no shadow layer.")] = None,
+) -> None:
+    """Turn a studio delivery folder (PSD + XDTS + colour model) into our cut folder."""
+    try:
+        from animecheck.io.adapters.psd import PsdImportError, load_profile
+    except ImportError as e:
+        typer.echo('Importing PSDs needs its optional package: pip install -e ".[psd]"', err=True)
+        raise typer.Exit(1) from e
+    from animecheck.io.importer import DeliveryError, import_delivery
+
+    profile_path = studio_profile or src / "studio_profile.json"
+    if not profile_path.is_file():
+        typer.echo(f"No studio profile: pass --studio-profile studio_profile.json (looked for {profile_path})", err=True)
+        raise typer.Exit(1)
+    mapping = None
+    if layer_map:
+        mapping = {k.strip(): v.strip() for k, _, v in (item.partition("=") for item in layer_map.split(",") if item.strip())}
+    try:
+        profile = load_profile(profile_path)
+        colour_model = _palette_for_import(src, palette, palette_image, parts, character, line_color, layout, tolerance)
+        result = import_delivery(
+            src, out, profile=profile, palette=colour_model, layer_map=mapping, fps=fps, cut_id=cut_id,
+            shadow_on_paint_layer=shadow_on_paint_layer,
+        )
+    except (PsdImportError, DeliveryError) as e:
+        typer.echo(str(e), err=True)
+        raise typer.Exit(1) from e
+    for note in result.notes:
+        typer.echo(f"note: {note}")
+    typer.echo(f"Imported {result.drawings} drawings, {result.frames} frames ({result.size[0]}x{result.size[1]}) into {out}")
