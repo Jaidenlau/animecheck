@@ -75,7 +75,7 @@ def test_hole_touching_two_colours_is_left_as_a_flag(tmp_path: Path) -> None:
     log = fix_cut(src, tmp_path / "out")
     assert log.fixes == []
     (u,) = log.unfixed
-    assert u.code == "MISSED_PAINT" and "2 colours" in u.reason
+    assert u.code == "MISSED_PAINT" and "confidence 0.50" in u.reason  # two bordering parts: only a question (7.2 step 5)
     assert len(MissedPaintCheck().run(load_cut(tmp_path / "out"))) == 1
 
 
@@ -86,10 +86,10 @@ def test_cell_next_to_unpainted_margin_is_not_filled(tmp_path: Path) -> None:
     assert log.fixes == [] and len(log.unfixed) == 1 and "not fully painted" in log.unfixed[0].reason
 
 
-def test_partial_blob_is_not_filled(tmp_path: Path) -> None:
-    src = copy_fixture("missed_blob", tmp_path)  # confidence 0.75 < 0.95
+def test_hole_inside_one_part_is_filled_even_when_the_cell_is_partly_painted(tmp_path: Path) -> None:
+    src = copy_fixture("missed_blob", tmp_path)  # a hole in the shirt: one bordering part, confidence 0.95
     log = fix_cut(src, tmp_path / "out")
-    assert log.fixes == [] and len(log.unfixed) == 1
+    assert len(log.fixes) == 1 and log.unfixed == []
 
 
 def test_fixes_json_lists_every_change(tmp_path: Path) -> None:

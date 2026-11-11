@@ -132,6 +132,12 @@ MISSED_PAINTED_ALPHA_MIN: int = 128
 # (a) areas enclosed with no closing: 0.95 when the blob is the whole area, 0.75 when it is part of one.
 # Keep 0.75 below FIX_FILL_MIN_CONFIDENCE: section 8.2 must never auto-fill a hole inside a painted area.
 MISSED_FULL_CONFIDENCE: float = 0.95
+# SPEC 7.2 step 5, without a transparent-region mask: judge an unpainted pocket by the parts that border it.
+MISSED_POCKET_CONFIDENCE: float = 0.5  # two or more different parts: likely a background opening, below the display threshold
+MISSED_BORDER_PX: int = 9  # how far around the blob to look for paint (a line is up to 6 px thick)
+MISSED_BORDER_MIN_PX: int = 5  # a part needs this many pixels around the blob to count as bordering it
+MISSED_BORDER_MIN_SHARE: float = 0.2  # ...and this share of all the paint around it (a hole in a shirt is not bordered by the next cell's colour)
+MISSED_BORDER_MAX_DE: float = 10.0  # a bordering colour further than this from every palette colour is no part
 MISSED_PARTIAL_CONFIDENCE: float = 0.75
 # (b) areas enclosed only by the closing, reported only when 7.4 finds a line break on their boundary.
 # Below FIX_FILL_MIN_CONFIDENCE, so never auto-filled.

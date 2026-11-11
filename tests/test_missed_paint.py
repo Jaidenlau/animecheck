@@ -1,5 +1,6 @@
 from pathlib import Path
 
+from animecheck import config
 from animecheck.checks.missed_paint import MissedPaintCheck
 from animecheck.io.cut_folder import load_cut
 
@@ -23,15 +24,15 @@ def test_fully_unpainted_cell_is_flagged_certain_and_high() -> None:
     assert flag.bbox == (34, 15, 15, 34)
 
 
-def test_mostly_unpainted_cell_is_flagged_with_partial_confidence() -> None:
-    (flag,) = run("missed_most")
-    assert flag.confidence == 0.75
+def test_mostly_unpainted_cell_bordered_by_two_parts_is_only_a_question() -> None:
+    (flag,) = run("missed_most")  # SPEC 7.2 step 5: its own paint and the next cell's colour both border it
+    assert flag.confidence == 0.5 and "要確認" in flag.message_ja
     assert flag.bbox == (34, 15, 12, 34)
 
 
 def test_blob_inside_a_painted_cell_is_flagged_without_any_minimum_fraction() -> None:
-    (flag,) = run("missed_blob")  # 80 px of a 510 px cell
-    assert flag.confidence == 0.75
+    (flag,) = run("missed_blob")  # 80 px of a 510 px cell: a hole inside one part (SPEC 7.2 step 5)
+    assert flag.confidence == 0.95
     assert flag.severity == "low"  # 80 px is under 200
     assert flag.bbox == (38, 20, 8, 10)
 
@@ -139,3 +140,40 @@ def test_sealed_area_confidence_is_below_the_auto_fill_threshold() -> None:
 
     assert config.MISSED_SEALED_CONFIDENCE < config.FIX_FILL_MIN_CONFIDENCE
     assert config.MISSED_PARTIAL_CONFIDENCE < config.FIX_FILL_MIN_CONFIDENCE
+
+
+def _with_mask(tmp_path: Path, name: str, box: tuple[int, int, int, int]) -> Path:
+    """A copy of a fixture whose cut.json declares a transparent-region mask covering ``box`` (x0, y0, x1, y1 inclusive)."""
+    import json
+    import shutil
+
+    import numpy as np
+    from PIL import Image
+
+    root = tmp_path / name
+    shutil.copytree(CUTS / name, root)
+    mask = np.zeros((64, 64), np.uint8)
+    mask[box[1] : box[3] + 1, box[0] : box[2] + 1] = 255
+    (root / "transparent").mkdir()
+    Image.fromarray(mask, "L").save(root / "transparent" / "A_0001.png")
+    meta = json.loads((root / "cut.json").read_text(encoding="utf-8"))
+    meta["transparent_dir"] = "transparent"
+    (root / "cut.json").write_text(json.dumps(meta), encoding="utf-8")
+    return root
+
+
+def test_hole_touching_two_parts_is_a_background_question_without_a_mask() -> None:
+    (flag,) = run("hole_two_colours")
+    assert flag.confidence == 0.5 < config.REPORT_MIN_CONFIDENCE
+    assert "要確認: 背景の抜きか塗り残し" in flag.message_ja
+
+
+def test_a_transparent_region_mask_is_authoritative(tmp_path: Path) -> None:
+    root = _with_mask(tmp_path, "hole_two_colours", (25, 25, 34, 34))
+    assert MissedPaintCheck().run(load_cut(root)) == []
+    assert len(MissedPaintCheck().run(load_cut(root, use_masks=False))) == 1  # the heuristic alone still asks
+
+
+def test_a_mask_elsewhere_does_not_hide_a_real_hole(tmp_path: Path) -> None:
+    root = _with_mask(tmp_path, "hole_in_skin", (50, 50, 60, 60))
+    assert len(MissedPaintCheck().run(load_cut(root))) == 1

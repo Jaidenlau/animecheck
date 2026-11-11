@@ -6,6 +6,7 @@ from dataclasses import dataclass
 
 import cv2
 import numpy as np
+from PIL import Image
 
 from animecheck import config
 from animecheck.checks import _regions as rg
@@ -26,9 +27,19 @@ class Blob:
     confidence: float
 
 
+def transparent_mask(cut: Cut, layer: str, drawing: str, shape: tuple[int, int]) -> np.ndarray:
+    """Pixels the cut declares intentionally transparent (SPEC 4); empty when there is no mask for this drawing."""
+    path = cut.path_for("transparent", layer, drawing)
+    if path is None:
+        return np.zeros(shape, dtype=bool)
+    with Image.open(path) as im:
+        mask = np.asarray(im.convert("L")) > 128
+    return mask if mask.shape == shape else np.zeros(shape, dtype=bool)
+
+
 def painted_mask(cut: Cut, layer: str, drawing: str, shape: tuple[int, int]) -> np.ndarray:
-    """Pixels painted on the paint, shadow or highlight layer."""
-    covered = np.zeros(shape, dtype=bool)
+    """Pixels that need no paint: painted on the paint, shadow or highlight layer, or declared transparent."""
+    covered = transparent_mask(cut, layer, drawing, shape)
     for kind in _LAYERS:
         img = rg.load(cut, kind, layer, drawing)
         if img is not None:
@@ -85,6 +96,27 @@ def find_blobs(line_rgba: np.ndarray, covered: np.ndarray) -> list[Blob]:
     return blobs
 
 
+def border_parts(cut: Cut, layer: str, drawing: str, blob: np.ndarray) -> set[str]:
+    """Palette parts of the paint around an unpainted blob (SPEC 7.2 step 5): what the pocket is bordered by, across the line."""
+    paint = rg.load(cut, "paint", layer, drawing)
+    if paint is None:
+        return set()
+    k = 2 * config.MISSED_BORDER_PX + 1
+    ring = cv2.dilate(blob.astype(np.uint8), np.ones((k, k), np.uint8)).astype(bool) & ~blob & (paint[..., 3] >= 255)
+    if not ring.any():
+        return set()
+    entries = rg.palette_entries(cut.palette, ("normal", "shadow", "highlight"))
+    colors, counts = np.unique(paint[ring][:, :3], axis=0, return_counts=True)
+    by_part: dict[str, int] = {}
+    for color, n in zip(colors, counts):
+        entry, de = rg.nearest((int(color[0]), int(color[1]), int(color[2])), entries)
+        if de <= config.MISSED_BORDER_MAX_DE:
+            by_part[entry.part.name] = by_part.get(entry.part.name, 0) + int(n)
+    total = sum(by_part.values())
+    parts = {name for name, n in by_part.items() if n >= config.MISSED_BORDER_MIN_PX and n >= config.MISSED_BORDER_MIN_SHARE * total}
+    return parts
+
+
 class MissedPaintCheck(Check):
     code = "MISSED_PAINT"
 
@@ -97,6 +129,13 @@ class MissedPaintCheck(Check):
             assert line is not None
             frames = cut.timesheet.frames_showing(layer, drawing)
             for blob in find_blobs(line, painted_mask(cut, layer, drawing, line.shape[:2])):
+                confidence, question = blob.confidence, False
+                if confidence != config.MISSED_SEALED_CONFIDENCE:  # step 3 blobs keep their own confidence
+                    parts = border_parts(cut, layer, drawing, blob.mask)
+                    if len(parts) == 1:
+                        confidence = config.MISSED_FULL_CONFIDENCE  # a hole inside one part
+                    elif len(parts) >= 2:
+                        confidence, question = config.MISSED_POCKET_CONFIDENCE, True  # most likely a background opening
                 flags.append(
                     Flag(
                         code="MISSED_PAINT",
@@ -104,10 +143,12 @@ class MissedPaintCheck(Check):
                         drawing=drawing,
                         frames=frames,
                         bbox=blob.bbox,
-                        confidence=blob.confidence,
-                        severity="high" if blob.area > config.MISSED_HIGH_SEVERITY_PX else "low",
-                        message_ja=f"線で囲まれた領域が{'全く' if blob.whole else '一部'}塗られていません（{blob.area}px）",
-                        message_en=f"Enclosed area is {'completely' if blob.whole else 'partly'} unpainted ({blob.area} px)",
+                        confidence=confidence,
+                        severity="low" if question else ("high" if blob.area > config.MISSED_HIGH_SEVERITY_PX else "low"),
+                        message_ja=(f"要確認: 背景の抜きか塗り残し（{blob.area}px）" if question
+                                    else f"線で囲まれた領域が{'全く' if blob.whole else '一部'}塗られていません（{blob.area}px）"),
+                        message_en=(f"Check: background opening or missed paint ({blob.area} px)" if question
+                                    else f"Enclosed area is {'completely' if blob.whole else 'partly'} unpainted ({blob.area} px)"),
                         expected="painted with a colour from the colour model",
                         found=f"{blob.area} px unpainted",
                     )
