@@ -207,6 +207,8 @@ FIX_MINUTES: dict[str, int] = {"high": 5, "medium": 2, "low": 1}
 
 UI_LABELS: dict[str, dict[str, str]] = {
     "ja": {
+        "fb_correct": "正しい",
+        "fb_false": "誤検出",
         "title": "AnimeCheck 検査レポート",
         "cut": "カット",
         "frames": "コマ数",
@@ -227,6 +229,8 @@ UI_LABELS: dict[str, dict[str, str]] = {
         "toggle": "EN",
     },
     "en": {
+        "fb_correct": "Correct",
+        "fb_false": "False alarm",
         "title": "AnimeCheck report",
         "cut": "Cut",
         "frames": "Frames",

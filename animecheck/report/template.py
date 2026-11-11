@@ -32,6 +32,11 @@ img.thumb { width:120px; height:auto; flex:none; border:1px solid var(--line); b
 .full { position:relative; width:100%; background-size:100% 100%; background-color:#fff; margin:0 auto; }
 .full .box { position:absolute; border:2px solid var(--mag); box-shadow:0 0 0 1px #fff; }
 .pad { padding:0 8px 8px; }
+.fb { display:flex; gap:8px; margin:6px 0 2px; }
+.fb button { font:inherit; font-size:13px; padding:2px 12px; border:1px solid var(--line); background:var(--card); border-radius:6px; cursor:pointer; }
+.fb button.on[data-verdict=correct] { background:#2e7d32; border-color:#2e7d32; color:#fff; }
+.fb button.on[data-verdict=false_alarm] { background:#c62828; border-color:#c62828; color:#fff; }
+html.static .fb { display:none; }
 footer { color:var(--mute); text-align:center; padding:24px 16px 40px; }
 @media (max-width:520px) { img.thumb { width:84px; } }
 </style>
@@ -74,6 +79,29 @@ document.getElementById("lang").addEventListener("click", function () {
   var r = document.documentElement;
   r.lang = r.lang === "ja" ? "en" : "ja";
 });
+{% if feedback %}
+// Feedback buttons: the page that holds this report saves the decision locally (feedback.json); this frame cannot reach the server.
+if (window.parent === window) document.documentElement.classList.add("static");
+document.addEventListener("click", function (ev) {
+  var b = ev.target.closest && ev.target.closest(".fb button");
+  if (!b) return;
+  ev.preventDefault(); ev.stopPropagation();
+  var box = b.parentNode, verdict = b.dataset.verdict;
+  if (b.classList.contains("on")) verdict = null;  // clicking the chosen button again takes the decision back
+  window.parent.postMessage({ type: "animecheck-feedback", key: box.dataset.key, verdict: verdict, code: box.dataset.code,
+    layer: box.dataset.layer, drawing: box.dataset.drawing, bbox: box.dataset.bbox ? box.dataset.bbox.split(",").map(Number) : null,
+    confidence: Number(box.dataset.conf) }, "*");
+});
+window.addEventListener("message", function (ev) {
+  if (ev.source !== window.parent || !ev.data || ev.data.type !== "animecheck-feedback-saved") return;
+  var boxes = document.querySelectorAll(".fb");
+  for (var i = 0; i < boxes.length; i++) {
+    if (boxes[i].dataset.key !== ev.data.key) continue;
+    var bs = boxes[i].querySelectorAll("button");
+    for (var j = 0; j < bs.length; j++) bs[j].classList.toggle("on", bs[j].dataset.verdict === ev.data.verdict);
+  }
+});
+{% endif %}
 </script>
 </body>
 </html>
@@ -93,6 +121,10 @@ MACROS = """
       <p>{{ bi(ui.found) }}: {{ f.found }}</p>
       <p>{{ bi(ui.expected) }}: {{ f.expected }}</p>
       <p class="conf">{{ bi(f.conf_word) }} ({{ '%.2f'|format(f.confidence) }})</p>
+      {% if feedback %}<div class="fb" data-key="{{ f.key }}" data-code="{{ f.code }}" data-layer="{{ f.layer }}" data-drawing="{{ f.drawing }}" data-bbox="{{ f.bbox_text }}" data-conf="{{ f.confidence }}">
+        <button type="button" data-verdict="correct" class="{{ 'on' if f.verdict == 'correct' }}">{{ bi(ui.fb_correct) }}</button>
+        <button type="button" data-verdict="false_alarm" class="{{ 'on' if f.verdict == 'false_alarm' }}">{{ bi(ui.fb_false) }}</button>
+      </div>{% endif %}
     </div>
   </summary>
   <div class="pad"><div class="full full-{{ f.layer }}-{{ f.drawing }}" style="aspect-ratio:{{ width }}/{{ height }}">

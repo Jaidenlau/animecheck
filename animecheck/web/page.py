@@ -88,7 +88,7 @@ const T = {
         fixed:"{f} fixes applied, {u} left for a person.", savedto:"Saved to: {out}", checkfixed:"Check the fixed copy",
         notcut:"This folder is not a cut." }
 };
-let lang = "ja", here = null, selected = null, lastHtml = null, lastCut = "", lastSummary = null, lastFix = null, statusKey = null;
+let lang = "ja", here = null, selected = null, reportPath = null, lastHtml = null, lastCut = "", lastSummary = null, lastFix = null, statusKey = null;
 const $ = (id) => document.getElementById(id);
 function t(key, vars) { let s = T[lang][key]; for (const k in (vars || {})) s = s.replace("{" + k + "}", vars[k]); return s; }
 
@@ -168,10 +168,10 @@ async function runCheck(path) {
   busy(true); setStatus(t("checking"));
   try {
     const d = await api("POST", "/api/check", { path });
-    lastHtml = d.html; lastCut = d.cut_id; lastSummary = d.summary;
+    lastHtml = d.html; lastCut = d.cut_id; lastSummary = d.summary; reportPath = d.path;
     $("report").srcdoc = d.html; $("report").hidden = false; $("placeholder").hidden = true;
     renderSummary();
-  } catch (e) { lastHtml = null; lastSummary = null; setStatus(e.message, "error"); }
+  } catch (e) { lastHtml = null; lastSummary = null; reportPath = null; setStatus(e.message, "error"); }
   finally { busy(false); }
 }
 
@@ -191,6 +191,16 @@ function saveReport() {
   const a = document.createElement("a"); a.href = url; a.download = "report_" + lastCut + ".html";
   document.body.append(a); a.click(); a.remove(); URL.revokeObjectURL(url);
 }
+
+// The report frame is sandboxed and cannot reach the server, so its 正しい / 誤検出 buttons ask this page to save the decision.
+window.addEventListener("message", async (ev) => {
+  const d = ev.data;
+  if (ev.source !== $("report").contentWindow || !d || d.type !== "animecheck-feedback" || !reportPath) return;
+  try {
+    const r = await api("POST", "/api/feedback", { path: reportPath, verdict: d.verdict, code: d.code, layer: d.layer, drawing: d.drawing, bbox: d.bbox, confidence: d.confidence });
+    ev.source.postMessage({ type: "animecheck-feedback-saved", key: d.key, verdict: r.verdict }, "*");
+  } catch (e) { setStatus(e.message, "error"); }
+});
 
 $("lang").addEventListener("click", () => { lang = lang === "ja" ? "en" : "ja"; renderText(); browse(here && here.path); });
 $("pathform").addEventListener("submit", (ev) => { ev.preventDefault(); browse($("path").value.trim()); });

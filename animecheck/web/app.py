@@ -10,17 +10,21 @@ from __future__ import annotations
 
 import os
 import secrets
+import threading
 from pathlib import Path
 
 from fastapi import Depends, FastAPI, Header, HTTPException, Request
 from fastapi.responses import HTMLResponse, JSONResponse
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 from animecheck import config
 from animecheck.checks.runner import run_all
+from animecheck import feedback as fb
+from animecheck.feedback import Verdict
 from animecheck.fixes.apply import fix_cut
 from animecheck.io.cut_folder import CutFormatError, load_cut
 from animecheck.report.html import render_html
+from animecheck.schemas import Code
 from animecheck.web.page import PAGE
 
 ALLOWED_HOSTS = {"127.0.0.1", "localhost"}
@@ -35,6 +39,18 @@ CSP = (
 
 class PathBody(BaseModel):
     path: str
+
+
+class FeedbackBody(BaseModel):
+    """One click on 正しい or 誤検出 (``verdict`` None takes an earlier decision back)."""
+
+    path: str
+    verdict: Verdict | None
+    code: Code
+    layer: str = Field(max_length=8)
+    drawing: str = Field(max_length=16)
+    bbox: list[int] | None = Field(default=None, min_length=4, max_length=4)
+    confidence: float = Field(default=0.0, ge=0.0, le=1.0)
 
 
 def _hostname(header: str | None) -> str:
@@ -118,7 +134,7 @@ def create_app(token: str | None = None, start_dir: str | Path | None = None) ->
         return {
             "cut_id": cut.meta.cut_id,
             "path": str(folder),
-            "html": render_html(cut, report),
+            "html": render_html(cut, report, feedback=True, verdicts=fb.verdicts(folder)),
             "summary": {
                 "total": len(shown),
                 "high": sum(f.severity == "high" for f in shown),
@@ -128,6 +144,26 @@ def create_app(token: str | None = None, start_dir: str | Path | None = None) ->
                 "seconds": round(report.seconds, 1),
             },
         }
+
+    feedback_lock = threading.Lock()
+
+    @app.post("/api/feedback", dependencies=[Depends(need_token)])
+    def feedback(body: FeedbackBody) -> dict:
+        """Save the inspector's decision about one flag to feedback.json next to the cut. Local only; nothing is sent anywhere."""
+        folder = _folder(body.path)
+        if not _is_cut(folder):
+            raise HTTPException(400, f"{folder.name} is not a cut folder")
+        bbox = tuple(body.bbox) if body.bbox else None
+        key = fb.flag_key(body.code, body.layer, body.drawing, bbox)
+        entry = None if body.verdict is None else fb.Entry(
+            verdict=body.verdict, code=body.code, layer=body.layer, drawing=body.drawing, bbox=bbox, confidence=body.confidence,
+        )
+        try:
+            with feedback_lock:
+                fb.set_verdict(folder, entry, key)
+        except OSError as e:
+            raise HTTPException(500, f"could not write {fb.FILE_NAME} next to the cut: {e}") from e
+        return {"key": key, "verdict": body.verdict, "file": str(fb.feedback_path(folder))}
 
     @app.post("/api/fix", dependencies=[Depends(need_token)])
     def fix(body: PathBody) -> dict:

@@ -12,6 +12,7 @@ from markupsafe import Markup
 from PIL import Image
 
 from animecheck import config
+from animecheck.feedback import key_of
 from animecheck.report.overlay import render_drawing, thumbnail
 from animecheck.report.template import MACROS, TEMPLATE
 from animecheck.schemas import Cut, Flag, Report
@@ -43,7 +44,7 @@ def _box(f: Flag, width: int, height: int) -> dict[str, str] | None:
     return {"left": pct(x, width), "top": pct(y, height), "width": pct(w, width), "height": pct(h, height)}
 
 
-def _row(f: Flag, thumb: str, width: int, height: int) -> dict[str, Any]:
+def _row(f: Flag, thumb: str, width: int, height: int, verdict: str | None = None) -> dict[str, Any]:
     ui = config.UI_LABELS
     frames = (
         (frame_ranges(f.frames, "〜") + ui["ja"]["frame_unit"], f"{ui['en']['frame_unit']} {frame_ranges(f.frames)}")
@@ -65,10 +66,15 @@ def _row(f: Flag, thumb: str, width: int, height: int) -> dict[str, Any]:
         "conf_word": (config.confidence_word(f.confidence, "ja"), config.confidence_word(f.confidence, "en")),
         "thumb": thumb,
         "box": _box(f, width, height),
+        "key": key_of(f),
+        "bbox_text": ",".join(str(v) for v in f.bbox) if f.bbox else "",
+        "verdict": verdict,
     }
 
 
-def render_html(cut: Cut, report: Report) -> str:
+def render_html(cut: Cut, report: Report, feedback: bool = False, verdicts: dict[str, str] | None = None) -> str:
+    """The report page. ``feedback`` adds the 正しい / 誤検出 buttons (only the web UI can save them); ``verdicts`` pre-marks saved ones."""
+    verdicts = verdicts or {}
     width, height = cut.meta.width, cut.meta.height
     flags = sorted(report.flags, key=_sort_key)
     images: dict[tuple[str, str], Image.Image] = {}
@@ -77,7 +83,7 @@ def render_html(cut: Cut, report: Report) -> str:
         key = (f.layer, f.drawing)
         if key not in images:
             images[key] = render_drawing(cut, f.layer, f.drawing)
-        rows.append((f, _row(f, _png_uri(thumbnail(images[key], f.bbox)), width, height)))  # type: ignore[arg-type]
+        rows.append((f, _row(f, _png_uri(thumbnail(images[key], f.bbox)), width, height, verdicts.get(key_of(f)))))  # type: ignore[arg-type]
     main = [r for f, r in rows if f.confidence >= config.REPORT_MIN_CONFIDENCE]  # type: ignore[misc]
     low = [r for f, r in rows if f.confidence < config.REPORT_MIN_CONFIDENCE]  # type: ignore[misc]
 
@@ -101,7 +107,8 @@ def render_html(cut: Cut, report: Report) -> str:
     template = env.from_string(MACROS + TEMPLATE)
     ui = {k: _pair(config.UI_LABELS, k) for k in config.UI_LABELS["ja"]}
     out = template.render(
-        report=report, ui=ui, summary=summary, rows=main, low_rows=low, image_css=image_css, width=width, height=height
+        report=report, ui=ui, summary=summary, rows=main, low_rows=low, image_css=image_css, width=width, height=height,
+        feedback=feedback
     )
     return out.lstrip()
 

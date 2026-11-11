@@ -86,7 +86,7 @@ def test_page_is_served_with_the_token_and_loads_nothing_from_elsewhere(srv) -> 
     assert status == 200 and TOKEN in html and "__TOKEN__" not in html
     assert "http://" not in PAGE and "https://" not in PAGE
     assert not re.search(r"<(script|link|img|iframe)[^>]+(src|href)=", PAGE), "everything must be inline"
-    assert set(re.findall(r'"(/api/[a-z]+)', PAGE)) == {"/api/browse", "/api/check", "/api/fix"}
+    assert set(re.findall(r'"(/api/[a-z]+)', PAGE)) == {"/api/browse", "/api/check", "/api/feedback", "/api/fix"}
     assert "default-src 'none'" in headers["content-security-policy"] and "connect-src 'self'" in headers["content-security-policy"]
     assert headers["cache-control"] == "no-store"
 
@@ -195,3 +195,50 @@ def test_fix_on_a_non_cut_is_refused(srv) -> None:  # type: ignore[no-untyped-de
     status, data, _ = call(srv, "POST", "/api/fix", {"path": str(srv.root / "notes")})
     assert status == 400 and "cut.json" in data["detail"]
     assert not (srv.root / "notes_fixed").exists()
+
+
+def _first_flag(srv):  # type: ignore[no-untyped-def]
+    html = call(srv, "POST", "/api/check", {"path": str(srv.root / "cut_001_broken")})[1]["html"]
+    m = re.search(r'<div class="fb" data-key="([^"]+)" data-code="([A-Z_]+)" data-layer="(\w+)" data-drawing="(\d+)" data-bbox="([\d,]*)" data-conf="([\d.]+)"', html)
+    assert m, "no feedback buttons in the report"
+    key, code, layer, drawing, bbox, conf = m.groups()
+    return html, dict(code=code, layer=layer, drawing=drawing, bbox=[int(v) for v in bbox.split(",")] if bbox else None, confidence=float(conf))
+
+
+def _tree_hash(root: Path) -> str:
+    h = hashlib.sha256()
+    for p in sorted(root.rglob("*")):
+        if p.is_file():
+            h.update(p.relative_to(root).as_posix().encode() + p.read_bytes())
+    return h.hexdigest()
+
+
+def test_feedback_is_saved_next_to_the_cut_and_never_changes_it(srv) -> None:  # type: ignore[no-untyped-def]
+    html, flag = _first_flag(srv)
+    assert "正しい" in html and "誤検出" in html
+    cut = srv.root / "cut_001_broken"
+    before = _tree_hash(cut)
+    status, body, _ = call(srv, "POST", "/api/feedback", {"path": str(cut), "verdict": "false_alarm", **flag})
+    assert status == 200 and body["verdict"] == "false_alarm"
+    saved = json.loads((srv.root / "feedback.json").read_text(encoding="utf-8"))
+    assert saved["cuts"]["cut_001_broken"]["flags"][body["key"]]["verdict"] == "false_alarm"
+    assert _tree_hash(cut) == before
+    # the next check shows the saved decision on its button
+    again = call(srv, "POST", "/api/check", {"path": str(cut)})[1]["html"]
+    assert 'data-verdict="false_alarm" class="on"' in again
+    # clicking again with no verdict takes it back
+    status, _, _ = call(srv, "POST", "/api/feedback", {"path": str(cut), "verdict": None, **flag})
+    assert status == 200 and "cut_001_broken" not in json.loads((srv.root / "feedback.json").read_text(encoding="utf-8"))["cuts"]
+
+
+def test_feedback_needs_the_token_a_real_verdict_and_a_cut_folder(srv) -> None:  # type: ignore[no-untyped-def]
+    _, flag = _first_flag(srv)
+    cut = str(srv.root / "cut_001_broken")
+    assert call(srv, "POST", "/api/feedback", {"path": cut, "verdict": "correct", **flag}, token=None)[0] == 403
+    assert call(srv, "POST", "/api/feedback", {"path": cut, "verdict": "maybe", **flag})[0] == 422
+    assert call(srv, "POST", "/api/feedback", {"path": str(srv.root / "notes"), "verdict": "correct", **flag})[0] == 400
+    assert call(srv, "POST", "/api/feedback", {"path": cut, "verdict": "correct", **{**flag, "code": "NOT_A_CHECK"}})[0] == 422
+
+
+def test_the_page_relays_the_report_buttons_to_the_api() -> None:
+    assert "animecheck-feedback" in PAGE and "/api/feedback" in PAGE and "reportPath" in PAGE

@@ -144,6 +144,29 @@ def batch_cmd(
     typer.echo(f"{len(rows)} cuts, {failed} failed, {time.perf_counter() - start:.1f}s. Summary: {out / 'index.html'}")
 
 
+@app.command("feedback-summary")
+def feedback_summary_cmd(
+    folder: Annotated[Path, typer.Argument(help="A cut folder, or the folder holding feedback.json (an episode folder).")],
+) -> None:
+    """Print, per check, how many flags inspectors accepted and rejected, and the resulting precision."""
+    from animecheck import feedback as fb
+
+    if not folder.is_dir():
+        typer.echo(f"not a folder: {folder}", err=True)
+        raise typer.Exit(1)
+    is_cut = (folder / "cut.json").is_file()
+    path = fb.feedback_path(folder) if is_cut else folder / fb.FILE_NAME
+    if not path.is_file():
+        typer.echo(f"no {fb.FILE_NAME} at {path}: nothing has been marked yet", err=True)
+        raise typer.Exit(1)
+    try:
+        data = fb.load(path)
+    except (ValueError, OSError) as e:
+        typer.echo(f"cannot read {path}: {e}", err=True)
+        raise typer.Exit(1) from e
+    typer.echo(fb.format_summary(fb.summarize(data, folder.resolve().name if is_cut else None)))
+
+
 def _flags_for(folder: Path, use_masks: bool = True) -> list[Flag]:
     return run_all(load_cut(folder, use_masks=use_masks)).flags
 
