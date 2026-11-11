@@ -295,6 +295,16 @@ LINE_GAP_BRIDGE_MAX_PX: int = 60
 LINE_GAP_BRIDGE_MAX_SIDE_PX: int = 12
 LINE_GAP_BRIDGE_ENDPOINT_PX: int = 3
 LINE_GAP_SEAL_CONFIDENCE: float = 0.7
+# Paint consequence (SPEC 7.4 step 5): a break shows at display confidence only when the paint shows it.
+LINE_GAP_NO_CONSEQUENCE_CONFIDENCE: float = 0.4  # correct, continuous paint on both sides: below the display threshold
+LINE_GAP_DISC_PX: float = 1.5  # radius of the disc at the middle of the gap, for "an unpainted region results"
+LINE_GAP_RING_START_PX: float = 2.0  # its ring starts this far beyond half the gap size...
+LINE_GAP_RING_END_PX: float = 7.0  # ...and ends this far beyond it
+LINE_GAP_REGION_MIN_PX: int = 12  # the core's paint must run this far across the line on one side (measured: leaks 19+, slivers 3 to 8)
+LINE_GAP_RING_MIN_PX: int = 5  # a paint value needs this many ring pixels to count
+LINE_GAP_DISC_UNIFORM: float = 0.95  # share of the disc one paint value must hold for the paint to read as run together
+LINE_GAP_HOLE_DISC_SHARE: float = 0.3  # unpainted share of the disc ...
+LINE_GAP_HOLE_RING_SHARE: float = 0.1  # ... against the unpainted share of the ring, for "an unpainted region results"
 # Open tips (hair strands, brush ends): the two edges of a tapering tip end side by side pointing the same way. An end with
 # such a partner within this distance is an intentional opening, not half of a break. Measured on the 50-cut evalset: no
 # injected gap has a partner, 34 of 63 false sealed flags on clean hair art did.

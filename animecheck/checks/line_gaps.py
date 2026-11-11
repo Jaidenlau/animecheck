@@ -116,6 +116,71 @@ def detect_gaps(line: np.ndarray) -> list[tuple[tuple[int, int, int, int], float
     return found
 
 
+def _gap_ends(ends: list[_End], bbox: tuple[int, int, int, int]) -> tuple[_End, _End] | None:
+    """The two facing stroke ends inside a gap's box."""
+    x, y, w, h = bbox
+    m = config.LINE_GAP_BRIDGE_ENDPOINT_PX  # a sealed bridge's ends lie just outside its box
+    inside = [e for e in ends if x - m <= e.x < x + w + m and y - m <= e.y < y + h + m]
+    best = None
+    for i, a in enumerate(inside):
+        for b in inside[i + 1 :]:
+            if _face_each_other(a, b):
+                d = math.hypot(a.x - b.x, a.y - b.y)
+                if best is None or d < best[0]:
+                    best = (d, a, b)
+    return None if best is None else (best[1], best[2])
+
+
+def _groups(pixels: np.ndarray) -> dict[tuple[int, ...], int]:
+    """Distinct paint values (RGBA, transparent included) among the given pixels, with their counts."""
+    values, counts = np.unique(pixels, axis=0, return_counts=True)
+    return {tuple(int(c) for c in v): int(n) for v, n in zip(values, counts)}
+
+
+def _extent(paint: np.ndarray, value: tuple[int, ...], x: float, y: float, dx: float, dy: float, limit: int) -> int:
+    """Steps from (x, y) along (dx, dy) while the paint keeps the value, up to ``limit``."""
+    h, w = paint.shape[:2]
+    for k in range(1, limit + 1):
+        px, py = int(round(x + dx * k)), int(round(y + dy * k))
+        if not (0 <= px < w and 0 <= py < h) or tuple(int(c) for c in paint[py, px]) != value:
+            return k - 1
+    return limit
+
+
+def paint_consequence(paint: np.ndarray, a: tuple[float, float], b: tuple[float, float]) -> bool:
+    """SPEC 7.4 step 5: does the paint show the break between line ends ``a`` and ``b``?
+
+    Looked at with a small disc at the middle of the gap and a ring beyond it.
+    (a) Paint leaks: the ring holds two or more different paint values (transparent counts as one) while the disc holds
+        just one: one part's paint ran across the line. With correct paint the disc straddles the boundary and holds both.
+    (b) An unpainted region results: a good part of the disc is unpainted while the ring is almost fully painted.
+    A leak happens in a real region: the core's paint must run at least ``LINE_GAP_REGION_MIN_PX`` across the line on one
+    side. A hair-thin sliver of paint (a tapered tip, a strand between two outlines) has no boundary to leak across.
+    """
+    h, w = paint.shape[:2]
+    dx, dy = b[0] - a[0], b[1] - a[1]
+    length = math.hypot(dx, dy)
+    if length == 0:
+        return False
+    cx, cy = (a[0] + b[0]) / 2, (a[1] + b[1]) / 2
+    yy, xx = np.ogrid[:h, :w]
+    dist = np.hypot(xx - cx, yy - cy)
+    disc = dist <= config.LINE_GAP_DISC_PX
+    ring = (dist > length / 2 + config.LINE_GAP_RING_START_PX) & (dist <= length / 2 + config.LINE_GAP_RING_END_PX)
+    if not disc.any() or not ring.any():
+        return False
+    disc_groups = _groups(paint[disc])
+    ring_groups = {k for k, n in _groups(paint[ring]).items() if n >= config.LINE_GAP_RING_MIN_PX}
+    if max(disc_groups.values()) / int(disc.sum()) >= config.LINE_GAP_DISC_UNIFORM and len(ring_groups) >= 2:
+        core = max(disc_groups, key=lambda k: disc_groups[k])
+        nx, ny = -dy / length, dx / length
+        reach = max(_extent(paint, core, cx, cy, sign * nx, sign * ny, config.LINE_GAP_REGION_MIN_PX) for sign in (-1, 1))
+        if reach >= config.LINE_GAP_REGION_MIN_PX:
+            return True
+    unpainted = lambda m: float((paint[m][:, 3] < 128).mean())  # noqa: E731
+    return unpainted(disc) >= config.LINE_GAP_HOLE_DISC_SHARE and unpainted(ring) <= config.LINE_GAP_HOLE_RING_SHARE
+
+
 class LineGapCheck(Check):
     code = "LINE_GAP"
 
@@ -125,7 +190,15 @@ class LineGapCheck(Check):
             line = rg.load(cut, "line", layer, drawing)
             assert line is not None
             frames = cut.timesheet.frames_showing(layer, drawing)
-            for bbox, conf, gap in detect_gaps(line):
+            paint = rg.load(cut, "paint", layer, drawing)
+            gaps = detect_gaps(line)
+            if paint is not None and gaps:
+                ends = _endpoints(skeletonize(rg.line_mask(line)))
+            for bbox, conf, gap in gaps:
+                if paint is not None:
+                    pair = _gap_ends(ends, bbox)  # every flag has two facing ends (SPEC 7.4); none found means nothing to judge by
+                    if pair is None or not paint_consequence(paint, (pair[0].x, pair[0].y), (pair[1].x, pair[1].y)):
+                        conf = config.LINE_GAP_NO_CONSEQUENCE_CONFIDENCE  # correct paint on both sides: not worth a retake
                 flags.append(
                     Flag(
                         code="LINE_GAP", layer=layer, drawing=drawing, frames=frames, bbox=bbox,

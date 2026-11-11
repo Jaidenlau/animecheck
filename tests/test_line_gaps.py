@@ -4,7 +4,8 @@ import cv2
 import numpy as np
 import pytest
 
-from animecheck.checks.line_gaps import LineGapCheck, detect_gaps
+from animecheck import config
+from animecheck.checks.line_gaps import LineGapCheck, detect_gaps, paint_consequence
 from animecheck.io.cut_folder import load_cut
 
 CUTS = Path(__file__).parent / "fixtures" / "cuts"
@@ -56,8 +57,8 @@ def test_strokes_that_face_each_other_are_a_gap() -> None:
 
 
 def test_opened_corner_is_caught_by_the_endpoint_pair_even_at_45_degrees() -> None:
-    (flag,) = run("gap_corner")
-    assert flag.confidence == 0.8
+    (flag,) = run("gap_corner")  # found by the endpoint pair; its paint is correct on both sides, so only a low-confidence question
+    assert flag.confidence == config.LINE_GAP_NO_CONSEQUENCE_CONFIDENCE
 
 
 def test_a_lone_divider_end_next_to_the_outline_is_not_flagged() -> None:
@@ -84,3 +85,37 @@ def test_two_edges_ending_side_by_side_are_an_open_tip_not_a_gap() -> None:
     """The same break, but the upper line is the two edges of a tapering tip: both end together, pointing the same way."""
     line = _line_image([(21, 5, 21, 30), (29, 5, 29, 30), (25, 37, 25, 70)])
     assert detect_gaps(line) == []
+
+
+SKIN = (255, 220, 190, 255)
+
+
+def _paint_left_skin(width: int = 30) -> np.ndarray:
+    """Skin left of x = ``width``, transparent right of it: a vertical boundary that a line along x = 30 would sit on."""
+    paint = np.zeros((60, 60, 4), np.uint8)
+    paint[:, :width] = SKIN
+    return paint
+
+
+def test_correct_paint_on_both_sides_of_a_gap_is_no_consequence() -> None:
+    assert not paint_consequence(_paint_left_skin(), (30, 20), (30, 30))
+
+
+def test_paint_that_ran_across_the_gap_is_a_consequence() -> None:
+    paint = _paint_left_skin()
+    cv2.circle(paint, (30, 25), 4, SKIN, -1)  # skin leaked over the boundary around the middle of the gap
+    assert paint_consequence(paint, (30, 20), (30, 30))
+
+
+def test_a_leak_into_a_hair_thin_sliver_is_not_read_as_a_consequence() -> None:
+    paint = np.zeros((60, 60, 4), np.uint8)
+    paint[:, 27:31] = SKIN  # a 4 px strand of paint: nothing wide enough to leak across
+    cv2.circle(paint, (30, 25), 4, SKIN, -1)
+    assert not paint_consequence(paint, (30, 20), (30, 30))
+
+
+def test_an_unpainted_hole_at_the_gap_is_a_consequence() -> None:
+    paint = np.zeros((60, 60, 4), np.uint8)
+    paint[:] = SKIN
+    cv2.circle(paint, (30, 25), 3, (0, 0, 0, 0), -1)  # painted all round, but not at the gap
+    assert paint_consequence(paint, (30, 20), (30, 30))
