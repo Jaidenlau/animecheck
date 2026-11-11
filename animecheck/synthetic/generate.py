@@ -69,7 +69,6 @@ THIN_PX, THICK_PX = 1, 6
 CLOSE_COLOR_DE = 3.0  # collar vs shirt, CIEDE2000
 POCKET_MIN_PX = 20  # enclosed background smaller than this is not worth a mask entry
 POCKET_GROW_PX = 2
-TIP_KEEP_PX = 1  # strand outline this close to a line that is there anyway is that line, and stays
 TIP_SPECK_PX = 30  # a separate piece of line smaller than this inside an opened tip's disc is removed
 TIP_RING_PX = 2  # width of the ring around an open tip where the strand's outline and the lines under it are both drawn
 LABEL_HAIR = 5  # hair strands are painted with the hair label, so overlapping strands merge into one region
@@ -450,8 +449,7 @@ def _open_tips(alpha: np.ndarray, unders: list[np.ndarray], tips: list[tuple[flo
         cv2.circle(inner, c, int(round(radius)), 1, -1)
         cv2.circle(outer, c, int(round(radius)) + TIP_RING_PX, 1, -1)
         inner_b, outer_b = inner.astype(bool), outer.astype(bool)
-        near_under = cv2.dilate((under > 0).astype(np.uint8), np.ones((2 * TIP_KEEP_PX + 1,) * 2, np.uint8)).astype(bool)
-        erased |= inner_b & (original > 0) & ~near_under
+        erased |= inner_b & (original > 0) & (under == 0)
         discs.append((outer_b, under > 0))
     alpha[erased] = 0
     for (outer_b, _), under in zip(discs, unders):

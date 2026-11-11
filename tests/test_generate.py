@@ -308,19 +308,6 @@ def test_pocket_mask_covers_background_enclosed_by_lines_only() -> None:
     assert _pockets(labels, alpha)[25, 25] == 0  # painted area is not a pocket
 
 
-def test_strand_outline_one_pixel_from_a_body_line_stays_so_the_line_is_not_cut() -> None:
-    from animecheck.synthetic.generate import _open_tips
-
-    under = np.zeros((40, 40), np.uint8)
-    under[:, 20] = 255  # a body line
-    alpha = np.zeros((40, 40), np.uint8)
-    alpha[:, 21] = 255  # the strand's edge runs along it, one pixel over
-    alpha[18:22, 10:16] = 255  # and a bit of strand outline well away from it
-    _open_tips(alpha, [under], [(20.0, 20.0)], 8.0)
-    assert (alpha[12:28, 20] == 255).all() and (alpha[12:28, 21] == 255).all(), "the edge hugging the body line was erased"
-    assert alpha[20, 12] == 0, "outline away from every line was not opened"
-
-
 def test_opening_a_tip_leaves_no_speck_in_its_disc() -> None:
     from animecheck.synthetic.generate import _open_tips
 

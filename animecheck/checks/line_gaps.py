@@ -33,9 +33,11 @@ class _End:
     direction: tuple[float, float] | None  # unit vector pointing out of the stroke
     stroke_px: int  # skeleton pixels in this stroke's connected piece
     open_tip: bool = False  # another end runs beside this one in the same direction: the two edges of a tapering tip
+    taper: float | None = None  # line width over the last few px divided by the width a few px further back (1 = blunt end)
 
 
-def _endpoints(skel: np.ndarray) -> list[_End]:
+def _endpoints(skel: np.ndarray, dist: np.ndarray | None = None) -> list[_End]:
+    """Skeleton endpoints with their direction; with ``dist`` (the distance transform of the line mask) also their taper."""
     s = skel.astype(np.uint8)
     count = cv2.filter2D(s, cv2.CV_8U, np.ones((3, 3), np.float32), borderType=cv2.BORDER_CONSTANT) - s
     ys, xs = np.nonzero(skel & (count == 1))
@@ -47,7 +49,7 @@ def _endpoints(skel: np.ndarray) -> list[_End]:
     for x, y in zip(xs.tolist(), ys.tolist()):
         path = [(x, y)]
         seen = {(x, y)}
-        for _ in range(config.LINE_GAP_DIR_STEPS):
+        for _ in range(max(config.LINE_GAP_DIR_STEPS, config.LINE_GAP_BODY_END_STEP)):
             cx, cy = path[-1]
             nxt = next(
                 ((cx + dx, cy + dy) for dx, dy in _NEIGHBOURS
@@ -59,11 +61,17 @@ def _endpoints(skel: np.ndarray) -> list[_End]:
             path.append(nxt)
             seen.add(nxt)
         direction = None
+        far = path[min(config.LINE_GAP_DIR_STEPS, len(path) - 1)]
         if len(path) - 1 >= config.LINE_GAP_MIN_DIR_STEPS:
-            dx, dy = x - path[-1][0], y - path[-1][1]
+            dx, dy = x - far[0], y - far[1]
             norm = math.hypot(dx, dy)
             direction = (dx / norm, dy / norm) if norm else None
-        ends.append(_End(x, y, direction, int(stats[labels[y, x], cv2.CC_STAT_AREA])))
+        taper = None
+        if dist is not None and len(path) > config.LINE_GAP_BODY_START_STEP + 1:
+            tip = np.mean([2 * dist[py, px] for px, py in path[: config.LINE_GAP_TIP_STEPS]])
+            body = np.mean([2 * dist[py, px] for px, py in path[config.LINE_GAP_BODY_START_STEP : config.LINE_GAP_BODY_END_STEP]])
+            taper = float(tip / body) if body > 0 else None
+        ends.append(_End(x, y, direction, int(stats[labels[y, x], cv2.CC_STAT_AREA]), taper=taper))
     return [replace(e, open_tip=_has_parallel_partner(e, ends)) for e in ends]
 
 
@@ -110,7 +118,7 @@ def detect_gaps(line: np.ndarray) -> list[tuple[tuple[int, int, int, int], float
     mask = rg.line_mask(line)
     if not mask.any():
         return []
-    ends = _endpoints(skeletonize(mask))
+    ends = _endpoints(skeletonize(mask), cv2.distanceTransform(mask.astype(np.uint8), cv2.DIST_L2, 3))
     found = LineGapCheck._facing_pairs(ends)
     found += [b for b in LineGapCheck._sealed(line, mask, ends) if not any(_overlaps(b[0], f[0]) for f in found)]
     return found
@@ -196,7 +204,8 @@ class LineGapCheck(Check):
             paint = rg.load(cut, "paint", layer, drawing)
             gaps = detect_gaps(line)
             if paint is not None and gaps:
-                ends = _endpoints(skeletonize(rg.line_mask(line)))
+                lmask = rg.line_mask(line)
+                ends = _endpoints(skeletonize(lmask), cv2.distanceTransform(lmask.astype(np.uint8), cv2.DIST_L2, 3))
             for bbox, conf, gap in gaps:
                 if paint is not None:
                     pair = _gap_ends(ends, bbox)  # every flag has two facing ends (SPEC 7.4); none found means nothing to judge by

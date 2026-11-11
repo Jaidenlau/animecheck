@@ -288,6 +288,11 @@ LINE_GAP_END_SHRINK_PX: float = 2.0  # subtracted to report the gap size on the 
 LINE_GAP_MAX_ANGLE_DEG: float = 45.0  # each end must point at the other within this angle
 LINE_GAP_DIR_STEPS: int = 5  # skeleton pixels walked back from an endpoint to get its direction
 LINE_GAP_MIN_DIR_STEPS: int = 3  # fewer than this and the end is a stub: direction unreliable
+# Blunt or tapering end (SPEC 7.4 step 6): line width over the last LINE_GAP_TIP_STEPS skeleton px against the width between
+# steps LINE_GAP_BODY_START_STEP and LINE_GAP_BODY_END_STEP back from the end.
+LINE_GAP_TIP_STEPS: int = 3
+LINE_GAP_BODY_START_STEP: int = 6
+LINE_GAP_BODY_END_STEP: int = 12
 LINE_GAP_MIN_STROKE_PX: int = 10  # both strokes must be longer than this (skeleton px)
 LINE_GAP_PAIR_CONFIDENCE: float = 0.8
 # Closing test: a closing-filled bridge up to this big, next to a stroke end, that separates two regions.
