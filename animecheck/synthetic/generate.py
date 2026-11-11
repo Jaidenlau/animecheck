@@ -302,7 +302,7 @@ def _scarf_labels(p: GenerateParams, g: _Geometry, j: int, n: int) -> np.ndarray
 
 def _ball_labels(p: GenerateParams, g: _Geometry, j: int, n: int) -> np.ndarray:
     k = p.height / 1080
-    u = j / max(n, 1)  # one full cycle over n drawings: the last must not repeat the first (u = j / (n - 1) did)
+    u = j / max(n - 1, 1)
     r = 60 * k * g.ball
     x = p.width * (0.12 + 0.76 * u)
     y = p.height * 0.88 - r - 260 * k * abs(math.sin(math.pi * (2 * u + g.ph_ball)))
@@ -406,20 +406,30 @@ def _tip_unders(extras: _Extras, width: int, mix: bool) -> list[np.ndarray]:
 def _open_tips(alpha: np.ndarray, unders: list[np.ndarray], tips: list[tuple[float, float]], radius: float) -> None:
     """Open the strand tips: the paint runs to the end of the strand, its outline does not.
 
-    Inside a disc around a tip only the lines of that tip's ``under`` (the art without this one strand) are drawn, so the
-    strand's own outline vanishes while a body outline or another strand passing under the tip is not cut. In a thin ring
-    just outside the disc both sources are drawn: a hard switch between two line sources that differ by a pixel leaves a
-    1 px hole in a 1 px line.
+    Inside a disc around a tip, the pixels that exist only because of that strand (they are in ``alpha`` but not in that
+    tip's ``under``, the art without this one strand) are erased, and the lines of ``under`` that the strand covers are drawn.
+    So the strand's own outline vanishes while a body outline or another strand passing under the tip is not cut. All erasures
+    are decided from the original lines first and win over every restore: otherwise one tip's disc could re-draw a piece of
+    outline that a neighbouring tip had just erased, leaving a speck. In a thin ring just outside the disc nothing is erased
+    and the lines of ``under`` are added: a hard switch between two line sources that differ by a pixel leaves a 1 px hole in
+    a 1 px line.
     """
+    original = alpha.copy()
+    discs: list[tuple[np.ndarray, np.ndarray]] = []
+    erased = np.zeros(alpha.shape, bool)
     for (x, y), under in zip(tips, unders):
         c = (int(round(x)), int(round(y)))
         inner = np.zeros(alpha.shape, np.uint8)
         outer = np.zeros(alpha.shape, np.uint8)
         cv2.circle(inner, c, int(round(radius)), 1, -1)
         cv2.circle(outer, c, int(round(radius)) + TIP_RING_PX, 1, -1)
-        ring = outer.astype(bool) & ~inner.astype(bool)
-        alpha[ring] = np.maximum(alpha, under)[ring]
-        alpha[inner.astype(bool)] = under[inner.astype(bool)]
+        inner_b, outer_b = inner.astype(bool), outer.astype(bool)
+        erased |= inner_b & (original > 0) & (under == 0)
+        discs.append((outer_b, under > 0))
+    alpha[erased] = 0
+    for (outer_b, _), under in zip(discs, unders):
+        restore = outer_b & (under > 0) & ~erased
+        alpha[restore] = np.maximum(alpha, under)[restore]
 
 
 def _draw_strokes(alpha: np.ndarray, strokes: list[list[tuple[float, float]]], width: int) -> None:

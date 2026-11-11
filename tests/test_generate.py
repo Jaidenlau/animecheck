@@ -272,3 +272,22 @@ def test_no_two_drawings_of_a_layer_are_pixel_identical(tmp_path: Path) -> None:
             data = cut.path_for("line", layer, d).read_bytes()  # type: ignore[arg-type]
             assert data not in seen, f"{layer}_{d} is identical to {layer}_{seen[data]}"
             seen[data] = d
+
+
+def test_neighbouring_tips_leave_no_speck_of_each_others_outline() -> None:
+    """Two tips whose discs overlap: strand 1's outline erased by its own disc must not be re-drawn by strand 0's disc."""
+    from animecheck.synthetic.generate import LABEL_HAIR, _Extras, _line_alpha, _open_tips, _tip_unders
+
+    h, w = 90, 60
+    solo0 = np.zeros((h, w), bool)
+    solo0[5:45, 18:22] = True  # strand 0, tip at (20, 44)
+    solo1 = np.zeros((h, w), bool)
+    solo1[5:52, 27:31] = True  # strand 1, tip at (29, 51): its disc and strand 0's overlap
+    extras = _Extras(tips=[(20.0, 44.0), (29.0, 51.0)], solos=[solo0, solo1], base=np.zeros((h, w), np.uint8))
+    labels = np.zeros((h, w), np.uint8)
+    labels[solo0 | solo1] = LABEL_HAIR
+    alpha = _line_alpha(labels, 3)
+    _open_tips(alpha, _tip_unders(extras, 3, False), extras.tips, 8.0)
+    n, _, stats, _ = cv2.connectedComponentsWithStats((alpha > 0).astype(np.uint8), connectivity=8)
+    sizes = sorted(int(v) for v in stats[1:, cv2.CC_STAT_AREA])
+    assert sizes and min(sizes) > 20, f"a speck of outline was left behind: component sizes {sizes}"
