@@ -29,6 +29,31 @@ def render_drawing(cut: Cut, layer: str, drawing: str) -> Image.Image:
     return canvas.convert("RGB")
 
 
+def render_frame(cut: Cut, frame: int, max_side: int | None = None) -> Image.Image:
+    """What the camera sees on one frame: every layer's drawing for that frame stacked (A at the bottom) over white.
+
+    ``max_side`` shrinks each layer before it is stacked, so a filmstrip thumbnail never builds a full-size frame.
+    """
+    w, h = cut.meta.width, cut.meta.height
+    scale = 1.0 if max_side is None else min(1.0, max_side / max(w, h))
+    size = (max(1, round(w * scale)), max(1, round(h * scale)))
+    canvas = Image.new("RGBA", size, (255, 255, 255, 255))
+    for layer in cut.meta.layers:
+        drawing = cut.timesheet.rows.get(frame, {}).get(layer)
+        if drawing is None:
+            continue
+        for kind in _LAYER_ORDER:
+            path = cut.path_for(kind, layer, drawing)
+            if path is None:
+                continue
+            with Image.open(path) as im:
+                part = im.convert("RGBA").crop((0, 0, w, h))
+            if scale != 1.0:
+                part = part.resize(size, Image.Resampling.LANCZOS)
+            canvas.alpha_composite(part)
+    return canvas.convert("RGB")
+
+
 def draw_box(img: Image.Image, bbox: tuple[int, int, int, int], pad: int = _BOX_PAD) -> Image.Image:
     """A copy of ``img`` with a magenta rectangle just outside ``bbox`` (x, y, w, h)."""
     out = img.copy()

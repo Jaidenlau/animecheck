@@ -242,8 +242,13 @@ def serve_cmd(
     port: Annotated[int, typer.Option(help="Port on 127.0.0.1.")] = 8765,
     start: Annotated[Path, typer.Option("--start", help="Folder the picker opens in.")] = Path("."),
     open_browser: Annotated[bool, typer.Option("--open/--no-open", help="Open the page in your browser.")] = True,
+    demo: Annotated[Optional[Path], typer.Option("--demo", help="Open straight into this cut, with no folder picker (for screen recordings).")] = None,
 ) -> None:
     """Start the local web UI. It listens on 127.0.0.1 only and never connects out."""
+    if demo is not None:
+        if not (demo / "cut.json").is_file():
+            typer.echo(f"--demo needs a cut folder (no cut.json in {demo})", err=True)
+            raise typer.Exit(1)
     try:
         import uvicorn
 
@@ -258,7 +263,7 @@ def serve_cmd(
     typer.echo(f"AnimeCheck web UI on {url} (this computer only). Press Ctrl+C to stop.")
     if open_browser:
         threading.Timer(0.8, webbrowser.open, [url]).start()
-    uvicorn.run(create_app(start_dir=start), host="127.0.0.1", port=port, log_level="warning")
+    uvicorn.run(create_app(start_dir=start, demo=demo), host="127.0.0.1", port=port, log_level="warning")
 
 
 def _chip(rgb: tuple[int, int, int]) -> str:

@@ -86,7 +86,7 @@ def test_page_is_served_with_the_token_and_loads_nothing_from_elsewhere(srv) -> 
     assert status == 200 and TOKEN in html and "__TOKEN__" not in html
     assert "http://" not in PAGE and "https://" not in PAGE
     assert not re.search(r"<(script|link|img|iframe)[^>]+(src|href)=", PAGE), "everything must be inline"
-    assert set(re.findall(r'"(/api/[a-z]+)', PAGE)) == {"/api/browse", "/api/check", "/api/feedback", "/api/fix"}
+    assert set(re.findall(r'"(/api/[a-z]+)', PAGE)) == {"/api/browse", "/api/check", "/api/feedback", "/api/fix", "/api/frame"}
     assert "default-src 'none'" in headers["content-security-policy"] and "connect-src 'self'" in headers["content-security-policy"]
     assert headers["cache-control"] == "no-store"
 
@@ -101,6 +101,7 @@ def test_api_needs_the_token(srv) -> None:  # type: ignore[no-untyped-def]
         assert call(srv, "GET", "/api/browse", token=token)[0] == 403
         assert call(srv, "POST", "/api/check", {"path": str(srv.root)}, token=token)[0] == 403
         assert call(srv, "POST", "/api/fix", {"path": str(srv.root)}, token=token)[0] == 403
+        assert call(srv, "POST", "/api/frame", {"path": str(srv.root), "frame": 1}, token=token)[0] == 403
 
 
 def test_other_host_names_are_refused_even_with_the_token(srv) -> None:  # type: ignore[no-untyped-def]
@@ -240,5 +241,140 @@ def test_feedback_needs_the_token_a_real_verdict_and_a_cut_folder(srv) -> None: 
     assert call(srv, "POST", "/api/feedback", {"path": cut, "verdict": "correct", **{**flag, "code": "NOT_A_CHECK"}})[0] == 422
 
 
-def test_the_page_relays_the_report_buttons_to_the_api() -> None:
-    assert "animecheck-feedback" in PAGE and "/api/feedback" in PAGE and "reportPath" in PAGE
+def test_the_page_saves_feedback_through_the_api() -> None:
+    assert "/api/feedback" in PAGE and "正しい" in PAGE and "誤検出" in PAGE
+
+
+# ---------------------------------------------------------------- Passato: frame viewer, flags, fix slider, demo, look
+
+def _png(data_uri: str):  # type: ignore[no-untyped-def]
+    import base64
+    import io
+
+    from PIL import Image
+
+    assert data_uri.startswith("data:image/png;base64,")
+    return Image.open(io.BytesIO(base64.b64decode(data_uri.split(",", 1)[1])))
+
+
+def test_a_frame_comes_back_as_a_png_sized_for_the_viewer_or_the_filmstrip(srv) -> None:  # type: ignore[no-untyped-def]
+    cut = str(srv.root / "cut_001_broken")
+    status, full, _ = call(srv, "POST", "/api/frame", {"path": cut, "frame": 1})
+    assert status == 200 and full["frame"] == 1
+    big = _png(full["image"])
+    assert big.size == (full["width"], full["height"]) == (640, 360)  # a small test cut is not enlarged
+    status, thumb, _ = call(srv, "POST", "/api/frame", {"path": cut, "frame": 1, "size": "thumb"})
+    assert status == 200 and max(_png(thumb["image"]).size) <= 200
+
+
+def test_frame_refuses_bad_requests(srv) -> None:  # type: ignore[no-untyped-def]
+    cut = str(srv.root / "cut_001_broken")
+    assert call(srv, "POST", "/api/frame", {"path": cut, "frame": 9999})[0] == 404
+    assert call(srv, "POST", "/api/frame", {"path": cut, "frame": 0})[0] == 422
+    assert call(srv, "POST", "/api/frame", {"path": cut, "frame": 1, "size": "huge"})[0] == 422
+    assert call(srv, "POST", "/api/frame", {"path": str(srv.root / "notes"), "frame": 1})[0] == 400
+    assert call(srv, "POST", "/api/frame", {"path": str(srv.root / "missing"), "frame": 1})[0] == 404
+
+
+def test_viewing_frames_never_modifies_the_cut(srv) -> None:  # type: ignore[no-untyped-def]
+    cut = srv.root / "cut_001_broken"
+    before = digest(cut)
+    for n in (1, 2, 3):
+        assert call(srv, "POST", "/api/frame", {"path": str(cut), "frame": n})[0] == 200
+    assert digest(cut) == before
+
+
+def test_check_describes_every_flag_for_the_viewer_in_both_languages(srv) -> None:  # type: ignore[no-untyped-def]
+    status, data, _ = call(srv, "POST", "/api/check", {"path": str(srv.root / "cut_001_broken")})
+    assert status == 200 and data["cut_name"] == "cut_001_broken" and (data["width"], data["height"]) == (640, 360)
+    assert data["frames"] == sorted(data["frames"]) and len(data["frames"]) >= 2
+    flags = data["flags"]
+    assert len(flags) == data["summary"]["total"] + data["summary"]["low_confidence"]
+    for f in flags:
+        assert f["code_ja"] and f["code_en"] and f["message_ja"] and f["message_en"] and f["severity"] in ("high", "medium", "low")
+        assert all(n in data["frames"] for n in f["frames"])
+        assert f["bbox"] is None or len(f["bbox"]) == 4
+    low_from = next((i for i, f in enumerate(flags) if f["low"]), len(flags))
+    assert not any(not f["low"] for f in flags[low_from:]), "low-confidence flags must come last"
+    shown = [f["severity"] for f in flags[:low_from]]
+    assert shown == sorted(shown, key=["high", "medium", "low"].index), "grouped by severity"
+
+
+def test_fix_names_the_frames_it_changed_so_the_page_can_show_before_and_after(srv) -> None:  # type: ignore[no-untyped-def]
+    status, data, _ = call(srv, "POST", "/api/fix", {"path": str(srv.root / "cut_001_broken")})
+    assert status == 200 and data["fixed"] and data["fixed_frames"] == sorted({n for x in data["fixed"] for n in x["frames"]})
+    assert all(x["frames"] and x["layer"] and x["drawing"] and len(x["bbox"]) == 4 for x in data["fixed"])
+    # both sides of the slider are ordinary frames the page can fetch
+    n = data["fixed_frames"][0]
+    before = call(srv, "POST", "/api/frame", {"path": str(srv.root / "cut_001_broken"), "frame": n})[1]["image"]
+    after = call(srv, "POST", "/api/frame", {"path": data["out"], "frame": n})[1]["image"]
+    assert before != after
+
+
+def test_render_frame_stacks_the_layers_and_shrinks_before_stacking() -> None:
+    from animecheck.report.overlay import render_frame
+
+    cut = load_cut(srv_cut := Path(__file__).parent / "fixtures" / "cuts" / "clean")
+    full = render_frame(cut, 1)
+    assert full.size == (cut.meta.width, cut.meta.height)
+    small = render_frame(cut, 1, max_side=16)
+    assert max(small.size) == 16 and small.size[0] / small.size[1] == pytest.approx(full.size[0] / full.size[1], rel=0.1)
+    assert srv_cut.is_dir()
+
+
+def _index_page(app) -> str:  # type: ignore[no-untyped-def]
+    """The HTML the app serves at /, by calling the route itself (the test client would need another package)."""
+    route = next(r for r in app.routes if getattr(r, "path", None) == "/")
+    return route.endpoint()
+
+
+def test_demo_opens_straight_into_a_cut_and_a_folder_name_cannot_break_out_of_the_script(tmp_path: Path) -> None:
+    nasty = tmp_path / "a<b>c"
+    nasty.mkdir()
+    page = _index_page(create_app(token="t", demo=nasty))
+    assert 'const DEMO = "' in page and "a<b" not in page and "\\u003c" in page
+    assert 'const DEMO = "";' in _index_page(create_app(token="t"))
+
+
+def test_serve_demo_needs_a_cut_folder(tmp_path: Path) -> None:
+    res = CliRunner().invoke(cli_app, ["serve", "--demo", str(tmp_path), "--no-open"])
+    assert res.exit_code == 1 and "cut.json" in res.output
+    assert "--demo" in CliRunner().invoke(cli_app, ["serve", "--help"]).output
+
+
+def test_the_page_follows_the_passato_look() -> None:
+    assert "Passato" in PAGE and "AnimeCheck" not in PAGE.split("<script>")[0].split("<title>")[1].split("</title>")[0]
+    for token in ("#f4f1ea", "#17140f", "#d9381e", "Instrument Serif"):
+        assert token in PAGE, token
+    assert set(re.findall(r"border-radius:\s*([^;}\s]+)", PAGE)) == {"0", "50%"}, "square corners; the only circle is the filmstrip dot"
+    assert "box-shadow:0 0 0 0 rgba(217,56,30" in PAGE and "@keyframes pulse" in PAGE  # the box pulse
+    assert "[hidden] { display:none !important; }" in PAGE
+
+
+def test_fonts_are_bundled_so_the_page_works_offline() -> None:
+    assert PAGE.count("data:font/woff2;base64,") == 2
+    assert "googleapis" not in PAGE and "gstatic" not in PAGE
+    assets = Path(__file__).parent.parent / "animecheck" / "web" / "assets"
+    assert (assets / "InstrumentSerif-Regular.woff2").stat().st_size > 5000 and (assets / "NOTICE.txt").is_file()
+    assert "web/assets/*" in (Path(__file__).parent.parent / "pyproject.toml").read_text(encoding="utf-8")
+
+
+def test_english_is_the_default_language_and_both_languages_have_the_same_words() -> None:
+    assert 'let lang = "en";' in PAGE
+    block = PAGE.split("const T = {")[1].split("const SEVERITIES")[0]
+    en, ja = block.split("  ja: {")
+    keys = lambda s: set(re.findall(r"(\w+):\s*[\"']", s))  # noqa: E731
+    assert keys(en) == keys(ja)
+
+
+def test_the_page_script_is_valid_javascript(srv, tmp_path: Path) -> None:  # type: ignore[no-untyped-def]
+    import shutil
+    import subprocess
+
+    node = shutil.which("node")
+    if node is None:
+        pytest.skip("node is not installed")
+    html = call(srv, "GET", "/", token=None)[1]
+    (tmp_path / "page.js").write_text("\n".join(re.findall(r"<script>(.*?)</script>", html, re.S)), encoding="utf-8")
+    done = subprocess.run([node, "--check", str(tmp_path / "page.js")], capture_output=True, text=True)
+    assert done.returncode == 0, done.stderr

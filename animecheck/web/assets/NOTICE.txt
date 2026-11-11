@@ -1,0 +1,2 @@
+Instrument Serif (Regular, Italic; Latin subset, woff2) by Rodrigo Fuenzalida and Jordan Egstad (Instrument).
+Licensed under the SIL Open Font License 1.1 (https://openfontlicense.org). Bundled so the web UI works offline.

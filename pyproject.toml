@@ -30,5 +30,8 @@ animecheck = "animecheck.cli:app"
 [tool.setuptools.packages.find]
 include = ["animecheck*"]
 
+[tool.setuptools.package-data]
+animecheck = ["web/assets/*"]
+
 [tool.pytest.ini_options]
 testpaths = ["tests"]

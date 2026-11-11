@@ -10,8 +10,12 @@ from __future__ import annotations
 
 import os
 import secrets
+import base64
+import io
+import json
 import threading
 from pathlib import Path
+from typing import Literal
 
 from fastapi import Depends, FastAPI, Header, HTTPException, Request
 from fastapi.responses import HTMLResponse, JSONResponse
@@ -24,6 +28,7 @@ from animecheck.feedback import Verdict
 from animecheck.fixes.apply import fix_cut
 from animecheck.io.cut_folder import CutFormatError, load_cut
 from animecheck.report.html import render_html
+from animecheck.report.overlay import render_frame
 from animecheck.schemas import Code
 from animecheck.web.page import PAGE
 
@@ -32,13 +37,43 @@ MAX_BROWSE_ENTRIES = 500
 MAX_FIXED_COPIES = 99
 # Everything the page needs is inline; the report runs in a sandboxed srcdoc frame.
 CSP = (
-    "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:; "
+    "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:; font-src data:; "
     "connect-src 'self'; base-uri 'none'; form-action 'none'"
 )
 
 
+FRAME_FULL_PX = 1600  # longest side of the picture sent for the viewer
+FRAME_THUMB_PX = 200  # ...and for a filmstrip cell
+_SEVERITY_RANK = {"high": 0, "medium": 1, "low": 2}
+
+
+def _flag_order(f) -> tuple:  # type: ignore[no-untyped-def]
+    low = f.confidence < config.REPORT_MIN_CONFIDENCE  # low-confidence flags go last, in their own group
+    return low, _SEVERITY_RANK[f.severity], f.frames[0] if f.frames else 10**9, f.layer, f.drawing
+
+
+def _flag_json(f, saved: dict[str, str]) -> dict:  # type: ignore[no-untyped-def]
+    """A flag as the page needs it: both languages for the check name and the message, frames, box, saved verdict."""
+    key = fb.key_of(f)
+    return {
+        "key": key, "code": f.code, "code_ja": config.CODE_LABELS["ja"][f.code], "code_en": config.CODE_LABELS["en"][f.code],
+        "severity": f.severity, "confidence": f.confidence, "low": f.confidence < config.REPORT_MIN_CONFIDENCE,
+        "layer": f.layer, "drawing": f.drawing, "frames": f.frames, "bbox": list(f.bbox) if f.bbox else None,
+        "message_ja": f.message_ja, "message_en": f.message_en, "found": f.found, "expected": f.expected,
+        "verdict": saved.get(key),
+    }
+
+
 class PathBody(BaseModel):
     path: str
+
+
+class FrameBody(BaseModel):
+    """One frame of a cut as a picture: ``full`` for the viewer, ``thumb`` for the filmstrip."""
+
+    path: str
+    frame: int = Field(ge=1, le=1_000_000)
+    size: Literal["full", "thumb"] = "full"
 
 
 class FeedbackBody(BaseModel):
@@ -83,10 +118,11 @@ def _fixed_sibling(src: Path) -> Path:
     raise HTTPException(409, f"{MAX_FIXED_COPIES} fixed copies of {src.name} already exist next to it")
 
 
-def create_app(token: str | None = None, start_dir: str | Path | None = None) -> FastAPI:
+def create_app(token: str | None = None, start_dir: str | Path | None = None, demo: str | Path | None = None) -> FastAPI:
     app = FastAPI(title="AnimeCheck", docs_url=None, redoc_url=None, openapi_url=None)
     app.state.token = token or secrets.token_urlsafe(24)
     start = Path(start_dir or os.getcwd()).expanduser().resolve()
+    demo_path = str(Path(demo).expanduser().resolve()) if demo else ""  # --demo: open straight into this cut, no folder picker
 
     @app.middleware("http")
     async def guard(request: Request, call_next):  # type: ignore[no-untyped-def]
@@ -104,7 +140,8 @@ def create_app(token: str | None = None, start_dir: str | Path | None = None) ->
 
     @app.get("/", response_class=HTMLResponse)
     def index() -> str:
-        return PAGE.replace("__TOKEN__", app.state.token)
+        demo_js = json.dumps(demo_path).replace("<", "\\u003c")  # a folder name must never be able to close the script tag
+        return PAGE.replace("__TOKEN__", app.state.token).replace("__DEMO__", demo_js)
 
     @app.get("/api/browse", dependencies=[Depends(need_token)])
     def browse(path: str | None = None) -> dict:
@@ -131,10 +168,16 @@ def create_app(token: str | None = None, start_dir: str | Path | None = None) ->
             raise HTTPException(400, str(e)) from e
         report = run_all(cut)
         shown = [f for f in report.flags if f.confidence >= config.REPORT_MIN_CONFIDENCE]
+        saved = fb.verdicts(folder)
         return {
             "cut_id": cut.meta.cut_id,
+            "cut_name": folder.name,
             "path": str(folder),
-            "html": render_html(cut, report, feedback=True, verdicts=fb.verdicts(folder)),
+            "width": cut.meta.width,
+            "height": cut.meta.height,
+            "frames": cut.timesheet.frames,
+            "flags": [_flag_json(f, saved) for f in sorted(report.flags, key=_flag_order)],
+            "html": render_html(cut, report, feedback=True, verdicts=saved),
             "summary": {
                 "total": len(shown),
                 "high": sum(f.severity == "high" for f in shown),
@@ -144,6 +187,22 @@ def create_app(token: str | None = None, start_dir: str | Path | None = None) ->
                 "seconds": round(report.seconds, 1),
             },
         }
+
+    @app.post("/api/frame", dependencies=[Depends(need_token)])
+    def frame(body: FrameBody) -> dict:
+        """One frame as a PNG data URI. Pictures are drawn on demand so a long cut opens at once and the filmstrip fills in."""
+        folder = _folder(body.path)
+        try:
+            cut = load_cut(folder)
+        except CutFormatError as e:
+            raise HTTPException(400, str(e)) from e
+        if body.frame not in cut.timesheet.rows:
+            raise HTTPException(404, f"frame {body.frame} is not on the timesheet")
+        img = render_frame(cut, body.frame, max_side=FRAME_THUMB_PX if body.size == "thumb" else FRAME_FULL_PX)
+        buf = io.BytesIO()
+        img.save(buf, format="PNG", optimize=body.size == "thumb")
+        return {"frame": body.frame, "width": img.width, "height": img.height,
+                "image": "data:image/png;base64," + base64.b64encode(buf.getvalue()).decode("ascii")}
 
     feedback_lock = threading.Lock()
 
@@ -173,8 +232,16 @@ def create_app(token: str | None = None, start_dir: str | Path | None = None) ->
             log = fix_cut(folder, out)
         except (CutFormatError, ValueError) as e:
             raise HTTPException(400, str(e)) from e
+        try:
+            sheet = load_cut(folder).timesheet
+        except CutFormatError:
+            sheet = None
+        fixed = [{"code": x.code, "layer": x.layer, "drawing": x.drawing, "bbox": list(x.bbox), "action": x.action,
+                  "frames": sheet.frames_showing(x.layer, x.drawing) if sheet else []} for x in log.fixes]
         return {
             "out": str(out),
+            "fixed": fixed,
+            "fixed_frames": sorted({n for x in fixed for n in x["frames"]}),
             "fixes": len(log.fixes),
             "unfixed": len(log.unfixed),
             "unfixed_reasons": sorted({u.reason for u in log.unfixed})[:10],
