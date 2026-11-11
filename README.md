@@ -12,7 +12,7 @@ source .venv/bin/activate
 pip install -e ".[dev]"
 ```
 
-Dependencies are numpy, opencv-python-headless, Pillow, scikit-image, pydantic, typer, jinja2 (and pytest for development). Nothing in the program makes a network call.
+Dependencies are numpy, opencv-python-headless, Pillow, scikit-image, pydantic, typer, jinja2 (and pytest for development). The optional web UI adds fastapi and uvicorn (`pip install -e ".[web]"`). Nothing in the program makes an outbound network call.
 
 ## The five commands
 
@@ -61,6 +61,17 @@ animecheck eval --dir synthetic/evalset
 ```
 
 `make-evalset` writes 10 clean cuts and 10 broken versions (`cut_NNN` and `cut_NNN_broken`). `eval` checks every cut in parallel (`--jobs 1` runs them one by one), compares each `*_broken` cut with its `truth.json`, and prints precision and recall per kind of mistake. It also counts the flags raised on the clean cuts, which must be zero. On a 12-core laptop it takes about 26 seconds.
+
+## The web UI
+
+```
+pip install -e ".[web]"
+animecheck serve
+```
+
+Opens `http://127.0.0.1:8765/` in your browser. Pick a cut folder in the list (or type a path), press **検査する / Check**, and the same report appears inline on the page. **修正コピーを作る / Write fixed copy** runs `fix` into a new folder next to the cut (`cut_001_fixed`, then `cut_001_fixed_2`, and so on; it never overwrites) and offers a button to check the fixed copy straight away. **レポートを保存 / Save report** downloads the report as a single file. The page opens in Japanese; the button at the top switches it to English. Options: `--port`, `--start` (the folder the picker opens in), `--no-open`.
+
+It is still fully local. The server listens on 127.0.0.1 only (there is no option to change that) and never connects out. Because other web pages open in your browser can reach a local server, it also refuses any request whose Host is not `localhost` or `127.0.0.1`, requires a random per-run token on every API call, lists folders but never files, and runs the report in a sandboxed frame.
 
 ## What the report shows
 
@@ -130,7 +141,7 @@ cut_001/
 
 ## Rules
 
-* **Local only.** No network calls, no telemetry, no cloud.
+* **Local only.** No outbound network calls, no telemetry, no cloud. The web UI listens on 127.0.0.1 and nothing else.
 * **Never overwrites originals.** Every output goes to a new folder.
 * **Never draws.** Checks flag. The only fixes are the two above, and they are deterministic.
 * **Zero flags on a clean cut** is a required test, never weakened to make a check pass.
