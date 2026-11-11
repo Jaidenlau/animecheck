@@ -5,6 +5,7 @@ from __future__ import annotations
 from pathlib import Path
 import json
 import os
+import time
 from concurrent.futures import ProcessPoolExecutor
 from typing import Annotated, Optional
 
@@ -123,6 +124,24 @@ def check_cmd(
         f"({len(report.flags) - len(shown)} low-confidence). {report.seconds:.1f}s"
     )
     typer.echo(f"Report: {html_path}  JSON: {json_path}")
+
+
+@app.command("batch")
+def batch_cmd(
+    episode: Annotated[Path, typer.Argument(help="Folder whose sub-folders are cut folders (never modified).")],
+    out: Annotated[Path, typer.Option("--out", help="Reports folder: one report per cut plus index.html.")],
+    jobs: Annotated[int, typer.Option(help="Cuts checked in parallel; 0 uses every core, 1 runs them one by one.")] = 0,
+) -> None:
+    """Check every cut in an episode folder; write a report per cut and a summary page, worst cut first."""
+    from animecheck.batch import run_batch
+
+    if not episode.is_dir():
+        typer.echo(f"not a folder: {episode}", err=True)
+        raise typer.Exit(1)
+    start = time.perf_counter()
+    rows = run_batch(episode, out, jobs=jobs, progress=lambda r: typer.echo(f"  {r.cut}: " + (f"FAILED {r.error}" if r.error else f"{r.high} high, {r.medium} medium, {r.low} low")))
+    failed = sum(r.error is not None for r in rows)
+    typer.echo(f"{len(rows)} cuts, {failed} failed, {time.perf_counter() - start:.1f}s. Summary: {out / 'index.html'}")
 
 
 def _flags_for(folder: Path, use_masks: bool = True) -> list[Flag]:
