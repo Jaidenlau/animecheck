@@ -35,7 +35,7 @@ def test_clean_fixtures_produce_zero_flags_through_every_check() -> None:
 def test_broken_fixtures_are_caught_by_the_right_check() -> None:
     expect = {"wrong_color": "WRONG_COLOR", "missed_full": "MISSED_PAINT", "dust_line": "DUST", "dust_paint": "DUST",
               "shadow_colour_on_paint": "WRONG_LAYER", "trace_red": "TRACE_LEFT",
-              "gap_top_3": "LINE_GAP", "gap_divider": "LINE_GAP"}
+              "gap_top_3": "LINE_GAP", "gap_left_8": "LINE_GAP"}
     for name, code in expect.items():
         assert {f.code for f in run_all(load_cut(CUTS / name)).flags} == {code}, name
 

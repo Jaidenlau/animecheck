@@ -2,16 +2,17 @@
 
 Two signals:
 1. Pairs of skeleton endpoints a few px apart that point at each other (confidence 0.8).
-2. A gap that the 5 px closing seals: a small bridge next to a stroke end that separates two
-   regions which were joined through the gap (confidence 0.7). SPEC 7.4 step 4 words this as
+2. A gap that the 5 px closing seals: a small bridge between two stroke ends that face each other and separates
+   two regions which were joined through the gap (confidence 0.7). SPEC 7.4 step 4 words this as
    "merges two enclosed areas"; closing separates, it never merges, so the test is written that way.
-Intentional open lines (hair strands, motion lines) have no partner end pointing back, so are left alone.
+Intentional open lines (hair strands, motion lines) are left alone: they have no partner end pointing back, and the two
+edges of a tapering tip end side by side pointing the same way (``_End.open_tip``), which a real break never does.
 """
 
 from __future__ import annotations
 
 import math
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 
 import cv2
 import numpy as np
@@ -31,6 +32,7 @@ class _End:
     y: int
     direction: tuple[float, float] | None  # unit vector pointing out of the stroke
     stroke_px: int  # skeleton pixels in this stroke's connected piece
+    open_tip: bool = False  # another end runs beside this one in the same direction: the two edges of a tapering tip
 
 
 def _endpoints(skel: np.ndarray) -> list[_End]:
@@ -62,7 +64,32 @@ def _endpoints(skel: np.ndarray) -> list[_End]:
             norm = math.hypot(dx, dy)
             direction = (dx / norm, dy / norm) if norm else None
         ends.append(_End(x, y, direction, int(stats[labels[y, x], cv2.CC_STAT_AREA])))
-    return ends
+    return [replace(e, open_tip=_has_parallel_partner(e, ends)) for e in ends]
+
+
+def _has_parallel_partner(e: _End, ends: list[_End]) -> bool:
+    """True when another end close by points the same way. A hair strand or a brush tip ends as two edges side by side, and
+    that opening is intentional; a real break leaves two ends that face each other, never two that point alike."""
+    if e.direction is None:
+        return False
+    return any(
+        o is not e and o.direction is not None
+        and math.hypot(o.x - e.x, o.y - e.y) <= config.LINE_GAP_TIP_PARTNER_PX
+        and e.direction[0] * o.direction[0] + e.direction[1] * o.direction[1] >= config.LINE_GAP_TIP_PARALLEL_DOT
+        for o in ends
+    )
+
+
+def _face_each_other(a: _End, b: _End) -> bool:
+    if a.direction is None or b.direction is None:
+        return False
+    vx, vy = b.x - a.x, b.y - a.y
+    dist = math.hypot(vx, vy)
+    if dist == 0:
+        return False
+    to_b = (vx / dist, vy / dist)
+    return (_angle(a.direction, to_b) <= config.LINE_GAP_MAX_ANGLE_DEG
+            and _angle(b.direction, (-to_b[0], -to_b[1])) <= config.LINE_GAP_MAX_ANGLE_DEG)
 
 
 def _angle(a: tuple[float, float], b: tuple[float, float]) -> float:
@@ -115,7 +142,7 @@ class LineGapCheck(Check):
         out = []
         for i, a in enumerate(ends):
             for b in ends[i + 1 :]:
-                if a.direction is None or b.direction is None:
+                if a.direction is None or b.direction is None or a.open_tip or b.open_tip:
                     continue
                 if min(a.stroke_px, b.stroke_px) <= config.LINE_GAP_MIN_STROKE_PX:
                     continue
@@ -147,12 +174,15 @@ class LineGapCheck(Check):
             x, y, w, h, area = (int(v) for v in stats[i])
             if area > config.LINE_GAP_BRIDGE_MAX_PX or max(w, h) > config.LINE_GAP_BRIDGE_MAX_SIDE_PX:
                 continue
-            near_end = any(
-                x - config.LINE_GAP_BRIDGE_ENDPOINT_PX <= e.x < x + w + config.LINE_GAP_BRIDGE_ENDPOINT_PX
+            near = [
+                e for e in ends
+                if x - config.LINE_GAP_BRIDGE_ENDPOINT_PX <= e.x < x + w + config.LINE_GAP_BRIDGE_ENDPOINT_PX
                 and y - config.LINE_GAP_BRIDGE_ENDPOINT_PX <= e.y < y + h + config.LINE_GAP_BRIDGE_ENDPOINT_PX
-                for e in ends
-            )
-            if not near_end:
+                and not e.open_tip
+            ]
+            # SPEC 7.4: only a break whose two ends point at each other. One lone end next to a bridge could just as well be an
+            # intentional open end (a hair strand stopping near the body line), so it is not flagged.
+            if not any(_face_each_other(a, b) for i, a in enumerate(near) for b in near[i + 1 :]):
                 continue
             ring = cv2.dilate((blabels == i).astype(np.uint8), np.ones((3, 3), np.uint8)).astype(bool) & ~(blabels == i)
             touching = {int(v) for v in np.unique(enclosed.labels[ring]) if v > 0}

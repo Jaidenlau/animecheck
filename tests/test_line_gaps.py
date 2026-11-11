@@ -1,8 +1,10 @@
 from pathlib import Path
 
+import cv2
+import numpy as np
 import pytest
 
-from animecheck.checks.line_gaps import LineGapCheck
+from animecheck.checks.line_gaps import LineGapCheck, detect_gaps
 from animecheck.io.cut_folder import load_cut
 
 CUTS = Path(__file__).parent / "fixtures" / "cuts"
@@ -58,8 +60,27 @@ def test_opened_corner_is_caught_by_the_endpoint_pair_even_at_45_degrees() -> No
     assert flag.confidence == 0.8
 
 
-def test_divider_that_stops_short_of_the_outline_is_caught_by_the_closing_test() -> None:
-    (flag,) = run("gap_divider")  # only one stroke end: no partner to pair with
-    assert flag.confidence == 0.7
-    x, y, w, h = flag.bbox
-    assert x <= 32 <= x + w and y <= 47 <= y + h
+def test_a_lone_divider_end_next_to_the_outline_is_not_flagged() -> None:
+    """SPEC 7.4: only a break whose two ends point at each other. A single end near another line may be an open end
+    (a hair strand stopping near the body line); on the 50-cut evalset the lone-end rule found 0 injected gaps and
+    raised 12 false alarms on clean hair art, so it was removed."""
+    assert run("gap_divider") == []
+
+def _line_image(strokes: list[tuple[int, int, int, int]], h: int = 80, w: int = 50) -> np.ndarray:
+    """A hand-made line layer: black 3 px strokes given as (x0, y0, x1, y1), alpha 255."""
+    img = np.zeros((h, w, 4), np.uint8)
+    for x0, y0, x1, y1 in strokes:
+        cv2.line(img, (x0, y0), (x1, y1), (0, 0, 0, 255), 3)
+    return img
+
+
+def test_hand_made_break_in_one_line_is_flagged() -> None:
+    line = _line_image([(25, 5, 25, 30), (25, 37, 25, 70)])  # one vertical line with a gap of 7 px
+    (box, conf, _gap), = detect_gaps(line)
+    assert conf == 0.8 and box[1] <= 31 and box[1] + box[3] >= 36
+
+
+def test_two_edges_ending_side_by_side_are_an_open_tip_not_a_gap() -> None:
+    """The same break, but the upper line is the two edges of a tapering tip: both end together, pointing the same way."""
+    line = _line_image([(21, 5, 21, 30), (29, 5, 29, 30), (25, 37, 25, 70)])
+    assert detect_gaps(line) == []

@@ -289,6 +289,11 @@ LINE_GAP_BRIDGE_MAX_PX: int = 60
 LINE_GAP_BRIDGE_MAX_SIDE_PX: int = 12
 LINE_GAP_BRIDGE_ENDPOINT_PX: int = 3
 LINE_GAP_SEAL_CONFIDENCE: float = 0.7
+# Open tips (hair strands, brush ends): the two edges of a tapering tip end side by side pointing the same way. An end with
+# such a partner within this distance is an intentional opening, not half of a break. Measured on the 50-cut evalset: no
+# injected gap has a partner, 34 of 63 false sealed flags on clean hair art did.
+LINE_GAP_TIP_PARTNER_PX: float = 20.0
+LINE_GAP_TIP_PARALLEL_DOT: float = 0.8  # cosine of the angle between the two ends' directions (about 37 degrees)
 
 # Section 8 fixes
 # Only line-layer dust (confidence 0.9) is removed automatically; paint-layer dust (0.85) is left as a flag.
