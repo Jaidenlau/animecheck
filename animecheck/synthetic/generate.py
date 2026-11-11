@@ -7,6 +7,22 @@ Construction: each drawing is first built as a *label map* (one integer per regi
 order). The line art is the boundary of that map, so every region is enclosed by lines and a
 clean cut has no missed paint by construction. Paint is the label map in exact palette colours
 with no anti-aliasing; shadows are a crescent clipped inside each region.
+
+Difficulty presets (``GenerateParams.presets``) make the art harder without changing how it is
+built, so a clean hard cut still has no errors by construction and must still produce zero flags:
+
+* ``hair_strands``  tapered hair strands whose tips are open (no outline at the tip), plus free-floating
+                    ink strokes with open ends;
+* ``finger_slits``  hands with four fingers separated by slits of 2 to 8 px;
+* ``thin_lines``    every line 1 px;  ``thick_lines``  every line 6 px;
+* ``line_mix``      6 px outer contour, 1 px inner lines;
+* ``close_colors``  a ``collar`` part whose colours are 3 delta E (CIEDE2000) from the shirt's;
+* ``mixed_holds``   drawings held on 1s, 2s and 3s in a random mix, per layer;
+* ``overlap_abc``   a third layer C (a scarf) that crosses both the character (A) and the ball (B).
+
+``hard`` switches on hair_strands, finger_slits, line_mix, close_colors, mixed_holds and overlap_abc.
+Random choices for the presets come from their own generators, so a cut without presets is
+byte-for-byte what it was before presets existed.
 """
 
 from __future__ import annotations
@@ -20,7 +36,8 @@ from pathlib import Path
 import cv2
 import numpy as np
 from PIL import Image, ImageDraw
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, field_validator
+from skimage.color import deltaE_ciede2000, lab2rgb, rgb2lab
 
 from animecheck.schemas import CutMeta, Palette, PalettePart
 from animecheck.synthetic.truth import Truth, write_truth
@@ -39,14 +56,51 @@ LABELS_A: dict[int, str] = {1: "skin", 2: "shirt", 3: "skin", 4: "skin", 5: "hai
 LABELS_B: dict[int, str] = {1: "ball"}
 
 
+LABELS_C: dict[int, str] = {1: "scarf"}
+LABELS_COLLAR = 6  # extra region on layer A under close_colors
+
+PRESETS: tuple[str, ...] = (
+    "hair_strands", "finger_slits", "thin_lines", "thick_lines", "line_mix", "close_colors", "mixed_holds", "overlap_abc",
+)
+HARD_PRESETS: tuple[str, ...] = (
+    "hair_strands", "finger_slits", "line_mix", "close_colors", "mixed_holds", "overlap_abc",
+)
+THIN_PX, THICK_PX = 1, 6
+CLOSE_COLOR_DE = 3.0  # collar vs shirt, CIEDE2000
+SLIT_WIDTHS_PX = (2, 3, 4, 6, 8)  # narrow slits between fingers, in px at any frame size
+HOLDS = (1, 2, 3)
+
+
+def expand_presets(names: list[str]) -> frozenset[str]:
+    """Preset names to the set of features they switch on. 'plain' is nothing, 'hard' is HARD_PRESETS."""
+    out: set[str] = set()
+    for name in names:
+        if name == "plain":
+            continue
+        if name == "hard":
+            out.update(HARD_PRESETS)
+        elif name in PRESETS:
+            out.add(name)
+        else:
+            raise ValueError(f"unknown preset {name!r}; choose from plain, hard, {', '.join(PRESETS)}")
+    return frozenset(out)
+
+
 class GenerateParams(BaseModel):
     seed: int = 1
     width: int = Field(1920, ge=160)
     height: int = Field(1080, ge=90)
     drawings: int = Field(12, ge=2, description="number of drawings on layer A")
-    line_width: int = Field(3, ge=3, le=12)
+    line_width: int = Field(3, ge=1, le=12)
     shadow_layer: bool = True
     cut_id: str = "001"
+    presets: list[str] = Field(default_factory=list, description="difficulty presets; see the module docstring")
+
+    @field_validator("presets")
+    @classmethod
+    def _known(cls, v: list[str]) -> list[str]:
+        expand_presets(v)
+        return v
 
 
 class _Geometry(BaseModel):
@@ -59,17 +113,35 @@ class _Geometry(BaseModel):
     ball: float
 
 
-def build_palette() -> Palette:
+def near_color(rgb: tuple[int, int, int], delta_e: float = CLOSE_COLOR_DE) -> tuple[int, int, int]:
+    """An RGB colour whose CIEDE2000 distance from ``rgb`` is ``delta_e`` (to within rounding to 8 bits)."""
+    lab = rgb2lab(np.array([[rgb]], np.float64) / 255.0)[0, 0]
+    best: tuple[float, tuple[int, int, int]] | None = None
+    for dl in np.linspace(0.3, 12.0, 800):
+        cand = lab + np.array([dl, 0.0, 0.4 * dl])
+        out = tuple(int(round(v * 255)) for v in lab2rgb(cand[None, None, :])[0, 0])
+        got = float(deltaE_ciede2000(lab, rgb2lab(np.array([[out]], np.float64) / 255.0)[0, 0]))
+        err = abs(got - delta_e)
+        if best is None or err < best[0]:
+            best = (err, out)
+    assert best is not None
+    return best[1]
+
+
+def build_palette(features: frozenset[str] = frozenset()) -> Palette:
+    parts = [
+        PalettePart(name="skin", name_ja="肌", normal=(255, 220, 190), shadow=(230, 180, 150)),
+        PalettePart(name="hair", name_ja="髪", normal=(40, 40, 60), shadow=(20, 20, 35), highlight=(90, 90, 120)),
+        PalettePart(name="shirt", name_ja="シャツ", normal=(200, 40, 40), shadow=(140, 20, 20)),
+        PalettePart(name="ball", name_ja="ボール", normal=(235, 190, 50), shadow=(190, 140, 30)),
+    ]
+    if "close_colors" in features:
+        parts.append(PalettePart(name="collar", name_ja="襟", normal=near_color((200, 40, 40)), shadow=near_color((140, 20, 20))))
+    if "overlap_abc" in features:
+        parts.append(PalettePart(name="scarf", name_ja="スカーフ", normal=(40, 150, 160), shadow=(20, 100, 115)))
     return Palette(
         character="Hero A",
-        parts=[
-            PalettePart(name="skin", name_ja="肌", normal=(255, 220, 190), shadow=(230, 180, 150)),
-            PalettePart(
-                name="hair", name_ja="髪", normal=(40, 40, 60), shadow=(20, 20, 35), highlight=(90, 90, 120)
-            ),
-            PalettePart(name="shirt", name_ja="シャツ", normal=(200, 40, 40), shadow=(140, 20, 20)),
-            PalettePart(name="ball", name_ja="ボール", normal=(235, 190, 50), shadow=(190, 140, 30)),
-        ],
+        parts=parts,
         line_color=(20, 15, 15),
         trace_colors={"red": (255, 0, 0), "blue": (0, 0, 255), "green": (0, 255, 0)},
         tolerance_delta_e=2.0,
@@ -91,7 +163,10 @@ def _geometry(seed: int) -> _Geometry:
 
 # ---------------------------------------------------------------- label maps
 
-def _arm(d: ImageDraw.ImageDraw, shoulder: tuple[float, float], theta: float, side: int, k: float, label: int) -> None:
+def _arm(
+    d: ImageDraw.ImageDraw, shoulder: tuple[float, float], theta: float, side: int, k: float, label: int,
+    slits: tuple[int, int, int] | None = None,
+) -> None:
     dx, dy = side * math.sin(theta), math.cos(theta)
     sx, sy = shoulder
     ex, ey = sx + 230 * k * dx, sy + 230 * k * dy
@@ -103,9 +178,61 @@ def _arm(d: ImageDraw.ImageDraw, shoulder: tuple[float, float], theta: float, si
     )
     r = 38 * k
     d.ellipse((ex - r, ey - r, ex + r, ey + r), fill=label)
+    if slits is not None:
+        _fingers(d, (ex, ey), (dx, dy), k, label, slits)
 
 
-def _character_labels(p: GenerateParams, g: _Geometry, i: int) -> np.ndarray:
+def _fingers(
+    d: ImageDraw.ImageDraw, hand: tuple[float, float], direction: tuple[float, float], k: float, label: int,
+    slits: tuple[int, int, int],
+) -> None:
+    """Four fingers side by side. The slit between two fingers is background, ``slits[i]`` px wide."""
+    ex, ey = hand
+    dx, dy = direction
+    px, py = -dy, dx
+    fw = 15 * k
+    r = 38 * k
+    total = 4 * fw + sum(slits)
+    lengths = (0.85, 1.0, 1.0, 0.8)
+    off = -total / 2
+    for i in range(4):
+        a, b = off, off + fw
+        near, far = 0.5 * r, r + 62 * k * lengths[i]
+        d.polygon(
+            [(ex + dx * near + px * a, ey + dy * near + py * a), (ex + dx * far + px * a, ey + dy * far + py * a),
+             (ex + dx * far + px * b, ey + dy * far + py * b), (ex + dx * near + px * b, ey + dy * near + py * b)],
+            fill=label,
+        )
+        off = b + (slits[i] if i < 3 else 0)
+
+
+def _strand(d: ImageDraw.ImageDraw, root: tuple[float, float], angle: float, length: float, sway: float, k: float, label: int) -> tuple[float, float]:
+    """A tapered hair strand from ``root`` hanging at ``angle`` from vertical. Returns the tip."""
+    n = 16
+    dx, dy = math.sin(angle), math.cos(angle)
+    px, py = -dy, dx
+    left, right = [], []
+    for j in range(n + 1):
+        t = j / n
+        cx = root[0] + dx * length * t + px * sway * math.sin(math.pi * t)
+        cy = root[1] + dy * length * t + py * sway * math.sin(math.pi * t)
+        half = max(1.4, 8 * k * (1 - t) ** 0.8)
+        left.append((cx + px * half, cy + py * half))
+        right.append((cx - px * half, cy - py * half))
+    d.polygon(left + right[::-1], fill=label)
+    return (left[-1][0] + right[-1][0]) / 2, (left[-1][1] + right[-1][1]) / 2
+
+
+class _Extras(BaseModel):
+    """Line-layer details that are not boundaries of the label map."""
+
+    tips: list[tuple[float, float]] = Field(default_factory=list)  # open ends: the outline is erased around them
+    strokes: list[list[tuple[float, float]]] = Field(default_factory=list)  # free-floating ink strokes
+
+
+def _character_labels(
+    p: GenerateParams, g: _Geometry, i: int, features: frozenset[str] = frozenset(), extras: _Extras | None = None,
+) -> np.ndarray:
     k = p.height / 1080
     t = i / p.drawings
     cx = p.width * 0.36 + g.sway * k * math.sin(math.tau * t + g.ph_bob)
@@ -117,12 +244,41 @@ def _character_labels(p: GenerateParams, g: _Geometry, i: int) -> np.ndarray:
     shoulder_y = cy + 150 * k
     swing = 0.45 + 0.30 * math.sin(math.tau * t + g.ph_arm)
     swing2 = 0.45 + 0.30 * math.sin(math.tau * t + g.ph_arm + math.pi)
-    _arm(d, (cx - (bw - 5 * k), shoulder_y), swing, -1, k, 1)  # back arm
+    rng = np.random.default_rng([p.seed, i, 17])  # preset details only; never touches the base geometry
+    slit = lambda: tuple(int(rng.choice(SLIT_WIDTHS_PX)) for _ in range(3)) if "finger_slits" in features else None  # noqa: E731
+    _arm(d, (cx - (bw - 5 * k), shoulder_y), swing, -1, k, 1, slit())  # back arm
     d.rounded_rectangle((cx - bw, cy + 90 * k, cx + bw, cy + 420 * k), radius=int(40 * k), fill=2)  # body
-    _arm(d, (cx + (bw - 5 * k), shoulder_y), swing2, +1, k, 3)  # front arm
+    if "close_colors" in features:
+        d.rounded_rectangle((cx - bw, cy + 90 * k, cx + bw, cy + 160 * k), radius=int(30 * k), fill=LABELS_COLLAR)
+    _arm(d, (cx + (bw - 5 * k), shoulder_y), swing2, +1, k, 3, slit())  # front arm
     d.ellipse((cx - hr, cy - hr, cx + hr, cy + hr), fill=4)  # head
     hh = hr * 0.55
     d.ellipse((cx - hr, cy - hh - hr, cx + hr, cy - hh + hr), fill=5)  # hair
+    if "hair_strands" in features and extras is not None:
+        for side in (-1, 1):
+            for j in range(2):
+                root = (cx + side * hr * (0.80 - 0.18 * j), cy - hh + hr * (0.60 + 0.12 * j))
+                ang = side * float(rng.uniform(0.10, 0.35))
+                extras.tips.append(_strand(d, root, ang, float(rng.uniform(110, 170)) * k, side * float(rng.uniform(8, 22)) * k, k, 5))
+        for _ in range(3):  # free ink strokes on arcs well clear of the head and hair
+            a0 = float(rng.uniform(-math.pi * 0.95, -math.pi * 0.15))
+            span = float(rng.uniform(0.25, 0.45))
+            rad = hr + 45 * k
+            extras.strokes.append([(cx + rad * math.cos(a0 + span * u), cy - hh + rad * math.sin(a0 + span * u)) for u in np.linspace(0, 1, 10)])
+    return np.asarray(img).copy()
+
+
+def _scarf_labels(p: GenerateParams, g: _Geometry, j: int, n: int) -> np.ndarray:
+    """Layer C: a wavy band that crosses the character's body and the ball's path."""
+    k = p.height / 1080
+    u = j / max(n - 1, 1)
+    img = Image.new("L", (p.width, p.height), 0)
+    d = ImageDraw.Draw(img)
+    xs = np.linspace(p.width * 0.08, p.width * 0.92, 40)
+    ph = g.ph_arm + math.tau * u
+    mid = p.height * 0.66 + 55 * k * np.sin(xs / (p.width * 0.11) + ph)
+    half = 42 * k
+    d.polygon([(float(x), float(m - half)) for x, m in zip(xs, mid)] + [(float(x), float(m + half)) for x, m in zip(xs[::-1], mid[::-1])], fill=1)
     return np.asarray(img).copy()
 
 
@@ -164,18 +320,65 @@ def _clean_labels(labels: np.ndarray, min_px: int = MIN_REGION_PX) -> np.ndarray
 
 # ---------------------------------------------------------------- rendering
 
-def _line_alpha(labels: np.ndarray, line_width: int) -> np.ndarray:
-    """Anti-aliased line art along every region boundary, ``line_width`` px wide."""
+def _boundary(labels: np.ndarray, only_outer: bool | None) -> np.ndarray:
+    """Pixels on both sides of every label change (``only_outer``: just changes against background / just the others)."""
     core = np.zeros(labels.shape, bool)
-    dh = labels[:, 1:] != labels[:, :-1]
-    core[:, 1:] |= dh
-    core[:, :-1] |= dh
-    dv = labels[1:, :] != labels[:-1, :]
-    core[1:, :] |= dv
-    core[:-1, :] |= dv
+    for a, b, sl_a, sl_b in (
+        (labels[:, 1:], labels[:, :-1], (slice(None), slice(1, None)), (slice(None), slice(None, -1))),
+        (labels[1:, :], labels[:-1, :], (slice(1, None), slice(None)), (slice(None, -1), slice(None))),
+    ):
+        diff = a != b
+        if only_outer is True:
+            diff &= (a == 0) | (b == 0)
+        elif only_outer is False:
+            diff &= (a != 0) & (b != 0)
+        core[sl_a] |= diff
+        core[sl_b] |= diff
+    return core
+
+
+def _one_sided(labels: np.ndarray, outer: bool | None) -> np.ndarray:
+    """Pixels whose label differs from the one to their left or above: a 1 px line."""
+    core = np.zeros(labels.shape, bool)
+    for a, b, sl in ((labels[:, 1:], labels[:, :-1], (slice(None), slice(1, None))), (labels[1:, :], labels[:-1, :], (slice(1, None), slice(None)))):
+        diff = a != b
+        if outer is False:
+            diff &= (a != 0) & (b != 0)
+        core[sl] |= diff
+    return core
+
+
+def _alpha(core: np.ndarray, line_width: int) -> np.ndarray:
     src = np.where(core, 0, 255).astype(np.uint8)
     dist = cv2.distanceTransform(src, cv2.DIST_L2, 5)
-    return np.round(np.clip(line_width / 2 - dist, 0, 1) * 255).astype(np.uint8)
+    half = line_width / 2 if line_width >= 3 else (line_width + 1) / 2  # 1 px: exactly the core pixels
+    return np.round(np.clip(half - dist, 0, 1) * 255).astype(np.uint8)
+
+
+def _line_alpha(labels: np.ndarray, line_width: int, mix: bool = False) -> np.ndarray:
+    """Anti-aliased line art along every region boundary, ``line_width`` px wide.
+
+    1 px lines are the single pixel row/column on one side of the boundary (diagonals come out 8-connected,
+    as pencil lines do). ``mix``: 6 px along the outer contour, 1 px between painted regions.
+    """
+    if mix:
+        return np.maximum(_alpha(_boundary(labels, True), THICK_PX), _alpha(_one_sided(labels, False), THIN_PX))
+    core = _boundary(labels, None) if line_width >= 3 else _one_sided(labels, None)
+    return _alpha(core, line_width)
+
+
+def _open_tips(alpha: np.ndarray, tips: list[tuple[float, float]], radius: float) -> None:
+    """Erase the outline in a disc around each tip: the paint runs to the end of the strand, the line does not."""
+    for x, y in tips:
+        cv2.circle(alpha, (int(round(x)), int(round(y))), int(round(radius)), 0, -1)
+
+
+def _draw_strokes(alpha: np.ndarray, strokes: list[list[tuple[float, float]]], width: int) -> None:
+    for pts in strokes:
+        arr = (np.array(pts) * 16).astype(np.int32).reshape(-1, 1, 2)
+        layer = np.zeros_like(alpha)
+        cv2.polylines(layer, [arr], False, 255, thickness=max(1, width), lineType=cv2.LINE_AA, shift=4)
+        np.maximum(alpha, layer, out=alpha)
 
 
 def _shift_up_left(mask: np.ndarray, s: int) -> np.ndarray:
@@ -223,6 +426,26 @@ def _luts(label_parts: dict[int, str], palette: Palette) -> tuple[np.ndarray, np
 
 # ---------------------------------------------------------------- public API
 
+def _hold_lists(p: GenerateParams, features: frozenset[str]) -> dict[str, list[int]]:
+    """Frames each drawing is held, per layer. Default: A on 2s, B on 3s. All layers cover the same frames."""
+    if "mixed_holds" not in features:
+        frames = p.drawings * HOLD_A
+        out = {"A": [HOLD_A] * p.drawings, "B": [HOLD_B] * math.ceil(frames / HOLD_B)}
+        if "overlap_abc" in features:
+            out["C"] = [HOLD_A] * math.ceil(frames / HOLD_A)
+        return out
+    rng = np.random.default_rng([p.seed, 29])
+    a = [int(rng.choice(HOLDS)) for _ in range(p.drawings)]
+    frames = sum(a)
+    out = {"A": a}
+    for layer in ("B", "C") if "overlap_abc" in features else ("B",):
+        holds: list[int] = []
+        while sum(holds) < frames:
+            holds.append(int(rng.choice(HOLDS)))
+        out[layer] = holds
+    return out
+
+
 def generate_cut(out_dir: str | Path, params: GenerateParams | None = None) -> Path:
     """Write a clean cut folder to ``out_dir`` (must not already contain files)."""
     p = params or GenerateParams()
@@ -231,23 +454,42 @@ def generate_cut(out_dir: str | Path, params: GenerateParams | None = None) -> P
         raise FileExistsError(f"{out} already exists and is not empty; refusing to overwrite")
     out.mkdir(parents=True, exist_ok=True)
 
-    palette = build_palette()
+    features = expand_presets(p.presets)
+    width = p.line_width
+    if "thin_lines" in features:
+        width = THIN_PX
+    elif "thick_lines" in features:
+        width = THICK_PX
+    palette = build_palette(features)
     geo = _geometry(p.seed)
-    frames = p.drawings * HOLD_A
-    n_b = math.ceil(frames / HOLD_B)
+    holds = _hold_lists(p, features)
+    frames = sum(holds["A"])
     shift = max(4, round(22 * p.height / 1080))
     line_rgb = np.array(palette.line_color, np.uint8)
+    k = p.height / 1080
+    labels_a = {**LABELS_A, LABELS_COLLAR: "collar"} if "close_colors" in features else LABELS_A
+    layer_labels = {"A": labels_a, "B": LABELS_B, "C": LABELS_C}
 
-    for layer, count, label_parts in (("A", p.drawings, LABELS_A), ("B", n_b, LABELS_B)):
+    for layer, hold_list in holds.items():
+        count, label_parts = len(hold_list), layer_labels[layer]
         normal_lut, shadow_lut = _luts(label_parts, palette)
         for i in range(count):
             name = f"{layer}_{i + 1:04d}.png"
-            raw = _character_labels(p, geo, i) if layer == "A" else _ball_labels(p, geo, i, count)
+            extras = _Extras()
+            if layer == "A":
+                raw = _character_labels(p, geo, i, features, extras)
+            elif layer == "B":
+                raw = _ball_labels(p, geo, i, count)
+            else:
+                raw = _scarf_labels(p, geo, i, count)
             labels = _clean_labels(raw)
 
+            alpha = _line_alpha(labels, width, mix="line_mix" in features)
+            _open_tips(alpha, extras.tips, 6 * k + width)
+            _draw_strokes(alpha, extras.strokes, width)
             line = np.zeros((*labels.shape, 4), np.uint8)
             line[..., :3] = line_rgb
-            line[..., 3] = _line_alpha(labels, p.line_width)
+            line[..., 3] = alpha
             _save(line, out / "line" / name)
 
             paint = _colorize(labels, normal_lut)
@@ -259,23 +501,27 @@ def generate_cut(out_dir: str | Path, params: GenerateParams | None = None) -> P
                 paint[on] = shadow[on]
             _save(paint, out / "paint" / name)
 
+    layers = list(holds)
     meta = CutMeta(
         cut_id=p.cut_id,
         width=p.width,
         height=p.height,
         fps=24,
-        layers=["A", "B"],
+        layers=layers,
         shadow_on_paint_layer=not p.shadow_layer,
     )
     (out / "cut.json").write_text(json.dumps(meta.model_dump()), encoding="utf-8")
     (out / "palette.json").write_text(
         json.dumps(palette.model_dump(mode="json"), ensure_ascii=False, indent=2), encoding="utf-8"
     )
+    column: dict[str, list[str]] = {}
+    for layer, hold_list in holds.items():
+        column[layer] = [f"{d + 1:04d}" for d, h in enumerate(hold_list) for _ in range(h)][:frames]
     with (out / "timesheet.csv").open("w", newline="", encoding="utf-8") as f:
         w = csv.writer(f, lineterminator="\n")
-        w.writerow(["frame", "A", "B"])
-        for fr in range(1, frames + 1):
-            w.writerow([fr, f"{(fr - 1) // HOLD_A + 1:04d}", f"{(fr - 1) // HOLD_B + 1:04d}"])
+        w.writerow(["frame", *layers])
+        for fr in range(frames):
+            w.writerow([fr + 1, *[column[layer][fr] for layer in layers]])
     write_truth(Truth(cut_id=p.cut_id, errors=[]), out / "truth.json")
     return out
 

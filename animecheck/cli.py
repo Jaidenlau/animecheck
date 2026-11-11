@@ -20,7 +20,7 @@ from animecheck.report.html import write_html
 from animecheck.report.json_out import report_to_json
 from animecheck.schemas import Flag, Palette
 
-from animecheck.synthetic.evalset import make_evalset as build_evalset
+from animecheck.synthetic.evalset import DEFAULT_ROTATION, make_evalset as build_evalset
 from animecheck.synthetic.generate import GenerateParams, default_cut_id, generate_cut
 from animecheck.synthetic.inject import InjectionError, inject_errors
 
@@ -42,15 +42,16 @@ def generate(
     line_width: Annotated[int, typer.Option(help="Line width in px.")] = 3,
     shadow_layer: Annotated[bool, typer.Option("--shadow-layer/--no-shadow-layer", help="Shadows on their own layer.")] = True,
     cut_id: Annotated[Optional[str], typer.Option(help="Cut id; default taken from the folder name.")] = None,
+    preset: Annotated[Optional[list[str]], typer.Option("--preset", help="Difficulty preset, repeatable: hard, hair_strands, finger_slits, thin_lines, thick_lines, line_mix, close_colors, mixed_holds, overlap_abc.")] = None,
 ) -> None:
     """Generate a clean synthetic cut with an empty truth.json."""
-    params = GenerateParams(
-        seed=seed, width=width, height=height, drawings=drawings, line_width=line_width,
-        shadow_layer=shadow_layer, cut_id=cut_id or default_cut_id(out),
-    )
     try:
+        params = GenerateParams(
+            seed=seed, width=width, height=height, drawings=drawings, line_width=line_width,
+            shadow_layer=shadow_layer, cut_id=cut_id or default_cut_id(out), presets=preset or [],
+        )
         generate_cut(out, params)
-    except FileExistsError as e:
+    except (FileExistsError, ValueError) as e:
         typer.echo(str(e), err=True)
         raise typer.Exit(1) from e
     typer.echo(f"Generated clean cut at {out} (seed {seed})")
@@ -85,12 +86,14 @@ def make_evalset(
     width: Annotated[int, typer.Option(help="Frame width in px.")] = 1920,
     height: Annotated[int, typer.Option(help="Frame height in px.")] = 1080,
     drawings: Annotated[int, typer.Option(help="Drawings on layer A (held on 2s).")] = 12,
+    presets: Annotated[Optional[str], typer.Option(help="Difficulty presets dealt to the seeds in turn: 'rotate' (every preset, plain first) or a comma list such as plain,hard. Default: plain art only.")] = None,
 ) -> None:
     """Write clean cuts and broken versions (cut_NNN, cut_NNN_broken) with truth.json for eval."""
     try:
+        chosen = None if presets is None else (list(DEFAULT_ROTATION) if presets == "rotate" else [x.strip() for x in presets.split(",") if x.strip()])
         pairs = build_evalset(
             out, seeds=seeds, errors=errors, width=width, height=height, drawings=drawings,
-            first_seed=first_seed, progress=typer.echo,
+            first_seed=first_seed, presets=chosen, progress=typer.echo,
         )
     except (FileExistsError, InjectionError, ValueError) as e:
         typer.echo(str(e), err=True)
@@ -139,6 +142,7 @@ def _all_flags(folders: list[Path], jobs: int) -> dict[Path, list[Flag]]:
 def eval_cmd(
     dir: Annotated[Path, typer.Option("--dir", help="Folder holding *_broken cuts with truth.json (and clean siblings).")],
     jobs: Annotated[int, typer.Option(help="Cuts checked in parallel; 0 uses every core, 1 runs them one by one.")] = 0,
+    details: Annotated[bool, typer.Option("--details", help="Also list every false alarm and every flag on a clean cut.")] = False,
 ) -> None:
     """Check every *_broken cut, score against truth.json, and print precision and recall."""
     broken = sorted(dir.glob("*_broken"))
@@ -148,10 +152,30 @@ def eval_cmd(
     clean = [p for p in sorted(dir.glob("cut_*")) if p.is_dir() and not p.name.endswith("_broken")]
     flags = _all_flags(broken + clean, jobs)
     typer.echo(format_table(score_folders(dir, lambda folder: flags[folder])))
+    if details:
+        _print_false_alarms(dir, broken, clean, flags)
     if clean:
         noisy = {p.name: n for p in clean if (n := sum(f.confidence >= config.REPORT_MIN_CONFIDENCE for f in flags[p]))}
         total = sum(noisy.values())
         typer.echo(f"\nClean cuts: {total} flags across {len(clean)} cuts" + (f" {noisy}" if noisy else " (required: 0)"))
+
+
+def _print_false_alarms(dir: Path, broken: list[Path], clean: list[Path], flags: dict[Path, list[Flag]]) -> None:
+    from animecheck.eval.score import false_alarm_flags, load_truth
+
+    index_file = dir / "presets.json"
+    presets = json.loads(index_file.read_text(encoding="utf-8")) if index_file.is_file() else {}
+    typer.echo("\nFalse alarms (flags that hit no injected error) and flags on clean cuts:")
+    shown = 0
+    for folder in broken + clean:
+        base = folder.name.removesuffix("_broken")
+        truth = load_truth(folder / "truth.json") if (folder / "truth.json").is_file() else None
+        bad = false_alarm_flags(truth, flags[folder]) if truth else [f for f in flags[folder] if f.confidence >= config.REPORT_MIN_CONFIDENCE]
+        for f in bad:
+            shown += 1
+            typer.echo(f"  {folder.name} [{presets.get(base, '?')}] {f.code} {f.layer}_{f.drawing} box={f.bbox} conf={f.confidence:.2f}: {f.found}")
+    if not shown:
+        typer.echo("  none")
 
 
 @app.command("fix")

@@ -104,6 +104,13 @@ def score_cut(
     return {code: CodeScore(**v) for code, v in tally.items()}
 
 
+def false_alarm_flags(
+    truth: Truth, flags: Iterable[Flag], min_confidence: float = config.REPORT_MIN_CONFIDENCE
+) -> list[Flag]:
+    """The reported flags that hit no injected error. On a clean cut (no errors) that is every flag."""
+    return [f for f in flags if f.confidence >= min_confidence and not any(_hits(f, t) for t in truth.errors)]
+
+
 def merge(scores: Iterable[dict[str, CodeScore]]) -> dict[str, CodeScore]:
     total: dict[str, dict[str, int]] = {}
     for per_cut in scores:
