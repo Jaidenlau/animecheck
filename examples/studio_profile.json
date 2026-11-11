@@ -1,0 +1,13 @@
+{
+  "studio": "Example studio: replace these patterns with your studio's real layer and file names",
+  "file_pattern": "^(?P<cel>[A-Za-z])[_-]?(?P<number>\\d{1,4})$",
+  "match_on": "name",
+  "rules": [
+    {"match": "^(線|せん|line|lines|lineart)$", "kind": "line"},
+    {"match": "^(塗り|ぬり|paint|color|colour|flat)$", "kind": "paint"},
+    {"match": "^(影|かげ|shadow)$", "kind": "shadow"},
+    {"match": "^(ハイライト|highlight|hilite)$", "kind": "highlight"}
+  ],
+  "ignore": ["^(背景|background|下絵|メモ|memo|guide)$"],
+  "skip_hidden": true
+}
