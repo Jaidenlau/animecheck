@@ -289,7 +289,7 @@ def _character_labels(
 def _scarf_labels(p: GenerateParams, g: _Geometry, j: int, n: int) -> np.ndarray:
     """Layer C: a wavy band that crosses the character's body and the ball's path."""
     k = p.height / 1080
-    u = j / max(n - 1, 1)
+    u = j / max(n, 1)  # one full cycle over n drawings: the last must not repeat the first (u = j / (n - 1) did)
     img = Image.new("L", (p.width, p.height), 0)
     d = ImageDraw.Draw(img)
     xs = np.linspace(p.width * 0.08, p.width * 0.92, 40)
@@ -302,7 +302,7 @@ def _scarf_labels(p: GenerateParams, g: _Geometry, j: int, n: int) -> np.ndarray
 
 def _ball_labels(p: GenerateParams, g: _Geometry, j: int, n: int) -> np.ndarray:
     k = p.height / 1080
-    u = j / max(n - 1, 1)
+    u = j / max(n, 1)  # one full cycle over n drawings: the last must not repeat the first (u = j / (n - 1) did)
     r = 60 * k * g.ball
     x = p.width * (0.12 + 0.76 * u)
     y = p.height * 0.88 - r - 260 * k * abs(math.sin(math.pi * (2 * u + g.ph_ball)))

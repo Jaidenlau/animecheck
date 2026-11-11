@@ -260,3 +260,15 @@ def test_a_strand_tip_does_not_open_the_outline_of_another_strand() -> None:
     around_tip0[31:48, 14:31] = True
     kept = (edge > 0) & around_tip0 & ~(solo0 & ~solo1)
     assert (alpha[kept] > 0).mean() > 0.95, "strand 1's outline was cut by strand 0's tip"
+
+
+def test_no_two_drawings_of_a_layer_are_pixel_identical(tmp_path: Path) -> None:
+    """A looping scarf must not repeat its first drawing as its last: SPEC 7.6 rule 6 flags that as a wrong export."""
+    root = generate_cut(tmp_path / "cut", GenerateParams(seed=9, presets=["overlap_abc"], **SMALL))
+    cut = load_cut(root)
+    for layer in cut.meta.layers:
+        seen: dict[bytes, str] = {}
+        for d in cut.drawings_on_disk("line", layer):
+            data = cut.path_for("line", layer, d).read_bytes()  # type: ignore[arg-type]
+            assert data not in seen, f"{layer}_{d} is identical to {layer}_{seen[data]}"
+            seen[data] = d
