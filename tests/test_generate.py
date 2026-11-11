@@ -291,3 +291,18 @@ def test_neighbouring_tips_leave_no_speck_of_each_others_outline() -> None:
     n, _, stats, _ = cv2.connectedComponentsWithStats((alpha > 0).astype(np.uint8), connectivity=8)
     sizes = sorted(int(v) for v in stats[1:, cv2.CC_STAT_AREA])
     assert sizes and min(sizes) > 20, f"a speck of outline was left behind: component sizes {sizes}"
+
+
+def test_pocket_mask_covers_background_enclosed_by_lines_only() -> None:
+    from animecheck.synthetic.generate import _pockets
+
+    labels = np.zeros((60, 60), np.uint8)
+    alpha = np.zeros((60, 60), np.uint8)
+    cv2.rectangle(alpha, (10, 10), (40, 40), 255, 3)  # a closed ring of line: its inside is a pocket
+    assert _pockets(labels, alpha)[25, 25] == 255
+    assert _pockets(labels, alpha)[5, 5] == 0  # outside the ring: ordinary background
+    alpha[5:16, 20:30] = 0  # a break right through the top edge of the ring: the inside now reaches the page
+    assert not _pockets(labels, alpha).any()
+    labels[15:35, 15:35] = 2
+    cv2.rectangle(alpha, (10, 10), (40, 40), 255, 3)
+    assert _pockets(labels, alpha)[25, 25] == 0  # painted area is not a pocket

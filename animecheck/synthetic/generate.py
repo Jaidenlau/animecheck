@@ -340,18 +340,22 @@ def _clean_labels(labels: np.ndarray, min_px: int = MIN_REGION_PX) -> np.ndarray
 
 # ---------------------------------------------------------------- rendering
 
-def _pockets(labels: np.ndarray) -> np.ndarray:
-    """Background (label 0) areas the figure encloses: the cel is transparent there on purpose (SPEC 4, transparent masks).
+def _pockets(labels: np.ndarray, line_alpha: np.ndarray) -> np.ndarray:
+    """Background the line art encloses: the cel is transparent there on purpose (SPEC 4, transparent masks).
 
-    Grown by ``POCKET_GROW_PX`` so the mask also covers the anti-aliased rim along the line art.
+    A pocket is a label-0 area inside a region of the page that the lines surround completely (it does not touch the
+    border). It is judged on the drawn lines, as an inspector sees it, not on the label map: a thick outline closes a
+    channel that the labels leave open. Grown by ``POCKET_GROW_PX`` to cover the anti-aliased rim along the lines.
     """
-    n, comp, stats, _ = cv2.connectedComponentsWithStats((labels == 0).astype(np.uint8), connectivity=4)
+    n, comp, stats, _ = cv2.connectedComponentsWithStats((line_alpha <= 128).astype(np.uint8), connectivity=4)
     h, w = labels.shape
     out = np.zeros(labels.shape, np.uint8)
     for i in range(1, n):
-        x, y, bw, bh, area = (int(v) for v in stats[i])
-        if x > 0 and y > 0 and x + bw < w and y + bh < h and area >= POCKET_MIN_PX:  # does not touch the border: enclosed
-            out[comp == i] = 255
+        x, y, bw, bh, _area = (int(v) for v in stats[i])
+        if x > 0 and y > 0 and x + bw < w and y + bh < h:  # does not touch the border: enclosed
+            hole = (comp == i) & (labels == 0)
+            if hole.sum() >= POCKET_MIN_PX:
+                out[hole] = 255
     if out.any():
         out = cv2.dilate(out, np.ones((2 * POCKET_GROW_PX + 1,) * 2, np.uint8))
     return out
@@ -562,11 +566,6 @@ def generate_cut(out_dir: str | Path, params: GenerateParams | None = None) -> P
             else:
                 raw = _scarf_labels(p, geo, i, count)
             labels = _clean_labels(raw)
-            pocket = _pockets(labels)
-            if pocket.any():
-                (out / "transparent").mkdir(exist_ok=True)
-                Image.fromarray(pocket, "L").save(out / "transparent" / name)
-                masks_written = True
 
             alpha = _line_alpha(labels, width, mix="line_mix" in features)
             if extras.tips and extras.base is not None:
@@ -575,6 +574,11 @@ def generate_cut(out_dir: str | Path, params: GenerateParams | None = None) -> P
             line = np.zeros((*labels.shape, 4), np.uint8)
             line[..., :3] = line_rgb
             line[..., 3] = alpha
+            pocket = _pockets(labels, alpha)
+            if pocket.any():
+                (out / "transparent").mkdir(exist_ok=True)
+                Image.fromarray(pocket, "L").save(out / "transparent" / name)
+                masks_written = True
             _save(line, out / "line" / name)
 
             paint = _colorize(labels, normal_lut)
