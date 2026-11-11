@@ -27,3 +27,16 @@ be seen at all (SPEC 7.7 says so).
 
 Reason it stays: **needs real studio files.** Real registration errors (punch-hole misalignment, a drawing scanned crooked) look
 different from an injected translation, and real cuts show what normal motion does to the rule.
+
+## LINE_GAP
+
+Numbers: precision 1.00, recall 0.47 (52 of 111 injected gaps found), 0 false alarms, 0 flags at or above 0.6 on clean cuts,
+3 below it.
+
+Why: a gap shows at display confidence only when the paint shows it (0.9) or when both ends are blunt and in line (0.75, SPEC 7.4
+steps 5 and 6). Only 34 of the 111 injected gaps leak paint, and the blunt rule is limited to ends within 0.5 px of one line,
+because the nearest look-alike in clean art, a hair edge cut by a tip opening, sits at 0.7 px. Gaps with tapering or offset ends
+stay at 0.4. Loosening the limit finds more injected gaps and flags that clean cut.
+
+Reason it stays: **needs real line art.** Telling a tapered tip that stops short from a real break is a drawing judgement the
+generator's strand edges cannot teach; real cuts will show how often each really happens.
