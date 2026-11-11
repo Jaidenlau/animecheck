@@ -451,7 +451,7 @@ Write every answer in a shared doc the same day. The first two studios' answers 
 - [ ] Clean synthetic cuts produce zero flags across 10 seeds.
 - [ ] Core checks meet precision and recall ≥ 0.9 on the eval table.
 - [ ] Report opens offline, labels in Japanese, every flag has a correct overlay.
-- [ ] No network calls anywhere in the code (grep for `requests`, `http`, `urllib`: none).
+- [ ] No outbound client calls anywhere in the code (grep for `requests`, `urllib.request`, `httpx`, `socket.connect`: none). The local web UI only listens on 127.0.0.1, and its tests connect only to their own loopback server.
 - [ ] Originals never modified (test: checksum before and after `fix`).
 - [ ] README has the five commands and a 60-second demo video.
 - [ ] Everything committed, no secrets, no AI attribution lines.
