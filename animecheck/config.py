@@ -301,6 +301,12 @@ LINE_GAP_BRIDGE_MAX_SIDE_PX: int = 12
 LINE_GAP_BRIDGE_ENDPOINT_PX: int = 3
 LINE_GAP_SEAL_CONFIDENCE: float = 0.7
 # Paint consequence (SPEC 7.4 step 5): a break shows at display confidence only when the paint shows it.
+LINE_GAP_CONSEQUENCE_CONFIDENCE: float = 0.9  # the paint shows the break (a leak or an unpainted hole)
+LINE_GAP_BLUNT_CONFIDENCE: float = 0.75  # no paint consequence, but two collinear blunt ends: one line cut cleanly in two
+LINE_GAP_BLUNT_MIN_TAPER: float = 0.8  # end width over body width at or above this is blunt (measured: cut ends 1.0, tapering tips 0.3 to 0.7)
+# "Collinear": both ends within this many px of the line through the other. Measured on the 50-cut evalset: injected gaps cluster
+# at 0 to 1 px, but the nearest clean-art look-alike (a strand edge cut by a tip opening) sits at 0.7, so the limit is 0.5.
+LINE_GAP_COLLINEAR_PX: float = 0.5
 LINE_GAP_NO_CONSEQUENCE_CONFIDENCE: float = 0.4  # correct, continuous paint on both sides: below the display threshold
 LINE_GAP_DISC_PX: float = 1.5  # radius of the disc at the middle of the gap, for "an unpainted region results"
 LINE_GAP_RING_START_PX: float = 2.0  # its ring starts this far beyond half the gap size...

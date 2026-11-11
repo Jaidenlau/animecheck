@@ -124,6 +124,24 @@ def detect_gaps(line: np.ndarray) -> list[tuple[tuple[int, int, int, int], float
     return found
 
 
+def gap_confidence(a: _End, b: _End, consequence: bool) -> float:
+    """SPEC 7.4 steps 5 and 6: how sure is it that this break is worth a retake?
+
+    0.9 when the paint shows it. 0.75 when the two ends are collinear and both blunt: one line cut cleanly in two, the
+    width kept right up to each end. Anything else (tapering ends, ends side by side but not in line) is 0.4.
+    """
+    if consequence:
+        return config.LINE_GAP_CONSEQUENCE_CONFIDENCE
+    if a.direction is None or b.direction is None or a.taper is None or b.taper is None:
+        return config.LINE_GAP_NO_CONSEQUENCE_CONFIDENCE
+    vx, vy = b.x - a.x, b.y - a.y
+    lateral = max(abs(a.direction[0] * vy - a.direction[1] * vx), abs(b.direction[0] * vy - b.direction[1] * vx))
+    blunt = min(a.taper, b.taper) >= config.LINE_GAP_BLUNT_MIN_TAPER
+    if blunt and lateral <= config.LINE_GAP_COLLINEAR_PX:
+        return config.LINE_GAP_BLUNT_CONFIDENCE
+    return config.LINE_GAP_NO_CONSEQUENCE_CONFIDENCE
+
+
 def _gap_ends(ends: list[_End], bbox: tuple[int, int, int, int]) -> tuple[_End, _End] | None:
     """The two facing stroke ends inside a gap's box."""
     x, y, w, h = bbox
@@ -209,8 +227,10 @@ class LineGapCheck(Check):
             for bbox, conf, gap in gaps:
                 if paint is not None:
                     pair = _gap_ends(ends, bbox)  # every flag has two facing ends (SPEC 7.4); none found means nothing to judge by
-                    if pair is None or not paint_consequence(paint, (pair[0].x, pair[0].y), (pair[1].x, pair[1].y)):
-                        conf = config.LINE_GAP_NO_CONSEQUENCE_CONFIDENCE  # correct paint on both sides: not worth a retake
+                    if pair is None:
+                        conf = config.LINE_GAP_NO_CONSEQUENCE_CONFIDENCE
+                    else:
+                        conf = gap_confidence(pair[0], pair[1], paint_consequence(paint, (pair[0].x, pair[0].y), (pair[1].x, pair[1].y)))
                 flags.append(
                     Flag(
                         code="LINE_GAP", layer=layer, drawing=drawing, frames=frames, bbox=bbox,

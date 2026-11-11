@@ -5,7 +5,7 @@ import numpy as np
 import pytest
 
 from animecheck import config
-from animecheck.checks.line_gaps import LineGapCheck, detect_gaps, paint_consequence
+from animecheck.checks.line_gaps import LineGapCheck, _End, detect_gaps, gap_confidence, paint_consequence
 from animecheck.io.cut_folder import load_cut
 
 CUTS = Path(__file__).parent / "fixtures" / "cuts"
@@ -58,7 +58,7 @@ def run_leaking(name: str, tmp_path: Path):  # type: ignore[no-untyped-def]
 @pytest.mark.parametrize("name", ["gap_left_8", "gap_left_10"])
 def test_gaps_up_to_ten_px_are_flagged_with_straight_line_confidence(name: str, tmp_path: Path) -> None:
     (flag,) = run_leaking(name, tmp_path)
-    assert flag.confidence == 0.8
+    assert flag.confidence == config.LINE_GAP_CONSEQUENCE_CONFIDENCE == 0.9
     x, y, w, h = flag.bbox
     assert x <= 13 <= x + w and y <= 28 and y + h >= 33  # around the broken stretch of the left line
 
@@ -67,9 +67,13 @@ def test_gap_wider_than_ten_px_is_not_flagged() -> None:
     assert run("gap_left_14") == []
 
 
-@pytest.mark.parametrize("name", ["gap_left_8", "strokes_facing"])
-def test_the_same_gap_with_correct_paint_is_only_a_low_confidence_question(name: str) -> None:
-    (flag,) = run(name)
+def test_a_straight_blunt_gap_with_correct_paint_scores_075() -> None:
+    (flag,) = run("gap_left_8")  # one line cut cleanly in two, full width to both ends
+    assert flag.confidence == config.LINE_GAP_BLUNT_CONFIDENCE == 0.75
+
+
+def test_strokes_facing_across_a_slit_with_correct_paint_are_only_a_low_confidence_question() -> None:
+    (flag,) = run("strokes_facing")
     assert flag.confidence == config.LINE_GAP_NO_CONSEQUENCE_CONFIDENCE < config.REPORT_MIN_CONFIDENCE
 
 
@@ -143,3 +147,29 @@ def test_two_outlines_facing_across_a_background_slit_are_not_a_leak() -> None:
     paint[:] = SKIN
     paint[:, 28:31] = 0  # a 3 px slit of background between two fingers, running down the page
     assert not paint_consequence(paint, (20, 30), (38, 30))  # ends on either side of it, facing across it
+
+
+def _ends(taper_a: float | None, taper_b: float | None, offset: int = 0) -> tuple[_End, _End]:
+    """Two ends 8 px apart on a vertical line, pointing at each other; ``offset`` slides the lower one sideways."""
+    return (_End(20, 10, (0.0, -1.0), 50, taper=taper_a), _End(20 + offset, 18, (0.0, 1.0), 50, taper=taper_b))
+
+
+def test_blunt_collinear_ends_score_075_without_a_paint_consequence() -> None:
+    assert gap_confidence(*_ends(1.0, 0.95), consequence=False) == 0.75
+
+
+def test_a_paint_consequence_scores_09_whatever_the_ends() -> None:
+    assert gap_confidence(*_ends(0.3, 0.3), consequence=True) == 0.9
+
+
+def test_a_tapering_end_stays_low() -> None:
+    assert gap_confidence(*_ends(1.0, 0.5), consequence=False) == 0.4
+    assert gap_confidence(*_ends(0.5, 0.5), consequence=False) == 0.4
+
+
+def test_blunt_ends_side_by_side_instead_of_in_line_stay_low() -> None:
+    assert gap_confidence(*_ends(1.0, 1.0, offset=3), consequence=False) == 0.4
+
+
+def test_an_end_of_unknown_width_stays_low() -> None:
+    assert gap_confidence(*_ends(None, 1.0), consequence=False) == 0.4
