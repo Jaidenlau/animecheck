@@ -223,6 +223,38 @@ def _print_false_alarms(dir: Path, broken: list[Path], clean: list[Path], flags:
         typer.echo("  none")
 
 
+@app.command("from-frame")
+def from_frame_cmd(
+    out: Annotated[Path, typer.Option("--out", help="New cut folder; with --frames, the folder that gets one cut_<name> per image.")],
+    image: Annotated[Optional[Path], typer.Argument(help="A screenshot to turn into a one-drawing cut (never modified).")] = None,
+    frames: Annotated[Optional[Path], typer.Option("--frames", help="Convert every image in this folder instead of one image.")] = None,
+    colors: Annotated[int, typer.Option(help="Colour clusters before near-identical ones are merged.")] = 12,
+) -> None:
+    """Turn a real anime screenshot into an approximate cel cut (a test-data adapter: lines, flat paint, palette, timesheet)."""
+    from animecheck.io.adapters import frame_image as fi
+
+    if (image is None) == (frames is None):
+        typer.echo("give either one image or --frames <folder>", err=True)
+        raise typer.Exit(2)
+    try:
+        params = fi.FrameParams(colors=colors)
+        if frames is None:
+            assert image is not None
+            fi.frame_to_cut(image, out, params)
+            typer.echo(f"Wrote {out} from {image.name}")
+            return
+        if not frames.is_dir():
+            typer.echo(f"not a folder: {frames}", err=True)
+            raise typer.Exit(1)
+        made, failed = fi.frames_to_cuts(frames, out, params, progress=lambda name, err: typer.echo(f"  {name}: " + (f"FAILED {err}" if err else "ok")))
+    except (ValueError, FileExistsError) as e:
+        typer.echo(str(e), err=True)
+        raise typer.Exit(1) from e
+    typer.echo(f"{len(made)} cuts written to {out}, {len(failed)} failed")
+    if not made:
+        raise typer.Exit(1)
+
+
 @app.command("fix")
 def fix_cmd(
     cut: Annotated[Path, typer.Argument(help="Cut folder to fix (never modified).")],
