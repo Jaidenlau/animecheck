@@ -128,9 +128,10 @@ class MissedPaintCheck(Check):
             line = rg.load(cut, "line", layer, drawing)
             assert line is not None
             frames = cut.timesheet.frames_showing(layer, drawing)
+            masked = bool(cut.files.get("transparent"))  # the cut declares its transparent regions: that is authoritative
             for blob in find_blobs(line, painted_mask(cut, layer, drawing, line.shape[:2])):
                 confidence, question = blob.confidence, False
-                if confidence != config.MISSED_SEALED_CONFIDENCE:  # step 3 blobs keep their own confidence
+                if not masked and confidence != config.MISSED_SEALED_CONFIDENCE:  # step 3 blobs keep their own confidence
                     parts = border_parts(cut, layer, drawing, blob.mask)
                     if len(parts) == 1:
                         confidence = config.MISSED_FULL_CONFIDENCE  # a hole inside one part

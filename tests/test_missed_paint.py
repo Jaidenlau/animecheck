@@ -177,3 +177,9 @@ def test_a_transparent_region_mask_is_authoritative(tmp_path: Path) -> None:
 def test_a_mask_elsewhere_does_not_hide_a_real_hole(tmp_path: Path) -> None:
     root = _with_mask(tmp_path, "hole_in_skin", (50, 50, 60, 60))
     assert len(MissedPaintCheck().run(load_cut(root))) == 1
+
+
+def test_with_masks_an_unmasked_two_part_pocket_keeps_its_ordinary_confidence(tmp_path: Path) -> None:
+    root = _with_mask(tmp_path, "hole_two_colours", (50, 50, 60, 60))  # masks exist, but not over this hole
+    (flag,) = MissedPaintCheck().run(load_cut(root))
+    assert flag.confidence >= config.REPORT_MIN_CONFIDENCE  # the mask is authoritative: no mask here means not transparent
