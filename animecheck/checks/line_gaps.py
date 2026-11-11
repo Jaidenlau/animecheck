@@ -154,6 +154,7 @@ def paint_consequence(paint: np.ndarray, a: tuple[float, float], b: tuple[float,
     (a) Paint leaks: the ring holds two or more different paint values (transparent counts as one) while the disc holds
         just one: one part's paint ran across the line. With correct paint the disc straddles the boundary and holds both.
     (b) An unpainted region results: a good part of the disc is unpainted while the ring is almost fully painted.
+    A leak is paint, so a bare core (the background strip of a finger slit between two outlines) is not one.
     A leak happens in a real region: the core's paint must run at least ``LINE_GAP_REGION_MIN_PX`` across the line on one
     side. A hair-thin sliver of paint (a tapered tip, a strand between two outlines) has no boundary to leak across.
     """
@@ -173,6 +174,8 @@ def paint_consequence(paint: np.ndarray, a: tuple[float, float], b: tuple[float,
     ring_groups = {k for k, n in _groups(paint[ring]).items() if n >= config.LINE_GAP_RING_MIN_PX}
     if max(disc_groups.values()) / int(disc.sum()) >= config.LINE_GAP_DISC_UNIFORM and len(ring_groups) >= 2:
         core = max(disc_groups, key=lambda k: disc_groups[k])
+        if core[3] < 128:
+            return False  # one part's paint ran across, so the middle is paint; a bare strip between two outlines (a finger slit) is not
         nx, ny = -dy / length, dx / length
         reach = max(_extent(paint, core, cx, cy, sign * nx, sign * ny, config.LINE_GAP_REGION_MIN_PX) for sign in (-1, 1))
         if reach >= config.LINE_GAP_REGION_MIN_PX:

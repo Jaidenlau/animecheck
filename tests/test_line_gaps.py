@@ -39,9 +39,25 @@ def test_three_px_gap_in_a_line_is_flagged_once() -> None:
     assert "線" in flag.message_ja and "broken" in flag.message_en.lower()
 
 
+def run_leaking(name: str, tmp_path: Path):  # type: ignore[no-untyped-def]
+    """The fixture with the leak a real gap causes: skin painted over the boundary around the middle of the gap."""
+    import shutil
+
+    from PIL import Image
+
+    root = tmp_path / name
+    shutil.copytree(CUTS / name, root)
+    cut = load_cut(root)
+    (box, _, _) = detect_gaps(np.asarray(Image.open(root / "line" / "A_0001.png").convert("RGBA")))[0]
+    paint = np.asarray(Image.open(root / "paint" / "A_0001.png").convert("RGBA")).copy()
+    cv2.circle(paint, (box[0] + box[2] // 2, box[1] + box[3] // 2), 4, (255, 220, 190, 255), -1)
+    Image.fromarray(paint, "RGBA").save(root / "paint" / "A_0001.png")
+    return LineGapCheck().run(load_cut(root))
+
+
 @pytest.mark.parametrize("name", ["gap_left_8", "gap_left_10"])
-def test_gaps_up_to_ten_px_are_flagged_with_straight_line_confidence(name: str) -> None:
-    (flag,) = run(name)
+def test_gaps_up_to_ten_px_are_flagged_with_straight_line_confidence(name: str, tmp_path: Path) -> None:
+    (flag,) = run_leaking(name, tmp_path)
     assert flag.confidence == 0.8
     x, y, w, h = flag.bbox
     assert x <= 13 <= x + w and y <= 28 and y + h >= 33  # around the broken stretch of the left line
@@ -51,9 +67,10 @@ def test_gap_wider_than_ten_px_is_not_flagged() -> None:
     assert run("gap_left_14") == []
 
 
-def test_strokes_that_face_each_other_are_a_gap() -> None:
-    (flag,) = run("strokes_facing")
-    assert flag.confidence == 0.8
+@pytest.mark.parametrize("name", ["gap_left_8", "strokes_facing"])
+def test_the_same_gap_with_correct_paint_is_only_a_low_confidence_question(name: str) -> None:
+    (flag,) = run(name)
+    assert flag.confidence == config.LINE_GAP_NO_CONSEQUENCE_CONFIDENCE < config.REPORT_MIN_CONFIDENCE
 
 
 def test_opened_corner_is_caught_by_the_endpoint_pair_even_at_45_degrees() -> None:
@@ -119,3 +136,10 @@ def test_an_unpainted_hole_at_the_gap_is_a_consequence() -> None:
     paint[:] = SKIN
     cv2.circle(paint, (30, 25), 3, (0, 0, 0, 0), -1)  # painted all round, but not at the gap
     assert paint_consequence(paint, (30, 20), (30, 30))
+
+
+def test_two_outlines_facing_across_a_background_slit_are_not_a_leak() -> None:
+    paint = np.zeros((60, 60, 4), np.uint8)
+    paint[:] = SKIN
+    paint[:, 28:31] = 0  # a 3 px slit of background between two fingers, running down the page
+    assert not paint_consequence(paint, (20, 30), (38, 30))  # ends on either side of it, facing across it
