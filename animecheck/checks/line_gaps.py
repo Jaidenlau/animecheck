@@ -72,20 +72,39 @@ def _endpoints(skel: np.ndarray, dist: np.ndarray | None = None) -> list[_End]:
             body = np.mean([2 * dist[py, px] for px, py in path[config.LINE_GAP_BODY_START_STEP : config.LINE_GAP_BODY_END_STEP]])
             taper = float(tip / body) if body > 0 else None
         ends.append(_End(x, y, direction, int(stats[labels[y, x], cv2.CC_STAT_AREA]), taper=taper))
-    return [replace(e, open_tip=_has_parallel_partner(e, ends)) for e in ends]
+    return _mark_open_tips(ends)
 
 
-def _has_parallel_partner(e: _End, ends: list[_End]) -> bool:
-    """True when another end close by points the same way. A hair strand or a brush tip ends as two edges side by side, and
-    that opening is intentional; a real break leaves two ends that face each other, never two that point alike."""
-    if e.direction is None:
-        return False
-    return any(
-        o is not e and o.direction is not None
-        and math.hypot(o.x - e.x, o.y - e.y) <= config.LINE_GAP_TIP_PARTNER_PX
-        and e.direction[0] * o.direction[0] + e.direction[1] * o.direction[1] >= config.LINE_GAP_TIP_PARALLEL_DOT
-        for o in ends
-    )
+def _mark_open_tips(ends: list[_End]) -> list[_End]:
+    """Set ``open_tip`` on every end that has a partner: another end close by pointing the same way. A hair strand or a brush
+    tip ends as two edges side by side, and that opening is intentional; a real break leaves two ends that face each other,
+    never two that point alike.
+
+    Only ends within reach of each other are compared (the ends are sorted along x and a window is taken), and the test on
+    them is the same arithmetic as comparing every pair: distance at most ``LINE_GAP_TIP_PARTNER_PX`` (integers, so the squared
+    comparison is exact) and a dot product of the directions of at least ``LINE_GAP_TIP_PARALLEL_DOT``.
+    """
+    n = len(ends)
+    xs = np.array([e.x for e in ends], np.float64)
+    ys = np.array([e.y for e in ends], np.float64)
+    has = np.array([e.direction is not None for e in ends])
+    dx = np.array([e.direction[0] if e.direction is not None else 0.0 for e in ends])
+    dy = np.array([e.direction[1] if e.direction is not None else 0.0 for e in ends])
+    reach = config.LINE_GAP_TIP_PARTNER_PX
+    order = np.argsort(xs, kind="stable")
+    sx = xs[order]
+    result: list[_End] = []
+    for i, e in enumerate(ends):
+        partner = False
+        if has[i]:
+            cand = order[np.searchsorted(sx, xs[i] - reach, "left") : np.searchsorted(sx, xs[i] + reach, "right")]
+            cand = cand[(cand != i) & has[cand]]
+            ox, oy = xs[cand] - xs[i], ys[cand] - ys[i]
+            near = ox * ox + oy * oy <= reach * reach
+            dot = dx[i] * dx[cand] + dy[i] * dy[cand]
+            partner = bool(np.any(near & (dot >= config.LINE_GAP_TIP_PARALLEL_DOT)))
+        result.append(replace(e, open_tip=partner))
+    return result
 
 
 def _face_each_other(a: _End, b: _End) -> bool:
@@ -115,13 +134,18 @@ def detect_gaps(line: np.ndarray) -> list[tuple[tuple[int, int, int, int], float
     Shared with 7.2, which only trusts a region that is enclosed solely by the closing when a
     line break is found on its boundary.
     """
+    return analyse(line)[0]
+
+
+def analyse(line: np.ndarray) -> tuple[list[tuple[tuple[int, int, int, int], float, float]], list[_End]]:
+    """``detect_gaps`` plus the stroke ends it found them from, so the check does not extract the ends a second time."""
     mask = rg.line_mask(line)
     if not mask.any():
-        return []
+        return [], []
     ends = _endpoints(skeletonize(mask), cv2.distanceTransform(mask.astype(np.uint8), cv2.DIST_L2, 3))
     found = LineGapCheck._facing_pairs(ends)
     found += [b for b in LineGapCheck._sealed(line, mask, ends) if not any(_overlaps(b[0], f[0]) for f in found)]
-    return found
+    return found, ends
 
 
 def gap_confidence(a: _End, b: _End, consequence: bool) -> float:
@@ -190,14 +214,19 @@ def paint_consequence(paint: np.ndarray, a: tuple[float, float], b: tuple[float,
     if length == 0:
         return False
     cx, cy = (a[0] + b[0]) / 2, (a[1] + b[1]) / 2
-    yy, xx = np.ogrid[:h, :w]
-    dist = np.hypot(xx - cx, yy - cy)
+    # Everything below lies within ``reach`` of the gap's middle, so the distances and masks are built for that window only
+    # (the same pixels get the same values as on the whole frame, so nothing found changes; a 5 Mpx grid per gap was the cost).
+    reach = max(length / 2 + config.LINE_GAP_RING_END_PX, config.LINE_GAP_DISC_PX)
+    x0, x1 = max(0, math.floor(cx - reach) - 1), min(w, math.ceil(cx + reach) + 2)
+    y0, y1 = max(0, math.floor(cy - reach) - 1), min(h, math.ceil(cy + reach) + 2)
+    win = paint[y0:y1, x0:x1]
+    dist = np.hypot(np.arange(x0, x1)[None, :] - cx, np.arange(y0, y1)[:, None] - cy)
     disc = dist <= config.LINE_GAP_DISC_PX
     ring = (dist > length / 2 + config.LINE_GAP_RING_START_PX) & (dist <= length / 2 + config.LINE_GAP_RING_END_PX)
     if not disc.any() or not ring.any():
         return False
-    disc_groups = _groups(paint[disc])
-    ring_groups = {k for k, n in _groups(paint[ring]).items() if n >= config.LINE_GAP_RING_MIN_PX}
+    disc_groups = _groups(win[disc])
+    ring_groups = {k for k, n in _groups(win[ring]).items() if n >= config.LINE_GAP_RING_MIN_PX}
     if max(disc_groups.values()) / int(disc.sum()) >= config.LINE_GAP_DISC_UNIFORM and len(ring_groups) >= 2:
         core = max(disc_groups, key=lambda k: disc_groups[k])
         if core[3] < 128:
@@ -206,7 +235,7 @@ def paint_consequence(paint: np.ndarray, a: tuple[float, float], b: tuple[float,
         reach = max(_extent(paint, core, cx, cy, sign * nx, sign * ny, config.LINE_GAP_REGION_MIN_PX) for sign in (-1, 1))
         if reach >= config.LINE_GAP_REGION_MIN_PX:
             return True
-    unpainted = lambda m: float((paint[m][:, 3] < 128).mean())  # noqa: E731
+    unpainted = lambda m: float((win[m][:, 3] < 128).mean())  # noqa: E731
     return unpainted(disc) >= config.LINE_GAP_HOLE_DISC_SHARE and unpainted(ring) <= config.LINE_GAP_HOLE_RING_SHARE
 
 
@@ -220,10 +249,7 @@ class LineGapCheck(Check):
             assert line is not None
             frames = cut.timesheet.frames_showing(layer, drawing)
             paint = rg.load(cut, "paint", layer, drawing)
-            gaps = detect_gaps(line)
-            if paint is not None and gaps:
-                lmask = rg.line_mask(line)
-                ends = _endpoints(skeletonize(lmask), cv2.distanceTransform(lmask.astype(np.uint8), cv2.DIST_L2, 3))
+            gaps, ends = analyse(line)
             for bbox, conf, gap in gaps:
                 if paint is not None:
                     pair = _gap_ends(ends, bbox)  # every flag has two facing ends (SPEC 7.4); none found means nothing to judge by
@@ -245,8 +271,25 @@ class LineGapCheck(Check):
     @staticmethod
     def _facing_pairs(ends: list[_End]) -> list[tuple[tuple[int, int, int, int], float, float]]:
         out = []
+        n = len(ends)
+        if n < 2:
+            return out
+        xs = np.array([e.x for e in ends], np.float64)
+        ys = np.array([e.y for e in ends], np.float64)
+        usable = np.array([e.direction is not None and not e.open_tip for e in ends])
+        order = np.argsort(xs, kind="stable")
+        sx = xs[order]
+        reach = config.LINE_GAP_MAX_END_DIST_PX + 1  # a window that holds every pair the exact test below can accept
+        lo2, hi2 = (config.LINE_GAP_MIN_END_DIST_PX - 1) ** 2, reach**2
         for i, a in enumerate(ends):
-            for b in ends[i + 1 :]:
+            if not usable[i]:
+                continue
+            cand = order[np.searchsorted(sx, xs[i] - reach, "left") : np.searchsorted(sx, xs[i] + reach, "right")]
+            cand = cand[(cand > i) & usable[cand]]
+            ox, oy = xs[cand] - xs[i], ys[cand] - ys[i]
+            d2 = ox * ox + oy * oy
+            for j in np.sort(cand[(d2 >= lo2) & (d2 <= hi2)]).tolist():  # the exact tests, on the few that are close enough
+                b = ends[j]
                 if a.direction is None or b.direction is None or a.open_tip or b.open_tip:
                     continue
                 if min(a.stroke_px, b.stroke_px) <= config.LINE_GAP_MIN_STROKE_PX:
@@ -275,22 +318,26 @@ class LineGapCheck(Check):
             return []
         n, blabels, stats, _ = cv2.connectedComponentsWithStats(bridges.astype(np.uint8), connectivity=8)
         out = []
+        ex = np.array([e.x for e in ends])
+        ey = np.array([e.y for e in ends])
+        free_end = np.array([not e.open_tip for e in ends])
+        enclosed_ids = set(enclosed.ids)
+        fh, fw = blabels.shape
         for i in range(1, n):
             x, y, w, h, area = (int(v) for v in stats[i])
             if area > config.LINE_GAP_BRIDGE_MAX_PX or max(w, h) > config.LINE_GAP_BRIDGE_MAX_SIDE_PX:
                 continue
-            near = [
-                e for e in ends
-                if x - config.LINE_GAP_BRIDGE_ENDPOINT_PX <= e.x < x + w + config.LINE_GAP_BRIDGE_ENDPOINT_PX
-                and y - config.LINE_GAP_BRIDGE_ENDPOINT_PX <= e.y < y + h + config.LINE_GAP_BRIDGE_ENDPOINT_PX
-                and not e.open_tip
-            ]
+            m = config.LINE_GAP_BRIDGE_ENDPOINT_PX
+            near = [ends[k] for k in np.flatnonzero((ex >= x - m) & (ex < x + w + m) & (ey >= y - m) & (ey < y + h + m) & free_end)]
             # SPEC 7.4: only a break whose two ends point at each other. One lone end next to a bridge could just as well be an
             # intentional open end (a hair strand stopping near the body line), so it is not flagged.
             if not any(_face_each_other(a, b) for i, a in enumerate(near) for b in near[i + 1 :]):
                 continue
-            ring = cv2.dilate((blabels == i).astype(np.uint8), np.ones((3, 3), np.uint8)).astype(bool) & ~(blabels == i)
-            touching = {int(v) for v in np.unique(enclosed.labels[ring]) if v > 0}
-            if len(touching) >= 2 and touching & set(enclosed.ids):
+            # the ring is one pixel around the bridge, so the bridge's box plus a margin holds all of it
+            y0, y1, x0, x1 = max(0, y - 2), min(fh, y + h + 2), max(0, x - 2), min(fw, x + w + 2)
+            own = blabels[y0:y1, x0:x1] == i
+            ring = cv2.dilate(own.astype(np.uint8), np.ones((3, 3), np.uint8)).astype(bool) & ~own
+            touching = {int(v) for v in np.unique(enclosed.labels[y0:y1, x0:x1][ring]) if v > 0}
+            if len(touching) >= 2 and touching & enclosed_ids:
                 out.append(((x, y, w, h), config.LINE_GAP_SEAL_CONFIDENCE, float(max(w, h))))
         return out

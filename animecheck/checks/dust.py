@@ -24,6 +24,12 @@ def _is_speck(stat: np.ndarray) -> bool:
     )
 
 
+def _min_in_component(values: np.ndarray, labels: np.ndarray, stat: np.ndarray, i: int) -> float:
+    """The smallest of ``values`` over component ``i``, looking only inside the component's bounding box."""
+    x, y, w, h = (int(v) for v in stat[:4])
+    return values[y : y + h, x : x + w][labels[y : y + h, x : x + w] == i].min()
+
+
 class DustCheck(Check):
     code = "DUST"
 
@@ -35,25 +41,31 @@ class DustCheck(Check):
             frames = cut.timesheet.frames_showing(layer, drawing)
 
             n, labels, stats = _components(rg.line_mask(line))
-            real = np.isin(labels, [i for i in range(1, n) if stats[i, cv2.CC_STAT_AREA] > config.DUST_REAL_LINE_MIN_PX])
+            is_real = np.zeros(n, bool)  # a lookup by label: faster than np.isin against a list, same set of pixels
+            is_real[1:] = stats[1:, cv2.CC_STAT_AREA] > config.DUST_REAL_LINE_MIN_PX
+            real = is_real[labels]
             # distance from every pixel to the nearest real line pixel (inf-like when there is none)
             dist = cv2.distanceTransform((~real).astype(np.uint8), cv2.DIST_L2, 3)
 
             for i in range(1, n):
-                if _is_speck(stats[i]) and dist[labels == i].min() > config.DUST_LINE_MARGIN_PX:
+                # a component lies inside its own bounding box, so the nearest-line distance is read there, not over the whole frame
+                if _is_speck(stats[i]) and _min_in_component(dist, labels, stats[i], i) > config.DUST_LINE_MARGIN_PX:
                     flags.append(self._flag("line", layer, drawing, frames, stats[i], config.DUST_LINE_CONFIDENCE))
 
             paint = rg.load(cut, "paint", layer, drawing)
             if paint is None:
                 continue
             enclosed = rg.enclosed_areas(line)
-            inside_any = np.isin(enclosed.labels, enclosed.ids)
+            is_enclosed = np.zeros(int(enclosed.labels.max()) + 1, bool)
+            is_enclosed[enclosed.ids] = True
+            inside_any = is_enclosed[enclosed.labels]
             pn, plabels, pstats = _components(paint[..., 3] > config.DUST_PAINT_ALPHA_MIN)
             for i in range(1, pn):
                 if not _is_speck(pstats[i]):
                     continue
-                m = plabels == i
-                if inside_any[m].any() or dist[m].min() <= config.DUST_LINE_MARGIN_PX:
+                x, y, w, h = (int(v) for v in pstats[i][:4])
+                m = plabels[y : y + h, x : x + w] == i
+                if inside_any[y : y + h, x : x + w][m].any() or dist[y : y + h, x : x + w][m].min() <= config.DUST_LINE_MARGIN_PX:
                     continue
                 flags.append(self._flag("paint", layer, drawing, frames, pstats[i], config.DUST_PAINT_CONFIDENCE))
         return flags
