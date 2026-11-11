@@ -57,7 +57,7 @@ def test_every_preset_makes_a_valid_clean_cut_with_flat_palette_paint(preset: st
 
 @pytest.mark.parametrize("preset", ALL)
 def test_a_clean_hard_cut_produces_zero_flags(preset: str, tmp_path: Path) -> None:
-    """The most important test in the project, on every preset: no flag at or above the display threshold (SPEC 6).
+    """The most important test in the project, on every preset: no flag at or above the display threshold (SPEC 5).
 
     Flags below it (the 0.5 'background opening or missed paint' question, the 0.4 gap with correct paint) are allowed on
     clean art. Never weaken this: fix the check.

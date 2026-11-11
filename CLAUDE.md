@@ -9,7 +9,7 @@ Read SPEC.md before any task. It is the source of truth. If a task conflicts wit
 - Precision over recall. A false alarm is worse than a miss. When unsure, lower confidence; do not flag.
 - One format: the v0 cut folder in SPEC.md Section 4. Real formats come through adapters in animecheck/io/adapters/.
 - Every check is a class in animecheck/checks/ with run(cut) -> list[Flag], and has unit tests on tiny hand-made images plus the synthetic cut.
-- Zero flags on a clean synthetic cut is a required passing test. Never weaken it to make a check pass.
+- Zero flags at or above the 0.6 display threshold on a clean synthetic cut is a required passing test (flags below it are counted separately, SPEC 5 and 10). Never weaken it to make a check pass.
 - Labels and messages exist in Japanese and English (config.py label dictionaries). Japanese is the default in the report.
 - Python 3.11+, type hints everywhere, pydantic for all data shapes. Dependencies only: numpy, opencv-python-headless, Pillow, scikit-image, pydantic, typer, jinja2, pytest. Ask before adding anything else.
 - Run `pytest` before saying a step is done. Report which "done when" criteria pass and which fail.
