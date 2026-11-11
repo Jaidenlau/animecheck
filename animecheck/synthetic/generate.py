@@ -69,6 +69,8 @@ THIN_PX, THICK_PX = 1, 6
 CLOSE_COLOR_DE = 3.0  # collar vs shirt, CIEDE2000
 POCKET_MIN_PX = 20  # enclosed background smaller than this is not worth a mask entry
 POCKET_GROW_PX = 2
+TIP_KEEP_PX = 1  # strand outline this close to a line that is there anyway is that line, and stays
+TIP_SPECK_PX = 30  # a separate piece of line smaller than this inside an opened tip's disc is removed
 TIP_RING_PX = 2  # width of the ring around an open tip where the strand's outline and the lines under it are both drawn
 LABEL_HAIR = 5  # hair strands are painted with the hair label, so overlapping strands merge into one region
 STROKE_TRIES = 200  # attempts to place a free stroke clear of the others
@@ -448,12 +450,21 @@ def _open_tips(alpha: np.ndarray, unders: list[np.ndarray], tips: list[tuple[flo
         cv2.circle(inner, c, int(round(radius)), 1, -1)
         cv2.circle(outer, c, int(round(radius)) + TIP_RING_PX, 1, -1)
         inner_b, outer_b = inner.astype(bool), outer.astype(bool)
-        erased |= inner_b & (original > 0) & (under == 0)
+        near_under = cv2.dilate((under > 0).astype(np.uint8), np.ones((2 * TIP_KEEP_PX + 1,) * 2, np.uint8)).astype(bool)
+        erased |= inner_b & (original > 0) & ~near_under
         discs.append((outer_b, under > 0))
     alpha[erased] = 0
     for (outer_b, _), under in zip(discs, unders):
         restore = outer_b & (under > 0) & ~erased
         alpha[restore] = np.maximum(alpha, under)[restore]
+    # Opening a tip must not leave a speck of its own making: a tiny piece of line inside a disc is debris, not drawing.
+    n, comp, stats, _ = cv2.connectedComponentsWithStats((alpha > 128).astype(np.uint8), connectivity=8)  # as DUST judges
+    near_disc = np.zeros(alpha.shape, bool)
+    for outer_b, _ in discs:
+        near_disc |= outer_b
+    for i in range(1, n):
+        if stats[i, cv2.CC_STAT_AREA] < TIP_SPECK_PX and near_disc[comp == i].any():
+            alpha[cv2.dilate((comp == i).astype(np.uint8), np.ones((3, 3), np.uint8)).astype(bool)] = 0  # with its faint rim
 
 
 def _draw_strokes(alpha: np.ndarray, strokes: list[list[tuple[float, float]]], width: int) -> None:
