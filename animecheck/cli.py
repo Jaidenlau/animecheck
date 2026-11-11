@@ -64,10 +64,13 @@ def inject(
     out: Annotated[Path, typer.Option("--out", help="Output folder for the broken copy (must be empty or new).")],
     errors: Annotated[int, typer.Option(help="Number of errors to inject.")] = 20,
     seed: Annotated[int, typer.Option(help="Random seed.")] = 7,
+    max_per_drawing: Annotated[int, typer.Option("--max-per-drawing", help="Most errors one drawing may hold (3 for the synthetic cuts).")] = 3,
+    skip: Annotated[Optional[list[str]], typer.Option("--skip", help="Error code to leave out, repeatable (FLICKER, REGISTRATION and FRAME_ORDER need several drawings).")] = None,
+    dust_on_paint: Annotated[bool, typer.Option("--dust-on-paint", help="DUST on the line layer over painted areas, for cuts painted edge to edge.")] = False,
 ) -> None:
     """Copy a clean cut and break it in known ways, writing truth.json."""
     try:
-        truth = inject_errors(src, out, n_errors=errors, seed=seed)
+        truth = inject_errors(src, out, n_errors=errors, seed=seed, max_per_drawing=max_per_drawing, skip=skip or (), dust_on_paint=dust_on_paint)
     except (FileExistsError, InjectionError, ValueError) as e:
         typer.echo(str(e), err=True)
         raise typer.Exit(1) from e

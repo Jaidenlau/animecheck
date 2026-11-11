@@ -282,3 +282,74 @@ def test_the_spacing_constant_matches_the_rule() -> None:
     from animecheck.synthetic.inject import FLICKER_MIN_BETWEEN
 
     assert FLICKER_MIN_BETWEEN == 3
+
+
+# ---------------------------------------------------------------- cuts painted edge to edge (converted screenshots)
+
+def _full_frame_cut(tmp_path):  # type: ignore[no-untyped-def]
+    from animecheck.io.adapters import frame_image as fi
+    from tests.test_frame_image import screenshot
+
+    return fi.frame_to_cut(screenshot(tmp_path / "f.png", noise=2.0), tmp_path / "cut_f")
+
+
+def test_dust_needs_the_option_on_a_cut_painted_edge_to_edge(tmp_path) -> None:  # type: ignore[no-untyped-def]
+    from animecheck.checks.dust import DustCheck
+    from animecheck.synthetic.inject import InjectionError, inject_errors
+
+    src = _full_frame_cut(tmp_path)
+    only_dust = ("WRONG_COLOR", "MISSED_PAINT", "LINE_GAP", "WRONG_LAYER", "FRAME_ORDER", "REGISTRATION", "FLICKER", "TRACE_LEFT")
+    with pytest.raises(InjectionError, match="DUST"):
+        inject_errors(src, tmp_path / "a", n_errors=1, skip=only_dust)  # no empty space to put a speck in
+    truth = inject_errors(src, tmp_path / "b", n_errors=3, skip=only_dust, dust_on_paint=True)
+    assert [e.code for e in truth.errors] == ["DUST"] * 3 and all(e.plane == "line" for e in truth.errors)
+    flags = DustCheck().run(load_cut(tmp_path / "b"))
+    assert any(f.code == "DUST" for f in flags)
+
+
+def test_the_per_drawing_cap_can_be_raised_and_never_below_one(tmp_path) -> None:  # type: ignore[no-untyped-def]
+    from animecheck.synthetic.inject import InjectionError, inject_errors
+
+    src = _full_frame_cut(tmp_path)
+    skip = ("WRONG_COLOR", "MISSED_PAINT", "LINE_GAP", "WRONG_LAYER", "FRAME_ORDER", "REGISTRATION", "FLICKER", "TRACE_LEFT")  # DUST only
+    kw = dict(skip=skip, dust_on_paint=True)
+    assert len(inject_errors(src, tmp_path / "a", n_errors=3, max_per_drawing=3, **kw).errors) == 3
+    with pytest.raises(InjectionError):
+        inject_errors(src, tmp_path / "b", n_errors=4, **kw)  # the default cap is 3 per drawing
+    assert len(inject_errors(src, tmp_path / "c", n_errors=4, max_per_drawing=4, **kw).errors) == 4
+    with pytest.raises(ValueError, match="at least 1"):
+        inject_errors(src, tmp_path / "d", n_errors=1, max_per_drawing=0)
+
+
+def test_skip_rejects_unknown_codes_and_skipping_everything(tmp_path) -> None:  # type: ignore[no-untyped-def]
+    from animecheck.synthetic.inject import CODES, inject_errors
+
+    src = _full_frame_cut(tmp_path)
+    with pytest.raises(ValueError, match="NOPE"):
+        inject_errors(src, tmp_path / "a", n_errors=1, skip=("NOPE",))
+    with pytest.raises(ValueError, match="nothing to inject"):
+        inject_errors(src, tmp_path / "b", n_errors=1, skip=CODES)
+
+
+def test_defaults_are_unchanged_for_the_synthetic_cuts(tmp_path) -> None:  # type: ignore[no-untyped-def]
+    from animecheck.synthetic.generate import GenerateParams, generate_cut
+    from animecheck.synthetic.inject import MAX_PER_DRAWING, inject_errors
+
+    assert MAX_PER_DRAWING == 3
+    clean = generate_cut(tmp_path / "c", GenerateParams(seed=1, width=640, height=360, drawings=6))
+    a = inject_errors(clean, tmp_path / "a", n_errors=8, seed=7)
+    b = inject_errors(clean, tmp_path / "b", n_errors=8, seed=7, max_per_drawing=3, skip=(), dust_on_paint=False)
+    assert [(e.code, e.bbox) for e in a.errors] == [(e.code, e.bbox) for e in b.errors]
+
+
+def test_inject_command_takes_the_new_options(tmp_path) -> None:  # type: ignore[no-untyped-def]
+    from typer.testing import CliRunner
+
+    from animecheck.cli import app
+
+    src = _full_frame_cut(tmp_path)
+    res = CliRunner().invoke(app, ["inject", str(src), "--out", str(tmp_path / "o"), "--errors", "3", "--seed", "7", "--max-per-drawing", "3",
+                                   "--skip", "FLICKER", "--skip", "REGISTRATION", "--skip", "FRAME_ORDER", "--dust-on-paint"])
+    assert res.exit_code == 0, res.output
+    bad = CliRunner().invoke(app, ["inject", str(src), "--out", str(tmp_path / "o2"), "--skip", "NOPE"])
+    assert bad.exit_code == 1 and "NOPE" in bad.output

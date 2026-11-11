@@ -19,6 +19,7 @@ import csv
 import math
 import shutil
 from collections import Counter
+from collections.abc import Sequence
 from pathlib import Path
 
 import cv2
@@ -157,8 +158,10 @@ class _Workspace:
 
 
 class _Injector:
-    def __init__(self, cut: Cut, out: Path, seed: int) -> None:
+    def __init__(self, cut: Cut, out: Path, seed: int, max_per_drawing: int = MAX_PER_DRAWING, dust_on_paint: bool = False) -> None:
         self.cut = cut
+        self.max_per_drawing = max_per_drawing
+        self.dust_on_paint = dust_on_paint
         self.ws = _Workspace(cut, out)
         self.rng = np.random.default_rng(seed)
         self.palette = cut.palette
@@ -183,7 +186,7 @@ class _Injector:
         for layer in self.layers:
             for d in self.drawings[layer]:
                 key = (layer, d)
-                if key in self.reserved_all or self.counts[key] >= MAX_PER_DRAWING:
+                if key in self.reserved_all or self.counts[key] >= self.max_per_drawing:
                     continue
                 if kind in ("exclusive", "paint") and key in self.reserved_paint:
                     continue
@@ -285,9 +288,11 @@ class _Injector:
     def dust(self) -> TruthError | None:
         for key in self._candidates("line"):
             layer, d = key
-            plane = "line" if self.rng.random() < 0.5 or key in self.reserved_paint else "paint"
+            plane = "line" if self.rng.random() < 0.5 or key in self.reserved_paint or self.dust_on_paint else "paint"
             union = np.zeros(self.ws.read("line", layer, d).shape[:2], bool)
-            for p in ("line", "paint", "shadow"):
+            # dust_on_paint: a cut painted edge to edge has no empty space, so dust may sit on the line layer anywhere the line
+            # art is absent, over paint too (a paint-layer speck would merge into the opaque paint and could not be a separate mark)
+            for p in (("line",) if self.dust_on_paint else ("line", "paint", "shadow")):
                 if self.ws.has(p, layer, d):
                     union |= self.ws.read(p, layer, d)[..., 3] > 0
             size = 2 * DUST_GUARD + 1
@@ -563,8 +568,21 @@ def _allocate(n: int, codes: list[str], rng: np.random.Generator) -> dict[str, i
     return counts
 
 
-def inject_errors(src: str | Path, out: str | Path, n_errors: int = 20, seed: int = 7) -> Truth:
-    """Copy ``src`` to ``out`` and inject ``n_errors`` known errors. ``src`` is never modified."""
+def inject_errors(
+    src: str | Path, out: str | Path, n_errors: int = 20, seed: int = 7, *,
+    max_per_drawing: int = MAX_PER_DRAWING, skip: Sequence[str] = (), dust_on_paint: bool = False,
+) -> Truth:
+    """Copy ``src`` to ``out`` and inject ``n_errors`` known errors. ``src`` is never modified.
+
+    For cuts that are not a character on a transparent background (a converted screenshot is one drawing, painted edge to
+    edge): ``max_per_drawing`` raises the per-drawing cap (default 3), ``skip`` leaves codes out (FLICKER, REGISTRATION and
+    FRAME_ORDER need several drawings), and ``dust_on_paint`` lets DUST sit on the line layer over painted areas.
+    """
+    unknown = sorted(set(skip) - set(CODES))
+    if unknown:
+        raise ValueError(f"unknown error code(s) to skip: {', '.join(unknown)}; known: {', '.join(CODES)}")
+    if max_per_drawing < 1:
+        raise ValueError("max_per_drawing must be at least 1")
     src_p, out_p = Path(src), Path(out)
     cut = load_cut(src_p)
     if out_p.exists() and any(out_p.iterdir()):
@@ -573,8 +591,10 @@ def inject_errors(src: str | Path, out: str | Path, n_errors: int = 20, seed: in
         raise ValueError("output folder must be outside the source cut")
     shutil.copytree(src_p, out_p, dirs_exist_ok=True)
 
-    inj = _Injector(cut, out_p, seed)
-    codes = [c for c in CODES if not (c == "WRONG_LAYER" and (cut.meta.shadow_on_paint_layer or "shadow" not in inj.ws.planes))]
+    inj = _Injector(cut, out_p, seed, max_per_drawing, dust_on_paint)
+    codes = [c for c in CODES if c not in skip and not (c == "WRONG_LAYER" and (cut.meta.shadow_on_paint_layer or "shadow" not in inj.ws.planes))]
+    if not codes:
+        raise ValueError("every error code was skipped: nothing to inject")
     counts = _allocate(n_errors, codes, inj.rng)
     order = [c for c in PHASE1 if c in counts for _ in range(counts[c])]
     rest = [c for c in codes if c not in PHASE1 for _ in range(counts[c])]
