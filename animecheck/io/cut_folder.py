@@ -59,10 +59,13 @@ def _read_timesheet(path: Path, layers: list[str]) -> TimeSheet:
     return TimeSheet(layers=sheet_layers, rows=rows)
 
 
-def _scan_files(root: Path) -> dict[str, dict[str, dict[str, Path]]]:
+def _scan_files(
+    root: Path, folders: tuple[str, ...] = KINDS, kind_names: dict[str, str] | None = None,
+) -> dict[str, dict[str, dict[str, Path]]]:
     files: dict[str, dict[str, dict[str, Path]]] = {}
-    for kind in KINDS:
-        folder = root / kind
+    for name in folders:
+        kind = (kind_names or {}).get(name, name)
+        folder = root / name
         if not folder.is_dir():
             continue
         for p in sorted(folder.glob("*.png")):
@@ -72,14 +75,18 @@ def _scan_files(root: Path) -> dict[str, dict[str, dict[str, Path]]]:
     return files
 
 
-def load_cut(path: str | Path) -> Cut:
+def load_cut(path: str | Path, use_masks: bool = True) -> Cut:
+    """Read a cut folder. ``use_masks=False`` ignores the transparent-region masks (to see what the heuristics do alone)."""
     root = Path(path)
     if not root.is_dir():
         raise CutFormatError(f"not a folder: {root}")
     meta = CutMeta(**_read_json(root / "cut.json"))
     palette = Palette(**_read_json(root / "palette.json"))
     timesheet = _read_timesheet(root / "timesheet.csv", meta.layers)
-    return Cut(root=root, meta=meta, palette=palette, timesheet=timesheet, files=_scan_files(root))
+    files = _scan_files(root)
+    if use_masks and meta.transparent_dir:
+        files.update(_scan_files(root, (meta.transparent_dir,), kind_names={meta.transparent_dir: "transparent"}))
+    return Cut(root=root, meta=meta, palette=palette, timesheet=timesheet, files=files)
 
 
 def read_rgba(path: Path) -> np.ndarray:

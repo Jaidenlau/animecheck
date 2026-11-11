@@ -67,6 +67,8 @@ HARD_PRESETS: tuple[str, ...] = (
 )
 THIN_PX, THICK_PX = 1, 6
 CLOSE_COLOR_DE = 3.0  # collar vs shirt, CIEDE2000
+POCKET_MIN_PX = 20  # enclosed background smaller than this is not worth a mask entry
+POCKET_GROW_PX = 2
 TIP_RING_PX = 2  # width of the ring around an open tip where the strand's outline and the lines under it are both drawn
 LABEL_HAIR = 5  # hair strands are painted with the hair label, so overlapping strands merge into one region
 STROKE_TRIES = 200  # attempts to place a free stroke clear of the others
@@ -338,6 +340,23 @@ def _clean_labels(labels: np.ndarray, min_px: int = MIN_REGION_PX) -> np.ndarray
 
 # ---------------------------------------------------------------- rendering
 
+def _pockets(labels: np.ndarray) -> np.ndarray:
+    """Background (label 0) areas the figure encloses: the cel is transparent there on purpose (SPEC 4, transparent masks).
+
+    Grown by ``POCKET_GROW_PX`` so the mask also covers the anti-aliased rim along the line art.
+    """
+    n, comp, stats, _ = cv2.connectedComponentsWithStats((labels == 0).astype(np.uint8), connectivity=4)
+    h, w = labels.shape
+    out = np.zeros(labels.shape, np.uint8)
+    for i in range(1, n):
+        x, y, bw, bh, area = (int(v) for v in stats[i])
+        if x > 0 and y > 0 and x + bw < w and y + bh < h and area >= POCKET_MIN_PX:  # does not touch the border: enclosed
+            out[comp == i] = 255
+    if out.any():
+        out = cv2.dilate(out, np.ones((2 * POCKET_GROW_PX + 1,) * 2, np.uint8))
+    return out
+
+
 def _boundary(labels: np.ndarray, only_outer: bool | None) -> np.ndarray:
     """Pixels on both sides of every label change (``only_outer``: just changes against background / just the others)."""
     core = np.zeros(labels.shape, bool)
@@ -529,6 +548,7 @@ def generate_cut(out_dir: str | Path, params: GenerateParams | None = None) -> P
     labels_a = {**LABELS_A, LABELS_COLLAR: "collar"} if "close_colors" in features else LABELS_A
     layer_labels = {"A": labels_a, "B": LABELS_B, "C": LABELS_C}
 
+    masks_written = False
     for layer, hold_list in holds.items():
         count, label_parts = len(hold_list), layer_labels[layer]
         normal_lut, shadow_lut = _luts(label_parts, palette)
@@ -542,6 +562,11 @@ def generate_cut(out_dir: str | Path, params: GenerateParams | None = None) -> P
             else:
                 raw = _scarf_labels(p, geo, i, count)
             labels = _clean_labels(raw)
+            pocket = _pockets(labels)
+            if pocket.any():
+                (out / "transparent").mkdir(exist_ok=True)
+                Image.fromarray(pocket, "L").save(out / "transparent" / name)
+                masks_written = True
 
             alpha = _line_alpha(labels, width, mix="line_mix" in features)
             if extras.tips and extras.base is not None:
@@ -569,6 +594,7 @@ def generate_cut(out_dir: str | Path, params: GenerateParams | None = None) -> P
         fps=24,
         layers=layers,
         shadow_on_paint_layer=not p.shadow_layer,
+        transparent_dir="transparent" if masks_written else None,
     )
     (out / "cut.json").write_text(json.dumps(meta.model_dump()), encoding="utf-8")
     (out / "palette.json").write_text(

@@ -109,7 +109,10 @@ cut_001/
     A_0001.png
   highlight/            optional: highlight (ハイライト) layer
   key/                  optional: key drawings (原画) for reference, same naming
+  transparent/          optional: transparent-region masks, one PNG per drawing, same naming (see below)
 ```
+
+**Transparent-region masks (optional).** In anime the cel is transparent in places that line art encloses: the gap between a hair lock and a shoulder, the space between an arm and the body. `cut.json` may carry `"transparent_dir": "transparent"`. The folder then holds a mask per drawing (`A_0001.png`, white where the cel is intentionally transparent, black elsewhere; a drawing without a file has no such region). In real studios this comes from the 色指定 or from a painted reference frame, and an adapter writes it. When present it is authoritative: those pixels are never unpainted paint. The synthetic generator knows which enclosed pockets are background and always writes it.
 
 **Naming:** `<layer letter>_<drawing number 4 digits>.png`. Layer letters A, B, C are standard cel layers in anime (A is usually the main character). One drawing can be shown on several frames (held on 2s or 3s), which is why the timesheet exists.
 
@@ -163,7 +166,7 @@ We need realistic test data tonight without waiting for a studio. `animecheck ge
 
 Use Pillow's ImageDraw for shapes. Draw lines on their own transparent image; draw fills on another. Keep fills strictly inside lines by drawing fills first with the line shape eroded by half the line width, so clean cuts have no missed paint by construction.
 
-**Done when:** `animecheck check` on a clean generated cut produces zero flags. This is the most important test in the project. If clean data produces flags, the thresholds are wrong, and inspectors will hate the tool.
+**Done when:** `animecheck check` on a clean generated cut produces zero flags at or above the 0.6 display threshold (`REPORT_MIN_CONFIDENCE`). Flags below it (such as the 0.5 transparent-or-missed question of 7.2 and the 0.4 gaps of 7.4) are allowed on clean art and counted separately. This is the most important test in the project. If clean data produces flags, the thresholds are wrong, and inspectors will hate the tool.
 
 ---
 
@@ -232,6 +235,7 @@ Method:
 2. **(a) Areas enclosed with no closing.** Invert the raw line mask and label connected regions. Any region touching the image border is "outside." Everything else is an enclosed area. Inside every enclosed area, find the pixels that are transparent on the paint layer AND on the shadow layer AND on the highlight layer. Erode that unpainted mask by 1 px (so slivers along line edges vanish), label connected blobs, and keep blobs of at least 30 px. Flag each as MISSED_PAINT with the bbox of the blob (grown back by the 1 px). There is no minimum fraction of the area: a blob inside a larger painted area counts. Confidence 0.95 if the blob is the whole enclosed area, 0.75 if it is part of one.
 3. **(b) Areas enclosed only after the closing.** Close the line mask with a 5 px kernel, so a gap of up to 4 px does not make the inside of a figure read as outside, and label again. An area that is enclosed now but whose pixels belong to a region touching the border in the raw mask is enclosed only by the closing. It is either a real small gap in the line (a retake) or a narrow slit between two strokes (real characters have them, for example between an arm and the body, and they are background). Run the 7.4 detector on the line layer. Unpainted blobs (same rule as step 2) in such an area are flagged MISSED_PAINT with confidence 0.7 only if the detector found a line break within 5 px of the area's boundary. Otherwise the area is background and is skipped. Never auto-filled by Section 8, since 0.7 is below its threshold.
 4. Severity: high if the blob is over 200 px, low if under.
+5. **Transparent regions.** If the cut has a transparent-region mask for the drawing, its pixels count as covered: they are never reported. Without a mask the check cannot know whether an unpainted pocket is a hole or a background opening, so it judges by what borders it: collect the palette parts of the paint within 9 px of the blob (across the line). Exactly one part (a hole inside a shirt): MISSED_PAINT, confidence 0.95. Two or more different parts (a pocket between hair and shoulder, which is normally background showing through): confidence 0.5, below the display threshold, with the message 要確認: 背景の抜きか塗り残し (check: background opening or missed paint). No part found (nothing painted around): the confidences of steps 2 and 3 stand. Blobs from step 3 keep 0.7.
 
 False alarm guards: skip areas the palette marks as intentionally unpainted (future: `"transparent_parts"` in cut.json, e.g., glass). Skip blobs smaller than 30 px after erosion. A narrow slit with no line break is never flagged.
 
@@ -259,6 +263,8 @@ Method:
 4. Also: if closing the mask with a 5 px kernel merges two enclosed areas that were separate with a 1 px kernel, there's a gap between them; flag at the location of the difference, confidence 0.7.
 
 Guards: intentional open lines exist (hair strands, motion lines). Only flag when the gap is small relative to the surrounding line and the two ends point at each other. Expect this check to need the most tuning. It is allowed to be imperfect in v0.
+
+5. **Paint consequence.** A tapered hair tip that stops 3 to 7 px short of a body line is normal drawing, and a break only matters when the paint shows it. Look at the paint layer around the gap: a disc covering the gap (the disc) and a ring from 2 to 6 px outside it. The gap keeps its confidence (0.8 or 0.7) when the paint has a consequence: (a) paint leaks: the ring holds two or more different colours (5 px or more each) while the disc holds only one of them, so one part's paint runs across the gap into the other; or (b) an unpainted region results: at least 30% of the disc is unpainted while the ring is almost fully painted. A gap with correct, continuous paint on both sides gets confidence 0.4, below the display threshold.
 
 ### 7.5 Wrong layer check (レイヤー違い)
 
@@ -356,7 +362,7 @@ DUST          60        55     5       4             0.93       0.92
 
 **v0 targets (synthetic):** precision ≥ 0.9 and recall ≥ 0.9 for WRONG_COLOR, MISSED_PAINT, DUST, FRAME_ORDER, WRONG_LAYER, TRACE_LEFT. Best effort for LINE_GAP, REGISTRATION, FLICKER.
 
-Run eval on at least 10 generated cuts with different seeds, 20 injected errors each, so the numbers mean something. `animecheck make-evalset --seeds 10 --errors 20 --out synthetic/evalset` writes them as `cut_NNN` (clean) and `cut_NNN_broken` (injected, with `truth.json`); generation seed *i* is paired with injection seed *i* + 6. After the table, `eval` prints how many flags the clean cuts produced, which must be 0.
+Run eval on at least 10 generated cuts with different seeds, 20 injected errors each, so the numbers mean something. `animecheck make-evalset --seeds 10 --errors 20 --out synthetic/evalset` writes them as `cut_NNN` (clean) and `cut_NNN_broken` (injected, with `truth.json`); generation seed *i* is paired with injection seed *i* + 6. After the table, `eval` prints how many flags at or above the display threshold the clean cuts produced, which must be 0, and separately how many low-confidence flags they produced. `eval --no-masks` ignores the transparent-region masks, which shows what the heuristic of 7.2 step 5 does on its own; run it both ways.
 
 This harness is what you imagined as "training." It isn't training a model. It's proving the checker works and tuning thresholds. Keep it forever; every new file format and every real cut gets added to it.
 

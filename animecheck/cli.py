@@ -125,17 +125,17 @@ def check_cmd(
     typer.echo(f"Report: {html_path}  JSON: {json_path}")
 
 
-def _flags_for(folder: Path) -> list[Flag]:
-    return run_all(load_cut(folder)).flags
+def _flags_for(folder: Path, use_masks: bool = True) -> list[Flag]:
+    return run_all(load_cut(folder, use_masks=use_masks)).flags
 
 
-def _all_flags(folders: list[Path], jobs: int) -> dict[Path, list[Flag]]:
+def _all_flags(folders: list[Path], jobs: int, use_masks: bool = True) -> dict[Path, list[Flag]]:
     """Run every check on each cut. The cuts are independent, so they run in parallel (SPEC 11)."""
     workers = max(1, min(jobs or os.cpu_count() or 1, len(folders)))
     if workers == 1:
-        return {f: _flags_for(f) for f in folders}
+        return {f: _flags_for(f, use_masks) for f in folders}
     with ProcessPoolExecutor(max_workers=workers) as pool:
-        return dict(zip(folders, pool.map(_flags_for, folders)))
+        return dict(zip(folders, pool.map(_flags_for, folders, [use_masks] * len(folders))))
 
 
 @app.command("eval")
@@ -143,6 +143,7 @@ def eval_cmd(
     dir: Annotated[Path, typer.Option("--dir", help="Folder holding *_broken cuts with truth.json (and clean siblings).")],
     jobs: Annotated[int, typer.Option(help="Cuts checked in parallel; 0 uses every core, 1 runs them one by one.")] = 0,
     details: Annotated[bool, typer.Option("--details", help="Also list every false alarm and every flag on a clean cut.")] = False,
+    no_masks: Annotated[bool, typer.Option("--no-masks", help="Ignore transparent-region masks: the heuristics alone.")] = False,
 ) -> None:
     """Check every *_broken cut, score against truth.json, and print precision and recall."""
     broken = sorted(dir.glob("*_broken"))
@@ -150,7 +151,7 @@ def eval_cmd(
         typer.echo(f"no *_broken folders under {dir}", err=True)
         raise typer.Exit(1)
     clean = [p for p in sorted(dir.glob("cut_*")) if p.is_dir() and not p.name.endswith("_broken")]
-    flags = _all_flags(broken + clean, jobs)
+    flags = _all_flags(broken + clean, jobs, use_masks=not no_masks)
     typer.echo(format_table(score_folders(dir, lambda folder: flags[folder])))
     if details:
         _print_false_alarms(dir, broken, clean, flags)
@@ -158,6 +159,8 @@ def eval_cmd(
         noisy = {p.name: n for p in clean if (n := sum(f.confidence >= config.REPORT_MIN_CONFIDENCE for f in flags[p]))}
         total = sum(noisy.values())
         typer.echo(f"\nClean cuts: {total} flags across {len(clean)} cuts" + (f" {noisy}" if noisy else " (required: 0)"))
+        low = sum(1 for p in clean for f in flags[p] if f.confidence < config.REPORT_MIN_CONFIDENCE)
+        typer.echo(f"Low-confidence flags on clean cuts (below {config.REPORT_MIN_CONFIDENCE}, not shown in reports): {low}")
 
 
 def _print_false_alarms(dir: Path, broken: list[Path], clean: list[Path], flags: dict[Path, list[Flag]]) -> None:

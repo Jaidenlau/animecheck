@@ -67,6 +67,7 @@ class CutMeta(BaseModel):
     fps: int = Field(gt=0)
     layers: list[str]
     shadow_on_paint_layer: bool = False
+    transparent_dir: str | None = None  # folder of transparent-region masks, one PNG per drawing (SPEC 4); absent = none known
 
 
 class TimeSheet(BaseModel):
