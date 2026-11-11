@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from pathlib import Path
+import json
 import os
 from concurrent.futures import ProcessPoolExecutor
 from typing import Annotated, Optional
@@ -13,6 +14,7 @@ from animecheck import config
 from animecheck.checks.runner import run_all
 from animecheck.eval.score import format_table, score_folders
 from animecheck.fixes.apply import fix_cut
+from animecheck.io.adapters import palette_image as pimg
 from animecheck.io.cut_folder import CutFormatError, load_cut
 from animecheck.report.html import write_html
 from animecheck.report.json_out import report_to_json
@@ -188,3 +190,86 @@ def serve_cmd(
     if open_browser:
         threading.Timer(0.8, webbrowser.open, [url]).start()
     uvicorn.run(create_app(start_dir=start), host="127.0.0.1", port=port, log_level="warning")
+
+
+def _chip(rgb: tuple[int, int, int]) -> str:
+    """A small block of the colour when writing to a real terminal, else nothing."""
+    import sys
+
+    return "\x1b[48;2;{};{};{}m  \x1b[0m ".format(*rgb) if sys.stdout.isatty() else ""
+
+
+def _ask_color(label: str, default: tuple[int, int, int]) -> tuple[int, int, int]:
+    while True:
+        raw = typer.prompt(label, default=pimg.hex_of(default))
+        try:
+            return pimg.parse_color(raw)
+        except pimg.PaletteImageError as e:
+            typer.echo(str(e), err=True)
+
+
+@app.command("palette-from-image")
+def palette_from_image_cmd(
+    image: Annotated[Path, typer.Argument(help="Colour model image (PNG) with flat colour swatches.")],
+    out: Annotated[Path, typer.Option("--out", help="palette.json to write.")] = Path("palette.json"),
+    layout: Annotated[str, typer.Option(help="'rows': one part per row, left to right normal, shadow, highlight. 'columns': one part per column, top to bottom.")] = "rows",
+    min_area: Annotated[int, typer.Option(help="Smallest swatch in pixels.")] = pimg.MIN_AREA_DEFAULT,
+    character: Annotated[Optional[str], typer.Option(help="Character name; asked if not given.")] = None,
+    line_color: Annotated[Optional[str], typer.Option(help="Line colour as r,g,b or #RRGGBB; asked if not given.")] = None,
+    tolerance: Annotated[float, typer.Option(help="Colour tolerance (delta E) written to palette.json.")] = config.DEFAULT_TOLERANCE_DELTA_E,
+    force: Annotated[bool, typer.Option("--force", help="Overwrite an existing palette.json.")] = False,
+) -> None:
+    """Find the swatches in a colour model image and write palette.json, asking you to name each part."""
+    if out.exists() and not force:
+        typer.echo(f"{out} already exists; use --force to overwrite it", err=True)
+        raise typer.Exit(1)
+    try:
+        rows = pimg.group_parts(pimg.find_swatches(pimg.load_rgba(image), min_area), layout)
+    except pimg.PaletteImageError as e:
+        typer.echo(str(e), err=True)
+        raise typer.Exit(1) from e
+    if not rows:
+        typer.echo(
+            f"No flat colour swatches found in {image}. Swatches must be single-colour regions of at least "
+            f"{min_area} px (a PNG, not a JPEG); try --min-area with a smaller number.", err=True)
+        raise typer.Exit(1)
+    too_big = [i + 1 for i, r in enumerate(rows) if len(r) > pimg.MAX_PER_PART]
+    if too_big:
+        typer.echo(f"{'Row' if layout == 'rows' else 'Column'} {too_big[0]} has {len(rows[too_big[0] - 1])} swatches; "
+                   f"a part has at most {pimg.MAX_PER_PART} (normal, shadow, highlight). Check --layout.", err=True)
+        raise typer.Exit(1)
+
+    unit = "row" if layout == "rows" else "column"
+    typer.echo(f"Found {sum(len(r) for r in rows)} swatches in {len(rows)} {unit}s. Each {unit} is one part: "
+               f"{', '.join(pimg.SLOTS)} in that order.\n")
+    name_of_character = character or typer.prompt("Character name", default=image.stem)
+    taken: set[str] = set()
+    parts: list[tuple[str, str, list[pimg.Swatch]]] = []
+    for i, row in enumerate(rows, start=1):
+        typer.echo(f"{unit.capitalize()} {i}:")
+        for slot, sw in zip(pimg.SLOTS, row):
+            x, y, _, _ = sw.bbox
+            typer.echo(f"  {_chip(sw.rgb)}{slot:<9} RGB{sw.rgb}  {pimg.hex_of(sw.rgb)}  at ({x}, {y})")
+        while True:
+            name = typer.prompt("  Part name (blank to skip)", default="", show_default=False).strip()
+            if not name:
+                break
+            if name.lower() in taken:
+                typer.echo(f"  {name!r} is already used; pick another name", err=True)
+                continue
+            break
+        if not name:
+            typer.echo("  skipped\n")
+            continue
+        taken.add(name.lower())
+        name_ja = typer.prompt("  Japanese name (name_ja)", default=name).strip() or name
+        parts.append((name, name_ja, row))
+        typer.echo("")
+    line = pimg.parse_color(line_color) if line_color else _ask_color("Line colour", pimg.DEFAULT_LINE_COLOR)
+    try:
+        palette = pimg.build_palette(parts, character=name_of_character, line_color=line, tolerance_delta_e=tolerance)
+    except pimg.PaletteImageError as e:
+        typer.echo(str(e), err=True)
+        raise typer.Exit(1) from e
+    out.write_text(json.dumps(palette.model_dump(mode="json"), ensure_ascii=False, indent=2), encoding="utf-8")
+    typer.echo(f"Wrote {out}: {len(palette.parts)} parts for {palette.character!r}. Check it before using it on a real cut.")
