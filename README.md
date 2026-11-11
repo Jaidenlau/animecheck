@@ -1,0 +1,144 @@
+# AnimeCheck
+
+AnimeCheck is a program for people who finish anime. When a studio paints a cut (one shot), someone has to look through every painted frame for mistakes: a colour that does not match the colour model, a patch left unpainted, a stray speck of dust, a drawing numbered wrongly on the timing sheet. AnimeCheck does that first pass for you. You point it at a folder holding one cut and, in a few seconds, it writes a single report page that lists each mistake it found, which drawing and frames it is on, how sure it is, and a picture of the frame with the problem boxed. It runs only on your own computer, sends nothing anywhere, never changes your files, and never draws or paints. It only points at problems, and for two safe cases (a speck of dust, and an empty patch fully enclosed by lines and bordered by exactly one colour from the colour model) it can write a corrected copy into a new folder.
+
+## Install
+
+Python 3.11 or newer.
+
+```
+python3.11 -m venv .venv
+source .venv/bin/activate
+pip install -e ".[dev]"
+```
+
+Dependencies are numpy, opencv-python-headless, Pillow, scikit-image, pydantic, typer, jinja2 (and pytest for development). Nothing in the program makes a network call.
+
+## The five commands
+
+### 1. `generate`: make a clean test cut
+
+```
+animecheck generate --out synthetic/cut_001 --seed 1
+```
+
+Draws a simple animated character and a bouncing ball with code: 24 frames, held on 2s (layer A, 12 drawings) and 3s (layer B, 8 drawings), at 1920x1080, with line, paint and shadow layers. It also writes an empty `truth.json`. Options: `--seed`, `--width`, `--height`, `--drawings`, `--line-width`, `--no-shadow-layer`, `--cut-id`. Takes about 3 seconds.
+
+### 2. `inject`: break it in known ways
+
+```
+animecheck inject synthetic/cut_001 --errors 20 --seed 7 --out synthetic/cut_001_broken
+```
+
+Copies the clean cut and injects errors of nine kinds (wrong colour, missed paint, dust, line gap, wrong layer, frame order, registration shift, flicker, leftover trace line), writing `truth.json` with every one. The original is never modified. Defaults: 20 errors, seed 7.
+
+### 3. `check`: find the mistakes
+
+```
+animecheck check synthetic/cut_001_broken --out report.html
+```
+
+Runs every check and writes `report.html` plus `report.json` next to it. Prints a one-line summary, for example `28 problems found: 7 high, 19 medium, 2 low`. A full-size cut of 20 drawings takes about 6 seconds. Open `report.html` in any browser.
+
+### 4. `fix`: write a corrected copy
+
+```
+animecheck fix synthetic/cut_001_broken --out synthetic/cut_001_fixed
+```
+
+Applies only two deterministic fixes, into a new folder, and records every change in `fixes.json`:
+
+* **Dust removal.** Specks flagged with confidence 0.9 or more are made transparent.
+* **Fill missed paint.** An unpainted patch fully enclosed by lines, bordered on all sides by exactly one colour from the colour model, is filled with that colour. If the border touches two colours, or the patch is only part of a painted area, nothing is filled and the flag stays for a person.
+
+Nothing else is ever fixed. Line gaps, wrong colours and shifted frames need a human. The output folder must be new or empty and outside the original.
+
+### 5. `eval`: prove the checker works
+
+```
+animecheck make-evalset --seeds 10 --errors 20 --out synthetic/evalset
+animecheck eval --dir synthetic/evalset
+```
+
+`make-evalset` writes 10 clean cuts and 10 broken versions (`cut_NNN` and `cut_NNN_broken`). `eval` checks every cut in parallel (`--jobs 1` runs them one by one), compares each `*_broken` cut with its `truth.json`, and prints precision and recall per kind of mistake. It also counts the flags raised on the clean cuts, which must be zero. On a 12-core laptop it takes about 26 seconds.
+
+## What the report shows
+
+`report.html` is one file that works offline (about 400 KB with the pictures built in). It opens in Japanese; the language button at the top switches the whole page between Japanese and English.
+
+1. **Header.** Cut id, number of frames and drawings, time taken, version, date.
+2. **Summary.** The count of problems by severity in one sentence, with a rough fix-time estimate (5 minutes per high, 2 per medium, 1 per low, labelled as rough).
+3. **Flag list,** sorted by severity and then by frame. Each row has a thumbnail with a **magenta box** around the problem, the severity (要リテイク high, 要修正 medium, 確認推奨 low), the kind of mistake, the drawing and frames (for example `A_0004 · 7〜8コマ`), what was found (検出), what it should be (本来), and how sure the check is: 確実 (0.9 or more), おそらく (0.7 to 0.9) or 要確認 (0.6 to 0.7).
+4. **Click a row** to open the full-size frame with the box drawn on it.
+5. **Low-confidence section,** collapsed. Anything below 0.6 goes here instead of the main list.
+6. **Footer.** "AnimeCheck checks, it never draws. 検査のみ、描画はしません。"
+
+`report.json` holds the same flags as structured data.
+
+## What it checks
+
+| Kind | Japanese | What it looks for |
+|---|---|---|
+| WRONG_COLOR | 色違い | A painted region whose colour is not in the colour model |
+| MISSED_PAINT | 塗り残し | Unpainted patches inside areas enclosed by lines |
+| DUST | ゴミ | Small stray specks away from the line art |
+| LINE_GAP | 線切れ | A break in a line, two stroke ends pointing at each other |
+| WRONG_LAYER | レイヤー違い | A shadow colour on the paint layer, or a normal colour on the shadow layer |
+| FRAME_ORDER | 番号違い | Drawings on disk that do not match the timing sheet: missing, unlisted, duplicate, identical, or numbers out of order |
+| REGISTRATION | ズレ | A drawing that jumps off the path its neighbours give it, with the next drawing jumping back |
+| FLICKER | ちらつき | A part that changes colour on one or two drawings and changes back |
+| TRACE_LEFT | 色トレス残り | A leftover red, blue or green trace line |
+
+A false alarm costs more than a miss, because inspectors stop trusting a tool that cries wolf. When a check is unsure it lowers its confidence or stays silent.
+
+## How well it works
+
+Measured on the synthetic evaluation set (10 cuts, 200 injected errors, seeds 1 to 10):
+
+```
+code          injected  found  missed  false_alarms  precision  recall
+WRONG_COLOR         20     20       0             0       1.00    1.00
+MISSED_PAINT        22     21       1             0       1.00    0.95
+DUST                22     22       0             0       1.00    1.00
+LINE_GAP            21     18       3             0       1.00    0.86
+WRONG_LAYER         22     21       1             0       1.00    0.95
+FRAME_ORDER         23     23       0             0       1.00    1.00
+REGISTRATION        22      4      18             0       1.00    0.18
+FLICKER             25     23       2             0       1.00    0.92
+TRACE_LEFT          23     23       0             0       1.00    1.00
+
+Clean cuts: 0 flags across 10 cuts (required: 0)
+```
+
+These are synthetic cuts, so they show the checks work, not that they work on your studio's files yet. LINE_GAP and REGISTRATION are best effort in this version. REGISTRATION in particular cannot see shifts on the first or last drawings or on a bouncing object's vertical motion, so it finds few; what it does flag is right. Real studio formats arrive through adapters (see `SPEC.md`).
+
+## The cut folder format
+
+One simple folder per cut. Real formats are converted into this by adapters, so every check understands only one format.
+
+```
+cut_001/
+  cut.json        cut id, frame size, fps, layers
+  palette.json    the colour model: normal, shadow and highlight colours per part
+  timesheet.csv   which drawing shows on which frame
+  line/           A_0001.png ...  transparent background, dark lines
+  paint/          flat paint, one PNG per drawing
+  shadow/         optional shadow layer
+```
+
+`examples/cut_001` is a tiny hand-made example. The full definition is in `SPEC.md`, Section 4.
+
+## Rules
+
+* **Local only.** No network calls, no telemetry, no cloud.
+* **Never overwrites originals.** Every output goes to a new folder.
+* **Never draws.** Checks flag. The only fixes are the two above, and they are deterministic.
+* **Zero flags on a clean cut** is a required test, never weakened to make a check pass.
+
+## Development
+
+```
+pytest
+```
+
+`SPEC.md` is the source of truth for the checks, thresholds and formats. If it and the code disagree, change the spec first. The Japanese labels in the report should be reviewed by a native speaker before a studio sees them.
