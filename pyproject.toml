@@ -19,6 +19,8 @@ dependencies = [
 
 [project.optional-dependencies]
 dev = ["pytest"]
+# Local web UI (`animecheck serve`). Neither package makes outbound network calls; the server binds 127.0.0.1 only.
+web = ["fastapi", "uvicorn"]
 
 [project.scripts]
 animecheck = "animecheck.cli:app"

@@ -164,3 +164,27 @@ def fix_cmd(
         typer.echo(str(e), err=True)
         raise typer.Exit(1) from e
     typer.echo(f"{len(log.fixes)} fixes applied, {len(log.unfixed)} left as flags for a person. Wrote {out} (see fixes.json)")
+
+
+@app.command("serve")
+def serve_cmd(
+    port: Annotated[int, typer.Option(help="Port on 127.0.0.1.")] = 8765,
+    start: Annotated[Path, typer.Option("--start", help="Folder the picker opens in.")] = Path("."),
+    open_browser: Annotated[bool, typer.Option("--open/--no-open", help="Open the page in your browser.")] = True,
+) -> None:
+    """Start the local web UI. It listens on 127.0.0.1 only and never connects out."""
+    try:
+        import uvicorn
+
+        from animecheck.web.app import create_app
+    except ImportError as e:
+        typer.echo('The web UI needs its optional packages: pip install -e ".[web]"', err=True)
+        raise typer.Exit(1) from e
+    import threading
+    import webbrowser
+
+    url = f"http://127.0.0.1:{port}/"
+    typer.echo(f"AnimeCheck web UI on {url} (this computer only). Press Ctrl+C to stop.")
+    if open_browser:
+        threading.Timer(0.8, webbrowser.open, [url]).start()
+    uvicorn.run(create_app(start_dir=start), host="127.0.0.1", port=port, log_level="warning")
