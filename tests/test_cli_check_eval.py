@@ -51,3 +51,26 @@ def test_eval_prints_the_table_and_clean_cut_line(evalset: Path) -> None:
 
 def test_eval_without_broken_folders_fails(tmp_path: Path) -> None:
     assert CliRunner().invoke(app, ["eval", "--dir", str(tmp_path)]).exit_code == 1
+
+
+def test_eval_gives_the_same_table_in_parallel_and_one_by_one(evalset: Path) -> None:
+    serial = CliRunner().invoke(app, ["eval", "--dir", str(evalset), "--jobs", "1"])
+    parallel = CliRunner().invoke(app, ["eval", "--dir", str(evalset), "--jobs", "2"])
+    assert serial.exit_code == 0 and parallel.exit_code == 0, (serial.output, parallel.output)
+    assert serial.output == parallel.output
+
+
+def test_fix_writes_a_new_folder_and_leaves_the_original_alone(evalset: Path, tmp_path: Path) -> None:
+    import hashlib
+
+    def digest(root: Path) -> dict[str, str]:
+        return {str(p.relative_to(root)): hashlib.sha256(p.read_bytes()).hexdigest() for p in sorted(root.rglob("*")) if p.is_file()}
+
+    src, out = evalset / "cut_001_broken", tmp_path / "fixed"
+    before = digest(src)
+    res = CliRunner().invoke(app, ["fix", str(src), "--out", str(out)])
+    assert res.exit_code == 0, res.output
+    assert "fixes applied" in res.output and (out / "fixes.json").is_file()
+    assert digest(src) == before
+    assert CliRunner().invoke(app, ["fix", str(src), "--out", str(out)]).exit_code == 1  # will not overwrite
+    assert CliRunner().invoke(app, ["fix", str(src), "--out", str(src / "inside")]).exit_code == 1

@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 from pathlib import Path
+import os
+from concurrent.futures import ProcessPoolExecutor
 from typing import Annotated, Optional
 
 import typer
@@ -10,6 +12,7 @@ import typer
 from animecheck import config
 from animecheck.checks.runner import run_all
 from animecheck.eval.score import format_table, score_folders
+from animecheck.fixes.apply import fix_cut
 from animecheck.io.cut_folder import CutFormatError, load_cut
 from animecheck.report.html import write_html
 from animecheck.report.json_out import report_to_json
@@ -121,18 +124,43 @@ def _flags_for(folder: Path) -> list[Flag]:
     return run_all(load_cut(folder)).flags
 
 
+def _all_flags(folders: list[Path], jobs: int) -> dict[Path, list[Flag]]:
+    """Run every check on each cut. The cuts are independent, so they run in parallel (SPEC 11)."""
+    workers = max(1, min(jobs or os.cpu_count() or 1, len(folders)))
+    if workers == 1:
+        return {f: _flags_for(f) for f in folders}
+    with ProcessPoolExecutor(max_workers=workers) as pool:
+        return dict(zip(folders, pool.map(_flags_for, folders)))
+
+
 @app.command("eval")
 def eval_cmd(
     dir: Annotated[Path, typer.Option("--dir", help="Folder holding *_broken cuts with truth.json (and clean siblings).")],
+    jobs: Annotated[int, typer.Option(help="Cuts checked in parallel; 0 uses every core, 1 runs them one by one.")] = 0,
 ) -> None:
     """Check every *_broken cut, score against truth.json, and print precision and recall."""
     broken = sorted(dir.glob("*_broken"))
     if not broken:
         typer.echo(f"no *_broken folders under {dir}", err=True)
         raise typer.Exit(1)
-    typer.echo(format_table(score_folders(dir, _flags_for)))
     clean = [p for p in sorted(dir.glob("cut_*")) if p.is_dir() and not p.name.endswith("_broken")]
+    flags = _all_flags(broken + clean, jobs)
+    typer.echo(format_table(score_folders(dir, lambda folder: flags[folder])))
     if clean:
-        noisy = {p.name: n for p in clean if (n := sum(f.confidence >= config.REPORT_MIN_CONFIDENCE for f in _flags_for(p)))}
+        noisy = {p.name: n for p in clean if (n := sum(f.confidence >= config.REPORT_MIN_CONFIDENCE for f in flags[p]))}
         total = sum(noisy.values())
         typer.echo(f"\nClean cuts: {total} flags across {len(clean)} cuts" + (f" {noisy}" if noisy else " (required: 0)"))
+
+
+@app.command("fix")
+def fix_cmd(
+    cut: Annotated[Path, typer.Argument(help="Cut folder to fix (never modified).")],
+    out: Annotated[Path, typer.Option("--out", help="New folder for the fixed copy and fixes.json.")],
+) -> None:
+    """Apply the two safe fixes (dust removal, fill missed paint) to a copy of the cut."""
+    try:
+        log = fix_cut(cut, out)
+    except (CutFormatError, ValueError) as e:
+        typer.echo(str(e), err=True)
+        raise typer.Exit(1) from e
+    typer.echo(f"{len(log.fixes)} fixes applied, {len(log.unfixed)} left as flags for a person. Wrote {out} (see fixes.json)")
