@@ -123,6 +123,8 @@ class FrameOrderCheck(Check):
     def _identical(self, cut: Cut, layer: str) -> list[Flag]:
         seen: dict[str, str] = {}
         out: list[Flag] = []
+        if cut.is_skipped(layer):
+            return out  # comparing pixels is a paint/line check; the numbering rules above still apply to every layer
         for d in cut.drawings_on_disk("line", layer):
             img = rg.load(cut, "line", layer, d)
             assert img is not None

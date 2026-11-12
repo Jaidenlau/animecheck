@@ -23,7 +23,7 @@ from pydantic import BaseModel, Field
 from animecheck.io.adapters.psd import PsdImportError, StudioProfile, convert_psds
 from animecheck.io.adapters.xdts import XdtsError, parse_xdts, timesheet_csv
 from animecheck.io.cut_folder import CutFormatError, load_cut
-from animecheck.schemas import CutMeta, Palette
+from animecheck.schemas import CutMeta, Palette, SkipNote
 
 
 class DeliveryError(ValueError):
@@ -104,6 +104,8 @@ def import_delivery(
         meta = CutMeta(
             cut_id=cut_id or header_cut or src.resolve().name, width=converted.size[0], height=converted.size[1],
             fps=fps, layers=layers, shadow_on_paint_layer=shadow_on_paint_layer,
+            skip_layers=profile.skip_layers,  # the studio's own list travels with the cut; None keeps the default in config.py
+            skipped_layers=[SkipNote(name=n, pattern=p) for n, p in converted.skipped_layers],  # listed in the report, not imported
         )
         (work / "cut.json").write_text(meta.model_dump_json(), encoding="utf-8")
         (work / "palette.json").write_text(palette.model_dump_json(indent=2), encoding="utf-8")

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from animecheck import config
+from animecheck.layers import all_skipped
 from animecheck.schemas import Cut, Flag, Report
 
 
@@ -16,6 +17,7 @@ def build_report(cut: Cut, flags: list[Flag], seconds: float, created: str) -> R
         frame_count=len(cut.timesheet.frames),
         drawing_count=len(drawings),
         flags=flags,
+        skipped_layers=all_skipped(cut.skipped, cut.meta.skipped_layers),
     )
 
 

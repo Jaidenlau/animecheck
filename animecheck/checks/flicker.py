@@ -64,6 +64,8 @@ class FlickerCheck(Check):
         tol = cut.palette.tolerance_delta_e
         nearest = rg.make_nearest(entries)
         for layer in cut.timesheet.layers:
+            if cut.is_skipped(layer):
+                continue
             seq = self._sequence(cut, layer)
             labelled: list[list[tuple[rg.Region, Label]]] = []
             for d in seq:

@@ -378,3 +378,27 @@ def test_the_page_script_is_valid_javascript(srv, tmp_path: Path) -> None:  # ty
     (tmp_path / "page.js").write_text("\n".join(re.findall(r"<script>(.*?)</script>", html, re.S)), encoding="utf-8")
     done = subprocess.run([node, "--check", str(tmp_path / "page.js")], capture_output=True, text=True)
     assert done.returncode == 0, done.stderr
+
+
+# ---------------------------------------------------------------- layers that are not checked
+
+def test_check_tells_the_page_which_layers_were_not_checked_and_why(srv) -> None:  # type: ignore[no-untyped-def]
+    import shutil
+
+    cut = srv.root / "cut_fx"
+    shutil.copytree(srv.root / "cut_001_broken", cut)
+    meta = json.loads((cut / "cut.json").read_text(encoding="utf-8"))
+    meta["layer_names"] = {"B": "特効"}
+    (cut / "cut.json").write_text(json.dumps(meta, ensure_ascii=False), encoding="utf-8")
+    status, data, _ = call(srv, "POST", "/api/check", {"path": str(cut)})
+    assert status == 200
+    (skipped,) = data["skipped_layers"]
+    assert (skipped["layer"], skipped["name"]) == ("B", "特効") and skipped["reason_ja"] and skipped["reason_en"]
+    assert not [f for f in data["flags"] if f["layer"] == "B" and f["code"] != "FRAME_ORDER"]
+    assert "未検査レイヤー" in data["html"] and "Not checked" in data["html"]
+    plain = call(srv, "POST", "/api/check", {"path": str(srv.root / "cut_001_broken")})[1]
+    assert plain["skipped_layers"] == []
+
+
+def test_the_page_shows_the_not_checked_group_in_both_languages() -> None:
+    assert "skipped_layers" in PAGE and 'skipped:"Not checked"' in PAGE and 'skipped:"未検査レイヤー"' in PAGE

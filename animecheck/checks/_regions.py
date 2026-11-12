@@ -22,6 +22,8 @@ def line_mask(line_rgba: np.ndarray) -> np.ndarray:
 def iter_drawings(cut: Cut, kind: str) -> Iterator[tuple[str, str]]:
     """(layer, drawing) for every file of this kind on disk, in layer then number order."""
     for layer in sorted(cut.files.get(kind, {})):
+        if cut.is_skipped(layer):
+            continue  # an effect, camera or background layer: not checked as paint (SPEC 4); the report says so
         for drawing in cut.drawings_on_disk(kind, layer):
             yield layer, drawing
 

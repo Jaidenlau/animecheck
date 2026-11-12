@@ -120,6 +120,10 @@ h1, h2, h3 { font-family:var(--serif); font-weight:400; margin:0; }
 .f .fb button .sub { margin-left:5px; opacity:.7; }
 details.lowbox > summary { cursor:pointer; padding:10px 20px; border-top:1px solid var(--ink); border-bottom:1px solid var(--ink); font:19px var(--serif); background:var(--paper2); }
 .fnone { padding:28px 20px; color:var(--mute); }
+.skipbox { border-top:1px solid var(--ink); }
+.skipbox > h3 { font-size:19px; padding:8px 20px 6px; background:var(--paper2); border-bottom:1px solid var(--ink); }
+.skipbox .s { padding:9px 20px 10px; border-bottom:1px solid var(--soft); }
+.skipbox .s b { margin-right:8px; } .skipbox .s .why { display:block; color:var(--mute); font-size:13px; margin-top:2px; overflow-wrap:anywhere; }
 .fnone h3 { font-size:26px; color:var(--ink); margin-bottom:4px; }
 .hint { border-top:1px solid var(--ink); padding:8px 20px; color:var(--mute); font-size:12px; }
 kbd { font:12px var(--sans); border:1px solid var(--ink); padding:0 5px; }
@@ -197,7 +201,7 @@ const T = {
     pickTitle:"Open a cut", go:"Go", up:"Up", checkHere:"Check this folder", cutTag:"cut", noFolders:"No folders here", here:"Current folder: {p}",
     emptyTitle:"No cut open", emptyBody:"Open a cut folder to see its frames and flags.", checking:"Checking…", fixing:"Fixing…", loading:"Loading…",
     summary:"{n} flags — {h} high, {m} medium, {l} low · {s}s", summaryNone:"No flags · {s}s", lowconf:" · {n} low confidence",
-    frame:"Frame {n} of {t}", noFrame:"No frame", drawing:"{layer}_{d}", flags:"Flags", flagCount:"{n} shown",
+    frame:"Frame {n} of {t}", noFrame:"No frame", drawing:"{layer}_{d}", flags:"Flags", flagCount:"{n} shown", skipped:"Not checked",
     high:"Retake", medium:"Fix", low:"Review", lowbox:"Low confidence ({n})", noflags:"No flags", noflagsBody:"Nothing at or above the display threshold.",
     correct:"Correct", falseAlarm:"False alarm", frameShort:"F{n}", frameNone:"—",
     hint:"<kbd>↑</kbd><kbd>↓</kbd> or <kbd>←</kbd><kbd>→</kbd> next flag · <kbd>Shift</kbd>+arrows next frame",
@@ -209,7 +213,7 @@ const T = {
     pickTitle:"カットを開く", go:"移動", up:"上へ", checkHere:"このフォルダを検査", cutTag:"カット", noFolders:"フォルダがありません", here:"現在のフォルダ: {p}",
     emptyTitle:"カットが開かれていません", emptyBody:"カットのフォルダを開くと、コマと指摘が表示されます。", checking:"検査中…", fixing:"修正中…", loading:"読み込み中…",
     summary:"指摘{n}件 — 要リテイク{h}・要修正{m}・確認推奨{l} · {s}秒", summaryNone:"指摘なし · {s}秒", lowconf:" · 低信頼度{n}件",
-    frame:"{n} / {t} コマ", noFrame:"コマなし", drawing:"{layer}_{d}", flags:"指摘", flagCount:"{n}件",
+    frame:"{n} / {t} コマ", noFrame:"コマなし", drawing:"{layer}_{d}", flags:"指摘", flagCount:"{n}件", skipped:"未検査レイヤー",
     high:"要リテイク", medium:"要修正", low:"確認推奨", lowbox:"低信頼度（{n}）", noflags:"指摘なし", noflagsBody:"表示基準以上の指摘はありません。",
     correct:"正しい", falseAlarm:"誤検出", frameShort:"{n}コマ", frameNone:"—",
     hint:"<kbd>↑</kbd><kbd>↓</kbd> または <kbd>←</kbd><kbd>→</kbd> で次の指摘 · <kbd>Shift</kbd>+矢印で次のコマ",
@@ -354,6 +358,13 @@ function renderFlags() {
     const grp = h("section", { class: "grp low" });
     for (const f of low) grp.append(flagRow(f));
     box.append(grp); list.append(box);
+  }
+  if (S.cut.skipped_layers && S.cut.skipped_layers.length) {  // nothing is silently ignored: say which layers were not checked, and why
+    const box = h("section", { class: "skipbox" }, h("h3", { text: t("skipped") }));
+    for (const s of S.cut.skipped_layers) {
+      box.append(h("div", { class: "s" }, h("b", { text: (s.layer ? s.layer + " · " : "") + s.name }), h("span", { class: "why", text: lang === "ja" ? s.reason_ja : s.reason_en })));
+    }
+    list.append(box);
   }
   const cur = list.querySelector(".f.sel"); if (cur) cur.scrollIntoView({ block: "nearest" });
 }

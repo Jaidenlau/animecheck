@@ -108,7 +108,7 @@ def render_html(cut: Cut, report: Report, feedback: bool = False, verdicts: dict
     ui = {k: _pair(config.UI_LABELS, k) for k in config.UI_LABELS["ja"]}
     out = template.render(
         report=report, ui=ui, summary=summary, rows=main, low_rows=low, image_css=image_css, width=width, height=height,
-        feedback=feedback
+        feedback=feedback, skipped=report.skipped_layers
     )
     return out.lstrip()
 

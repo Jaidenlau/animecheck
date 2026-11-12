@@ -205,6 +205,22 @@ FLICKER_STAYED_CONFIDENCE: float = 0.5  # below REPORT_MIN_CONFIDENCE: low-confi
 # Rough fix time per problem, in minutes (SPEC 9.2). Labelled "rough" in the report.
 FIX_MINUTES: dict[str, int] = {"high": 5, "medium": 2, "low": 1}
 
+# Layers that carry effects, camera work or backgrounds, not character paint (SPEC 4, "Layers that are not checked"). A layer whose
+# name matches one of these is not checked as paint; the report lists it under 未検査レイヤー / Not checked, so nothing is silently
+# ignored. A studio replaces the list with "skip_layers" in studio_profile.json (or cut.json). Matching: case-insensitive, full-width
+# letters count as ASCII; an entry of ASCII letters and digits matches a whole word of the name, with optional trailing digits
+# (BG, BG01, A_fx2, "effect layer"; not "background", not "fxcloud"); any other entry (Japanese) matches anywhere in the name.
+SKIP_LAYER_NAMES: tuple[str, ...] = ("特効", "エフェクト", "effect", "fx", "撮影", "撮影処理", "BG", "背景")
+SKIP_REASON: dict[str, str] = {
+    "ja": "レイヤー名「{name}」が未検査リストの「{pattern}」に一致するため、塗りと線のピクセル検査は行っていません（番号の検査は行っています）。",
+    "en": "The layer name '{name}' matches the not-checked list entry '{pattern}', so paint and line pixel checks were not run "
+          "(numbering is still checked).",
+}
+SKIP_REASON_PSD: dict[str, str] = {
+    "ja": "PSDのレイヤー「{name}」が未検査リストの「{pattern}」に一致するため、取り込まず、検査していません。",
+    "en": "The PSD layer '{name}' matches the not-checked list entry '{pattern}', so it was not imported and is not checked.",
+}
+
 UI_LABELS: dict[str, dict[str, str]] = {
     "ja": {
         "fb_correct": "正しい",
@@ -221,6 +237,9 @@ UI_LABELS: dict[str, dict[str, str]] = {
         "flags": "検出一覧",
         "low_confidence": "低信頼度（任意で確認）",
         "none": "問題は見つかりませんでした。",
+        "skipped": "未検査レイヤー",
+        "skipped_layer": "レイヤー",
+        "skipped_reason": "理由",
         "found": "検出",
         "expected": "本来",
         "frame_unit": "コマ",
@@ -243,6 +262,9 @@ UI_LABELS: dict[str, dict[str, str]] = {
         "flags": "Flags",
         "low_confidence": "Low confidence (review if you like)",
         "none": "No problems found.",
+        "skipped": "Not checked",
+        "skipped_layer": "Layer",
+        "skipped_reason": "Reason",
         "found": "Found",
         "expected": "Expected",
         "frame_unit": "frames",

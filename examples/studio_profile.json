@@ -9,5 +9,6 @@
     {"match": "^(ハイライト|highlight|hilite)$", "kind": "highlight"}
   ],
   "ignore": ["^(背景|background|下絵|メモ|memo|guide)$"],
-  "skip_hidden": true
+  "skip_hidden": true,
+  "skip_layers": ["特効", "エフェクト", "effect", "fx", "撮影", "撮影処理", "BG", "背景"]
 }

@@ -153,6 +153,8 @@ class RegistrationCheck(Check):
     def run(self, cut: Cut) -> list[Flag]:
         flags: list[Flag] = []
         for layer in cut.timesheet.layers:
+            if cut.is_skipped(layer):
+                continue
             seq = track_order(cut, layer)
             n = len(seq)
             if n < config.REG_MIN_DRAWINGS:

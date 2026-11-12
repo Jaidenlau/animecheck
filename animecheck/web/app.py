@@ -177,6 +177,7 @@ def create_app(token: str | None = None, start_dir: str | Path | None = None, de
             "height": cut.meta.height,
             "frames": cut.timesheet.frames,
             "flags": [_flag_json(f, saved) for f in sorted(report.flags, key=_flag_order)],
+            "skipped_layers": [s.model_dump() for s in report.skipped_layers],
             "html": render_html(cut, report, feedback=True, verdicts=saved),
             "summary": {
                 "total": len(shown),

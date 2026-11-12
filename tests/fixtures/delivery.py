@@ -58,8 +58,10 @@ def xdts_text(sheet: TimeSheet, *, cut: str = "001") -> str:
     return IDENTIFIER + "\n" + json.dumps(doc)
 
 
-def write_delivery(cut_dir: Path, dst: Path, *, palette: str = "json") -> Path:
-    """PSD per drawing, one .xdts, studio_profile.json, and the colour model as palette.json or model.png."""
+def write_delivery(cut_dir: Path, dst: Path, *, palette: str = "json", extra_layers: tuple[str, ...] = ()) -> Path:
+    """PSD per drawing, one .xdts, studio_profile.json, and the colour model as palette.json or model.png.
+
+    ``extra_layers`` adds a full-canvas, visible pixel layer of each name to every PSD (an effect or a background layer, say)."""
     cut = load_cut(cut_dir)
     w, h = cut.meta.width, cut.meta.height
     dst.mkdir(parents=True, exist_ok=True)
@@ -67,7 +69,8 @@ def write_delivery(cut_dir: Path, dst: Path, *, palette: str = "json") -> Path:
         stem = line_png.stem
         items = [L(LAYER_NAMES[k], read_rgba(cut_dir / k / f"{stem}.png"))
                  for k in ("shadow", "paint", "line") if (cut_dir / k / f"{stem}.png").exists()]
-        (dst / f"{stem}.psd").write_bytes(build_psd(w, h, [L("背景", rect(w, h, (0, 0, w, h), (255, 255, 255))), *items]))
+        extras = [L(name, rect(w, h, (0, 0, w, h), (123, 77, 201))) for name in extra_layers]  # a colour no palette has
+        (dst / f"{stem}.psd").write_bytes(build_psd(w, h, [*extras, L("背景", rect(w, h, (0, 0, w, h), (255, 255, 255))), *items]))
     (dst / f"C{cut.meta.cut_id}.xdts").write_text(xdts_text(cut.timesheet, cut=cut.meta.cut_id), encoding="utf-8")
     (dst / "studio_profile.json").write_text(json.dumps(PROFILE_JSON, ensure_ascii=False), encoding="utf-8")
     if palette == "json":

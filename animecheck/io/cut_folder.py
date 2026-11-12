@@ -15,6 +15,7 @@ from pathlib import Path
 import numpy as np
 from PIL import Image
 
+from animecheck.layers import skipped_cel_layers
 from animecheck.schemas import Cut, CutMeta, Palette, TimeSheet
 
 KINDS = ("line", "paint", "shadow", "highlight", "key")
@@ -86,7 +87,11 @@ def load_cut(path: str | Path, use_masks: bool = True) -> Cut:
     files = _scan_files(root)
     if use_masks and meta.transparent_dir:
         files.update(_scan_files(root, (meta.transparent_dir,), kind_names={meta.transparent_dir: "transparent"}))
-    return Cut(root=root, meta=meta, palette=palette, timesheet=timesheet, files=files)
+    try:
+        skipped = skipped_cel_layers(root, meta, [*meta.layers, *(la for kind in KINDS for la in files.get(kind, {}))])
+    except ValueError as e:
+        raise CutFormatError(str(e)) from e
+    return Cut(root=root, meta=meta, palette=palette, timesheet=timesheet, files=files, skipped=skipped)
 
 
 def read_rgba(path: Path) -> np.ndarray:

@@ -114,6 +114,8 @@ cut_001/
 
 **Transparent-region masks (optional).** In anime the cel is transparent in places that line art encloses: the gap between a hair lock and a shoulder, the space between an arm and the body. `cut.json` may carry `"transparent_dir": "transparent"`. The folder then holds a mask per drawing (`A_0001.png`, white where the cel is intentionally transparent, black elsewhere; a drawing without a file has no such region). In real studios this comes from the 色指定 or from a painted reference frame, and an adapter writes it. When present it is authoritative: those pixels are never unpainted paint. The synthetic generator knows which enclosed pockets are background and always writes it.
 
+**Layers that are not checked.** Effect, camera and background layers (特効, エフェクト, effect, fx, 撮影, 撮影処理, BG, 背景) carry no character paint, and checking them as paint only produces false alarms. A layer is known by its name: `cut.json` may carry `"layer_names": {"C": "特効"}` (letter to the studio's name; a layer without one is known by its letter). A layer whose name matches the not-checked list is skipped by every check that reads pixels (paint, line, shadow, highlight); the numbering rules of 7.6 (missing, extra, out-of-order files) still apply to it. The list is `SKIP_LAYER_NAMES` in `config.py` unless `skip_layers` in `cut.json`, or in a `studio_profile.json` beside it, gives the studio's own (an empty list skips nothing). Matching is case-insensitive and full-width letters count as ASCII; an entry of ASCII letters and digits matches a whole word of the name, with optional trailing digits (`BG`, `BG01`, `A_fx2`, not `background`); any other entry matches anywhere in the name. Nothing is skipped silently: every skipped layer is listed in the report under 未検査レイヤー / Not checked with the reason in both languages. The PSD adapter applies the same list to the layers of a PSD (the profile's `skip_layers`): a matching visible layer is not imported, and is written to `cut.json` as `skipped_layers` (name and matching entry) so the report lists it too.
+
 **Naming:** `<layer letter>_<drawing number 4 digits>.png`. Layer letters A, B, C are standard cel layers in anime (A is usually the main character). One drawing can be shown on several frames (held on 2s or 3s), which is why the timesheet exists.
 
 **palette.json**
@@ -341,7 +343,8 @@ No other fixes in v0. Not line gaps, not recolouring, not shifting frames. Those
 3. Flag list, sorted by severity then frame. Each row: thumbnail with a magenta box around the problem, code in Japanese, drawing and frames, what was found, what was expected, confidence as a word (確実 / おそらく / 要確認).
 4. Click a row: full-size frame with the overlay.
 5. Low-confidence section, collapsed by default.
-6. Footer: "AnimeCheck checks, it never draws. 検査のみ、描画はしません。"
+6. **未検査レイヤー / Not checked**, only when something was skipped: each skipped layer with the reason, in both languages (Section 4). Nothing is silently ignored.
+7. Footer: "AnimeCheck checks, it never draws. 検査のみ、描画はしません。"
 
 **report.json**: the same flags as structured data, for the future web UI and for integrations.
 

@@ -58,6 +58,25 @@ class Palette(BaseModel):
         return _check_rgb(v)  # type: ignore[return-value]
 
 
+class SkipNote(BaseModel):
+    """A layer an adapter left out because its name is on the not-checked list (it is not in the cut's files)."""
+
+    name: str
+    pattern: str
+
+
+class SkippedLayer(BaseModel):
+    """A layer that is not checked, and why (SPEC 4). ``layer`` is its letter when it is a cel layer of the cut; None for one an
+    adapter left out of the import."""
+
+    layer: str | None = None
+    name: str
+    pattern: str
+    source: Literal["cut", "import"] = "cut"
+    reason_ja: str
+    reason_en: str
+
+
 class CutMeta(BaseModel):
     """cut.json."""
 
@@ -67,6 +86,9 @@ class CutMeta(BaseModel):
     fps: int = Field(gt=0)
     layers: list[str]
     shadow_on_paint_layer: bool = False
+    layer_names: dict[str, str] = Field(default_factory=dict)  # layer letter -> the studio's name for it, e.g. {"C": "特効"}
+    skip_layers: list[str] | None = None  # names not checked as paint; None = the default list in config.py, [] = none
+    skipped_layers: list[SkipNote] = Field(default_factory=list)  # layers an adapter left out of the import (listed in the report)
     transparent_dir: str | None = None  # folder of transparent-region masks, one PNG per drawing (SPEC 4); absent = none known
 
 
@@ -108,6 +130,10 @@ class Cut(BaseModel):
     timesheet: TimeSheet
     # kind ("line", "paint", "shadow", "highlight", "key") -> layer letter -> drawing -> path
     files: dict[str, dict[str, dict[str, Path]]] = Field(default_factory=dict)
+    skipped: dict[str, SkippedLayer] = Field(default_factory=dict)  # layer letter -> why it is not checked as paint
+
+    def is_skipped(self, layer: str) -> bool:
+        return layer in self.skipped
 
     def path_for(self, kind: str, layer: str, drawing: str) -> Path | None:
         return self.files.get(kind, {}).get(layer, {}).get(drawing)
@@ -140,3 +166,4 @@ class Report(BaseModel):
     frame_count: int
     drawing_count: int
     flags: list[Flag]
+    skipped_layers: list[SkippedLayer] = Field(default_factory=list)  # 未検査レイヤー / Not checked

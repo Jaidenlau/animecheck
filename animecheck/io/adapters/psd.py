@@ -21,6 +21,11 @@ Assumptions (made because we have no real studio PSDs; each is checked or report
   guidance, not art. Set ``"skip_hidden": false`` to read them.
 * Layers matching an ``ignore`` pattern are skipped. A visible layer matching no rule is skipped and
   listed in the notes, so a wrong profile is easy to see.
+* A visible pixel layer whose name (or path, with ``match_on: "path"``) is on the not-checked list is not
+  imported: effect, camera and background layers are not checked as paint (SPEC 4). The list is the profile's
+  ``skip_layers``, or ``config.SKIP_LAYER_NAMES`` when the profile has none. Each such layer is recorded
+  (``PsdDrawing.skipped``, then cut.json ``skipped_layers``) so the report lists it under 未検査レイヤー / Not checked.
+  The ``ignore`` patterns are tried first.
 * Several layers mapped to the same cel and kind are merged, bottom to top, with normal alpha-over.
 * Pixels are read raw. Layer opacity, blend mode, layer masks and clipping are NOT applied, because
   flat paint must keep its exact RGB for the checks. Each one found on a read layer is reported in
@@ -42,6 +47,9 @@ from typing import Literal
 import numpy as np
 from PIL import Image
 from pydantic import BaseModel, ConfigDict, Field, ValidationError, model_validator
+
+from animecheck import config
+from animecheck.layers import match_skip
 
 try:
     from psd_tools import PSDImage
@@ -73,6 +81,7 @@ class StudioProfile(BaseModel):
     rules: list[Rule]
     ignore: list[str] = Field(default_factory=list)
     skip_hidden: bool = True
+    skip_layers: list[str] | None = None  # layer names not checked as paint; None = config.SKIP_LAYER_NAMES, [] = none
 
     @model_validator(mode="after")
     def _check(self) -> StudioProfile:
@@ -110,6 +119,7 @@ class PsdDrawing(BaseModel):
     size: tuple[int, int]  # width, height
     planes: dict[str, dict[str, np.ndarray]]  # cel letter -> kind -> canvas-sized RGBA
     notes: list[str] = Field(default_factory=list)
+    skipped: list[tuple[str, str]] = Field(default_factory=list)  # (layer name or path, the skip-list entry it matched): not imported
 
 
 class PsdConversion(BaseModel):
@@ -117,6 +127,7 @@ class PsdConversion(BaseModel):
     files: list[Path]
     size: tuple[int, int]
     notes: list[str]
+    skipped_layers: list[tuple[str, str]] = Field(default_factory=list)  # (name, entry), every layer left out as not-checked, once each
 
 
 def _rx(text: str) -> re.Pattern[str]:
@@ -194,6 +205,8 @@ def read_psd(path: str | Path, profile: StudioProfile) -> PsdDrawing:
     rules = [(_rx(r.match), r.kind) for r in profile.rules]
     ignores = [_rx(p) for p in profile.ignore]
     notes: list[str] = []
+    skipped: list[tuple[str, str]] = []
+    skip_list = config.SKIP_LAYER_NAMES if profile.skip_layers is None else profile.skip_layers
     stacks: dict[tuple[str, str], list[np.ndarray]] = {}
 
     for layer, group_path, hidden in _walk(psd, [], False):
@@ -206,6 +219,11 @@ def read_psd(path: str | Path, profile: StudioProfile) -> PsdDrawing:
             continue
         if hidden and profile.skip_hidden:
             notes.append(f"layer {subject!r}: hidden, skipped")
+            continue
+        listed = match_skip(subject, skip_list)
+        if listed is not None:
+            skipped.append((subject, listed))
+            notes.append(f"layer {subject!r}: not checked, on the skip list ({listed!r}); not imported")
             continue
         hit = next(((rx.search(subject), kind) for rx, kind in rules if rx.search(subject)), None)
         if hit is None:
@@ -240,7 +258,7 @@ def read_psd(path: str | Path, profile: StudioProfile) -> PsdDrawing:
         for kind in ("line", "paint"):
             if kind not in have:
                 notes.append(f"cel {cel}: no {kind} layer found")
-    return PsdDrawing(source=path, number=number, size=(width, height), planes=planes, notes=notes)
+    return PsdDrawing(source=path, number=number, size=(width, height), planes=planes, notes=notes, skipped=skipped)
 
 
 def drawing_files(drawing: PsdDrawing, out_dir: str | Path) -> list[Path]:
@@ -289,4 +307,5 @@ def convert_psds(paths: list[str | Path], profile: StudioProfile, out_dir: str |
     for d in drawings:
         files += write_drawing(d, out_dir)
     notes = [f"{d.source.name}: {n}" for d in drawings for n in d.notes]
-    return PsdConversion(drawings=sorted(seen), files=files, size=drawings[0].size, notes=notes)
+    skipped = sorted({pair for d in drawings for pair in d.skipped})
+    return PsdConversion(drawings=sorted(seen), files=files, size=drawings[0].size, notes=notes, skipped_layers=skipped)

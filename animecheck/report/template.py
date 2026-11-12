@@ -32,6 +32,9 @@ img.thumb { width:120px; height:auto; flex:none; border:1px solid var(--line); b
 .full { position:relative; width:100%; background-size:100% 100%; background-color:#fff; margin:0 auto; }
 .full .box { position:absolute; border:2px solid var(--mag); box-shadow:0 0 0 1px #fff; }
 .pad { padding:0 8px 8px; }
+ul.skipped { list-style:none; margin:0; padding:0; background:var(--card); border:1px solid var(--line); border-radius:8px; }
+ul.skipped li { padding:10px 16px; border-bottom:1px solid var(--line); } ul.skipped li:last-child { border-bottom:0; }
+ul.skipped .lname { font-weight:700; margin-right:10px; } ul.skipped .why { color:var(--mute); overflow-wrap:anywhere; }
 .fb { display:flex; gap:8px; margin:6px 0 2px; }
 .fb button { font:inherit; font-size:13px; padding:2px 12px; border:1px solid var(--line); background:var(--card); border-radius:6px; cursor:pointer; }
 .fb button.on[data-verdict=correct] { background:#2e7d32; border-color:#2e7d32; color:#fff; }
@@ -64,6 +67,16 @@ footer { color:var(--mute); text-align:center; padding:24px 16px 40px; }
     <h2>{{ bi(ui.flags) }}</h2>
     {% for f in rows %}{{ row(f) }}{% endfor %}
   </section>
+  {% if skipped %}
+  <section id="skipped">
+    <h2>{{ bi(ui.skipped) }}</h2>
+    <ul class="skipped">
+      {% for s in skipped %}<li><span class="lname">{% if s.layer %}{{ s.layer }} · {% endif %}{{ s.name }}</span>
+        <span class="why"><span class="ja">{{ s.reason_ja }}</span><span class="en">{{ s.reason_en }}</span></span></li>
+      {% endfor %}
+    </ul>
+  </section>
+  {% endif %}
   {% if low_rows %}
   <section>
     <details class="low" id="low-confidence">
