@@ -76,3 +76,62 @@ def test_batch_command_runs_and_reports_the_summary(episode: Path, tmp_path: Pat
     assert res.exit_code == 0, res.output
     assert "5 cuts, 2 failed" in res.output and (tmp_path / "o" / "index.html").is_file()
     assert CliRunner().invoke(app, ["batch", str(tmp_path / "nope"), "--out", str(tmp_path / "o2")]).exit_code == 1
+
+
+# ---------------------------------------------------------------- memory: estimate, admission, budget
+
+def test_the_estimate_is_above_every_measured_peak_and_grows_with_the_frame() -> None:
+    from animecheck.batch import estimate_peak_mb
+
+    measured = [(1280, 720, 10, 262), (1280, 720, 43, 396), (1920, 1080, 10, 451), (1920, 1080, 51, 752),
+                (2560, 1440, 10, 552), (2560, 1440, 43, 581), (3840, 2160, 10, 1189), (3840, 2160, 48, 1207)]  # MB, one cut per process
+    for w, h, n, peak in measured:
+        assert estimate_peak_mb(w, h, n) >= peak, (w, h, n)
+    assert estimate_peak_mb(3840, 2160, 10) > estimate_peak_mb(1920, 1080, 10) > estimate_peak_mb(1280, 720, 10)
+    assert estimate_peak_mb(1920, 1080, 50) > estimate_peak_mb(1920, 1080, 10)
+
+
+def test_admission_keeps_the_running_estimates_inside_the_budget() -> None:
+    from animecheck.batch import admit
+
+    assert admit([], 99_999, 1000), "a cut bigger than the whole budget still runs, alone"
+    assert admit([400], 500, 1000) and admit([400, 400], 200, 1000)
+    assert not admit([400, 400], 300, 1000) and not admit([900], 200, 1000)
+    # four 2.2 GB cuts on a 4.8 GB budget (60% of 8 GB): never more than two at once
+    running: list[float] = []
+    for _ in range(4):
+        if admit(running, 2200, 4800):
+            running.append(2200)
+    assert running == [2200, 2200]
+
+
+def test_the_default_budget_is_a_share_of_the_machine_and_falls_back_when_ram_is_unknown(monkeypatch) -> None:  # type: ignore[no-untyped-def]
+    import os
+
+    from animecheck import batch
+
+    assert batch.default_memory_mb() > 256
+    monkeypatch.setattr(os, "sysconf", lambda name: (_ for _ in ()).throw(ValueError(name)))
+    assert batch.default_memory_mb() == batch.FALLBACK_MEMORY_MB
+    pages = {"SC_PAGE_SIZE": 16384, "SC_PHYS_PAGES": 8 * 1024 * 1024 * 1024 // 16384}
+    monkeypatch.setattr(os, "sysconf", lambda name: pages[name])
+    assert abs(batch.default_memory_mb() - 0.6 * 8192) < 1  # 60% of an 8 GB machine
+
+
+def test_a_cut_folder_is_estimated_from_its_files_and_an_unreadable_one_gets_a_guess(episode: Path, tmp_path: Path) -> None:
+    from animecheck.batch import estimate_folder_mb
+
+    assert estimate_folder_mb(episode / "c001") > 250
+    assert estimate_folder_mb(episode / "c004") == 600.0  # no cut.json
+
+
+def test_a_tiny_memory_budget_still_finishes_every_cut(episode: Path, tmp_path: Path) -> None:
+    rows = run_batch(episode, tmp_path / "r", jobs=3, memory_mb=1.0)  # nothing ever fits beside another: one at a time
+    assert sorted(r.cut for r in rows) == ["c001", "c002", "c003", "c004", "c005"]
+    assert {r.cut for r in rows if r.error} == {"c004", "c005"}
+
+
+def test_the_batch_command_takes_a_memory_option(episode: Path, tmp_path: Path) -> None:
+    res = CliRunner().invoke(app, ["batch", str(episode), "--out", str(tmp_path / "o"), "--jobs", "2", "--memory-gb", "8"])
+    assert res.exit_code == 0, res.output
+    assert "5 cuts, 2 failed" in res.output

@@ -133,7 +133,8 @@ def check_cmd(
 def batch_cmd(
     episode: Annotated[Path, typer.Argument(help="Folder whose sub-folders are cut folders (never modified).")],
     out: Annotated[Path, typer.Option("--out", help="Reports folder: one report per cut plus index.html.")],
-    jobs: Annotated[int, typer.Option(help="Cuts checked in parallel; 0 uses every core, 1 runs them one by one.")] = 0,
+    jobs: Annotated[int, typer.Option(help="Cuts checked in parallel at most; 0 uses every core, 1 runs them one by one.")] = 0,
+    memory_gb: Annotated[float, typer.Option("--memory-gb", help="Memory the run may plan to use; fewer cuts run at once when they are big. 0 means 60% of this machine's RAM.")] = 0.0,
 ) -> None:
     """Check every cut in an episode folder; write a report per cut and a summary page, worst cut first."""
     from animecheck.batch import run_batch
@@ -142,7 +143,7 @@ def batch_cmd(
         typer.echo(f"not a folder: {episode}", err=True)
         raise typer.Exit(1)
     start = time.perf_counter()
-    rows = run_batch(episode, out, jobs=jobs, progress=lambda r: typer.echo(f"  {r.cut}: " + (f"FAILED {r.error}" if r.error else f"{r.high} high, {r.medium} medium, {r.low} low")))
+    rows = run_batch(episode, out, jobs=jobs, memory_mb=memory_gb * 1024, progress=lambda r: typer.echo(f"  {r.cut}: " + (f"FAILED {r.error}" if r.error else f"{r.high} high, {r.medium} medium, {r.low} low")))
     failed = sum(r.error is not None for r in rows)
     typer.echo(f"{len(rows)} cuts, {failed} failed, {time.perf_counter() - start:.1f}s. Summary: {out / 'index.html'}")
 

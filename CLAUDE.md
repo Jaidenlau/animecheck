@@ -13,6 +13,7 @@ Read SPEC.md before any task. It is the source of truth. If a task conflicts wit
 - Labels and messages exist in Japanese and English (config.py label dictionaries). Japanese is the default in the report.
 - Python 3.11+, type hints everywhere, pydantic for all data shapes. Dependencies only: numpy, opencv-python-headless, Pillow, scikit-image, pydantic, typer, jinja2, pytest. Ask before adding anything else.
 - Run `pytest` before saying a step is done. Report which "done when" criteria pass and which fail.
+- Only commit if pytest passed in the same command (pytest && git commit). Clear __pycache__ before the final pytest run.
 - Commit messages: one line, imperative. No AI attribution, no session links.
 
 ## Workflow

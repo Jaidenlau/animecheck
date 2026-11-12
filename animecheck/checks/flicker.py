@@ -62,6 +62,7 @@ class FlickerCheck(Check):
         if not entries:
             return flags
         tol = cut.palette.tolerance_delta_e
+        nearest = rg.make_nearest(entries)
         for layer in cut.timesheet.layers:
             seq = self._sequence(cut, layer)
             labelled: list[list[tuple[rg.Region, Label]]] = []
@@ -70,7 +71,7 @@ class FlickerCheck(Check):
                 assert paint is not None
                 items = []
                 for region in rg.flat_regions(paint, line):
-                    e, de = rg.nearest(region.color, entries)
+                    e, de = nearest(region.color)
                     if de < tol:
                         items.append((region, (e.part.name, e.kind)))
                 labelled.append(items)

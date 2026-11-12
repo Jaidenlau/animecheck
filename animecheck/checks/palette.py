@@ -19,17 +19,27 @@ class PaletteCheck(Check):
         entries = rg.palette_entries(pal, ("normal", "shadow", "highlight"))
         if not entries:
             return flags
-        for image_kind in ("paint", "shadow", "highlight"):
-            for layer, drawing in rg.iter_drawings(cut, image_kind):
+        nearest = rg.make_nearest(entries)
+        kinds = ("paint", "shadow", "highlight")
+        by_kind: dict[str, list[Flag]] = {k: [] for k in kinds}
+        # One pass over the drawings: a drawing's line layer is read and dilated once for its paint, shadow and highlight
+        # images. The flags are still reported paint first, then shadow, then highlight, each in drawing order.
+        for layer, drawing in sorted({key for k in kinds for key in rg.iter_drawings(cut, k)}):
+            line = rg.load(cut, "line", layer, drawing)
+            near = rg.line_margin(line) if line is not None else None
+            frames = cut.timesheet.frames_showing(layer, drawing)
+            for image_kind in kinds:
+                if cut.path_for(image_kind, layer, drawing) is None:
+                    continue
                 image = rg.load(cut, image_kind, layer, drawing)
-                line = rg.load(cut, "line", layer, drawing)
                 assert image is not None
-                frames = cut.timesheet.frames_showing(layer, drawing)
-                for region in rg.flat_regions(image, line):
-                    entry, de = rg.nearest(region.color, entries)
+                for region in rg.flat_regions(image, line, near):
+                    entry, de = nearest(region.color)
                     if de < tol:
                         continue
-                    flags.append(self._flag(layer, drawing, frames, region, entry, de))
+                    by_kind[image_kind].append(self._flag(layer, drawing, frames, region, entry, de))
+        for k in kinds:
+            flags += by_kind[k]
         return flags
 
     @staticmethod

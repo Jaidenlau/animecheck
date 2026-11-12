@@ -6,11 +6,14 @@ and never stops the run.
 
 from __future__ import annotations
 
+import gc
 import html
 import json
+import multiprocessing
 import os
 import time
-from concurrent.futures import ProcessPoolExecutor
+from collections import deque
+from concurrent.futures import FIRST_COMPLETED, ProcessPoolExecutor, wait
 from pathlib import Path
 from typing import Callable
 
@@ -36,12 +39,56 @@ class CutRow(BaseModel):
     error: str | None = None
 
 
+# Memory. One worker's peak is set mostly by the frame size (measured on generated cuts: about 0.3 to 0.4 GB at 720p, 0.45 to
+# 0.75 GB at 1080p, 0.55 GB at 1440p, 1.2 GB at 4K). The estimate below is deliberately above those numbers.
+MEMORY_SHARE = 0.6  # of the machine's RAM that a batch run may plan to use, the rest being for the system and other programs
+FALLBACK_MEMORY_MB = 4096  # when the machine's RAM cannot be read
+RECYCLE_AFTER_CUTS = 1  # a worker ends after each cut: an idle worker keeps the memory its last cut grew to (the allocator does not hand it back), and that residue is not in the running estimates
+
+
+def estimate_peak_mb(width: int, height: int, drawings: int) -> float:
+    """A safe over-estimate of one cut's peak memory while it is checked and its report written."""
+    return 1.3 * (250 + 160 * width * height / 1e6 + 3 * drawings)
+
+
+def default_memory_mb() -> float:
+    """The memory a batch run plans to use: ``MEMORY_SHARE`` of the machine's RAM."""
+    try:
+        return MEMORY_SHARE * os.sysconf("SC_PAGE_SIZE") * os.sysconf("SC_PHYS_PAGES") / 1048576
+    except (ValueError, OSError, AttributeError):
+        return FALLBACK_MEMORY_MB
+
+
+def admit(running_mb: list[float], estimate_mb: float, budget_mb: float) -> bool:
+    """May another cut start? Always when nothing is running (a cut bigger than the budget still runs, alone); otherwise only
+    when the running cuts' estimates and this one fit in the budget."""
+    return not running_mb or sum(running_mb) + estimate_mb <= budget_mb
+
+
+def estimate_folder_mb(folder: Path) -> float:
+    """The estimate for a cut folder, read from its cut.json and file count. A folder that cannot be read gets a middling guess
+    (it is going to fail with a message anyway)."""
+    try:
+        meta = json.loads((folder / "cut.json").read_text(encoding="utf-8"))
+        drawings = sum(1 for _ in (folder / "line").glob("*.png"))
+        return estimate_peak_mb(int(meta["width"]), int(meta["height"]), drawings)
+    except (OSError, ValueError, KeyError, TypeError):
+        return 600.0
+
+
 def cut_folders(episode: Path) -> list[Path]:
     """Every sub-folder of the episode folder (hidden ones skipped), in name order."""
     return sorted(p for p in episode.iterdir() if p.is_dir() and not p.name.startswith("."))
 
 
 def _check_one(folder: Path, out: Path, use_masks: bool) -> CutRow:
+    try:
+        return _check(folder, out, use_masks)
+    finally:
+        gc.collect()  # the next cut starts with this one's frames gone
+
+
+def _check(folder: Path, out: Path, use_masks: bool) -> CutRow:
     start = time.perf_counter()
     try:
         cut = load_cut(folder, use_masks=use_masks)
@@ -70,11 +117,18 @@ def worst_first(rows: list[CutRow]) -> list[CutRow]:
 
 def run_batch(
     episode: Path, out: Path, jobs: int = 0, use_masks: bool = True, progress: Callable[[CutRow], None] | None = None,
+    memory_mb: float = 0.0,
 ) -> list[CutRow]:
-    """Check every cut folder in ``episode``; write ``<cut>.html`` and ``<cut>.json`` plus ``index.html`` and ``summary.json`` to ``out``."""
+    """Check every cut folder in ``episode``; write ``<cut>.html`` and ``<cut>.json`` plus ``index.html`` and ``summary.json`` to ``out``.
+
+    Cuts run in parallel, but only as many at a time as fit in ``memory_mb`` (0 means ``default_memory_mb()``) by each cut's
+    estimated peak, biggest cuts first, so a few 4K cuts never run together beyond the budget. A cut bigger than the whole budget
+    still runs, alone. Workers are replaced every few cuts and each cut ends with a garbage collection.
+    """
     folders = cut_folders(episode)
     out.mkdir(parents=True, exist_ok=True)
     workers = max(1, min(jobs or os.cpu_count() or 1, len(folders) or 1))
+    budget = memory_mb or default_memory_mb()
     rows: list[CutRow] = []
     if workers == 1:
         for f in folders:
@@ -82,16 +136,28 @@ def run_batch(
             if progress:
                 progress(rows[-1])
     else:
-        with ProcessPoolExecutor(max_workers=workers) as pool:
-            futures = [pool.submit(_check_one, f, out, use_masks) for f in folders]
-            for f, fut in zip(folders, futures):
-                try:
-                    row = fut.result()
-                except Exception as e:  # noqa: BLE001 - a worker that died outright is still just one row
-                    row = CutRow(cut=f.name, error=f"{type(e).__name__}: {e}")
-                rows.append(row)
-                if progress:
-                    progress(row)
+        queue = deque(sorted(((f, estimate_folder_mb(f)) for f in folders), key=lambda t: -t[1]))
+        running: dict = {}
+        # "spawn" gives clean workers that can be recycled (max_tasks_per_child does not work with "fork")
+        ctx = multiprocessing.get_context("spawn")
+        with ProcessPoolExecutor(max_workers=workers, mp_context=ctx, max_tasks_per_child=RECYCLE_AFTER_CUTS) as pool:
+            while queue or running:
+                while queue and len(running) < workers:
+                    folder, est = queue[0]
+                    if not admit([e for _, e in running.values()], est, budget):
+                        break  # wait for a cut to finish and give its memory back
+                    queue.popleft()
+                    running[pool.submit(_check_one, folder, out, use_masks)] = (folder, est)
+                finished, _ = wait(running, return_when=FIRST_COMPLETED)
+                for fut in finished:
+                    folder, _est = running.pop(fut)
+                    try:
+                        row = fut.result()
+                    except Exception as e:  # noqa: BLE001 - a worker that died outright is still just one row
+                        row = CutRow(cut=folder.name, error=f"{type(e).__name__}: {e}")
+                    rows.append(row)
+                    if progress:
+                        progress(row)
     rows = worst_first(rows)
     (out / "summary.json").write_text(json.dumps([r.model_dump() for r in rows], ensure_ascii=False, indent=2), encoding="utf-8")
     (out / "index.html").write_text(render_summary(episode.name, rows), encoding="utf-8")

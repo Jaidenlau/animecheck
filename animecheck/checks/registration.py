@@ -54,12 +54,29 @@ def _stamp(cut: Cut, layer: str, drawing: str) -> tuple[str, int, int] | None:
     return (str(path.resolve()), st.st_mtime_ns, st.st_size)
 
 
+_PREPARED: dict[tuple[str, int, int], np.ndarray | None] = {}
+_PREPARED_MAX = 2  # the sheet is walked in pairs, so the drawing just prepared is the first of the next pair
+
+
 def _prepare(cut: Cut, layer: str, drawing: str) -> np.ndarray | None:
-    """Blurred line alpha as float32, or None when the drawing has no line pixels."""
+    """Blurred line alpha as float32, or None when the drawing has no line pixels.
+
+    The last two results are kept (keyed by file, modification time and size): neighbouring pairs share a drawing, and
+    reading and blurring it twice was half of the cost. The arrays are only ever read.
+    """
+    stamp = _stamp(cut, layer, drawing)
+    if stamp is not None and stamp in _PREPARED:
+        return _PREPARED[stamp]
     img = rg.load(cut, "line", layer, drawing)
     if img is None or not (img[..., 3] > 0).any():
-        return None
-    return cv2.GaussianBlur(img[..., 3].astype(np.float32) / 255.0, (0, 0), config.REG_BLUR_SIGMA_PX)
+        out = None
+    else:
+        out = cv2.GaussianBlur(img[..., 3].astype(np.float32) / 255.0, (0, 0), config.REG_BLUR_SIGMA_PX)
+    if stamp is not None:
+        while len(_PREPARED) >= _PREPARED_MAX:
+            _PREPARED.pop(next(iter(_PREPARED)))
+        _PREPARED[stamp] = out
+    return out
 
 
 def _correlate(a: np.ndarray | None, b: np.ndarray | None) -> Shift | None:
@@ -68,7 +85,9 @@ def _correlate(a: np.ndarray | None, b: np.ndarray | None) -> Shift | None:
     h, w = a.shape
     if (w, h) not in _WINDOWS:
         _WINDOWS[(w, h)] = cv2.createHanningWindow((w, h), cv2.CV_32F)
-    (dx, dy), response = cv2.phaseCorrelate(a, b, _WINDOWS[(w, h)])
+    # phaseCorrelate may apply its window to the arrays it is given, in place (when the size needs no padding). The inputs are
+    # shared through the ``_prepare`` memo, so it gets copies and the memoised arrays stay exactly as prepared.
+    (dx, dy), response = cv2.phaseCorrelate(a.copy(), b.copy(), _WINDOWS[(w, h)])
     if not (math.isfinite(dx) and math.isfinite(dy)) or response < config.REG_MIN_RESPONSE:
         return None
     return float(dx), float(dy)

@@ -201,3 +201,241 @@ def test_dust_finds_exactly_what_it_found_with_whole_frame_masks(tmp_path: Path)
         cut = load_cut(root)
         assert [f.model_dump() for f in DustCheck().run(cut)] == [f.model_dump() for f in reference_dust_flags(cut)]
     assert reference_dust_flags(load_cut(tmp_path / "broken")), "the injected dust must give the comparison something to compare"
+
+
+# ================================================================ Palette and Flicker: regions, nearest colour, prepared line alpha
+
+from animecheck.checks import registration as reg  # noqa: E402
+from animecheck.checks.flicker import FlickerCheck  # noqa: E402
+from animecheck.checks.palette import PaletteCheck  # noqa: E402
+
+
+def reference_flat_regions(paint_rgba, line_rgba):  # type: ignore[no-untyped-def]
+    """The region finder as it was: an int32 copy of the frame and whole-frame masks for every colour."""
+    opaque = (paint_rgba[..., 3] > config.PALETTE_ALPHA_MIN).astype(np.uint8)
+    k = 2 * config.PALETTE_ERODE_PX + 1
+    cand = cv2.erode(opaque, np.ones((k, k), np.uint8)).astype(bool)
+    if line_rgba is not None:
+        m = 2 * config.PALETTE_LINE_MARGIN_PX + 1
+        near = cv2.dilate(rg.line_mask(line_rgba).astype(np.uint8), np.ones((m, m), np.uint8)).astype(bool)
+        cand &= ~near
+    rgb = paint_rgba[..., :3].astype(np.int32)
+    key = (rgb[..., 0] << 16) | (rgb[..., 1] << 8) | rgb[..., 2]
+    regions = []
+    for value in np.unique(key[cand]):
+        same = (cand & (key == value)).astype(np.uint8)
+        n, labels, stats, _ = cv2.connectedComponentsWithStats(same, connectivity=4)
+        color = (int(value >> 16), int((value >> 8) & 255), int(value & 255))
+        for i in range(1, n):
+            x, y, w, h, area = (int(v) for v in stats[i])
+            if area >= config.PALETTE_MIN_REGION_PX:
+                regions.append(rg.Region(color, (x, y, w, h), labels[y : y + h, x : x + w] == i, area))
+    return regions
+
+
+def same_regions(a, b) -> bool:  # type: ignore[no-untyped-def]
+    return len(a) == len(b) and all(
+        x.color == y.color and x.bbox == y.bbox and x.area == y.area and x.mask.shape == y.mask.shape and np.array_equal(x.mask, y.mask)
+        for x, y in zip(a, b)
+    )
+
+
+def random_painting(rng: np.random.Generator, h: int, w: int) -> np.ndarray:
+    """Flat colours with transparent gaps, soft alpha edges, one-pixel specks and colours that sort differently as R,G,B or B,G,R."""
+    palette = [(255, 0, 0), (0, 0, 255), (1, 2, 3), (3, 2, 1), (200, 40, 40), (40, 40, 200), (255, 220, 190), (0, 255, 0)]
+    paint = np.zeros((h, w, 4), np.uint8)
+    for _ in range(int(rng.integers(2, 9))):
+        c = palette[int(rng.integers(len(palette)))]
+        a = 255 if rng.random() < 0.8 else int(rng.integers(100, 140))  # some alpha right around the threshold
+        if rng.random() < 0.5:
+            x0, y0 = int(rng.integers(0, max(1, w - 4))), int(rng.integers(0, max(1, h - 4)))
+            paint[y0 : y0 + int(rng.integers(3, max(4, h))), x0 : x0 + int(rng.integers(3, max(4, w)))] = (*c, a)
+        else:
+            cv2.circle(paint, (int(rng.integers(0, w)), int(rng.integers(0, h))), int(rng.integers(3, max(4, min(h, w) // 2))), (*c, a), -1)
+    for _ in range(int(rng.integers(0, 12))):
+        paint[int(rng.integers(0, h)), int(rng.integers(0, w))] = (*palette[int(rng.integers(len(palette)))], 255)
+    return paint
+
+
+def random_line(rng: np.random.Generator, h: int, w: int) -> np.ndarray:
+    line = np.zeros((h, w, 4), np.uint8)
+    for _ in range(int(rng.integers(0, 6))):
+        cv2.line(line, (int(rng.integers(0, w)), int(rng.integers(0, h))), (int(rng.integers(0, w)), int(rng.integers(0, h))),
+                 (20, 15, 15, 255), int(rng.integers(1, 4)))
+    return line
+
+
+def test_flat_regions_are_the_same_regions_in_the_same_order_as_with_whole_frame_masks() -> None:
+    rng = np.random.default_rng(21)
+    many = 0
+    for trial in range(300):
+        h, w = int(rng.integers(1, 110)), int(rng.integers(1, 130))
+        paint = random_painting(rng, h, w)
+        line = random_line(rng, h, w) if rng.random() < 0.7 else None
+        want = reference_flat_regions(paint, line)
+        assert same_regions(rg.flat_regions(paint, line), want), (trial, h, w)
+        if line is not None:
+            assert same_regions(rg.flat_regions(paint, line, rg.line_margin(line)), want), trial  # the caller's margin
+        many += len(want) > 2
+    assert many > 50, "the random paintings must give the comparison several regions to order"
+
+
+def test_flat_regions_accept_a_slice_of_a_bigger_array() -> None:
+    rng = np.random.default_rng(22)
+    big = random_painting(rng, 120, 140)
+    view = big[7:100, 11:130]  # not contiguous
+    assert not view.flags["C_CONTIGUOUS"]
+    assert same_regions(rg.flat_regions(view, None), reference_flat_regions(np.ascontiguousarray(view), None))
+
+
+def test_flat_regions_on_real_cut_drawings_match(tmp_path: Path) -> None:
+    clean = generate_cut(tmp_path / "c", GenerateParams(seed=6, presets=["hard"], width=960, height=540, drawings=4))
+    cut = load_cut(clean)
+    for kind in ("paint", "shadow"):
+        for layer, d in rg.iter_drawings(cut, kind):
+            image, line = rg.load(cut, kind, layer, d), rg.load(cut, "line", layer, d)
+            assert same_regions(rg.flat_regions(image, line), reference_flat_regions(image, line)), (kind, layer, d)
+
+
+def test_make_nearest_gives_the_same_answers_as_nearest() -> None:
+    rng = np.random.default_rng(23)
+    cut = load_cut(Path(__file__).parent / "fixtures" / "cuts" / "clean")
+    entries = rg.palette_entries(cut.palette, ("normal", "shadow", "highlight"))
+    lookup = rg.make_nearest(entries)
+    for _ in range(400):
+        color = tuple(int(v) for v in rng.integers(0, 256, 3))
+        for _repeat in range(2):  # the second ask is served from the memo
+            e, de = lookup(color)
+            re_, rde = rg.nearest(color, entries)
+            assert e is re_ and de == rde
+
+
+# ---------------------------------------------------------------- the whole checks, against the original code paths
+
+def _reference_make_nearest(entries):  # type: ignore[no-untyped-def]
+    return lambda color: rg.nearest(color, entries)
+
+
+def _reference_prepare(cut, layer, drawing):  # type: ignore[no-untyped-def]
+    img = rg.load(cut, "line", layer, drawing)
+    if img is None or not (img[..., 3] > 0).any():
+        return None
+    return cv2.GaussianBlur(img[..., 3].astype(np.float32) / 255.0, (0, 0), config.REG_BLUR_SIGMA_PX)
+
+
+def _as_reference(monkeypatch) -> None:  # type: ignore[no-untyped-def]
+    """Swap the original region finder, nearest-colour lookup and line preparation back in."""
+    monkeypatch.setattr(rg, "flat_regions", lambda paint, line, near=None: reference_flat_regions(paint, line))
+    monkeypatch.setattr(rg, "make_nearest", _reference_make_nearest)
+    monkeypatch.setattr(reg, "_prepare", _reference_prepare)
+    reg._CACHE.clear()
+
+
+def _dump(flags):  # type: ignore[no-untyped-def]
+    return [f.model_dump() for f in flags]
+
+
+def test_palette_and_flicker_report_exactly_what_they_reported_before(tmp_path: Path, monkeypatch) -> None:  # type: ignore[no-untyped-def]
+    clean = generate_cut(tmp_path / "c", GenerateParams(seed=8, presets=["hard"], width=800, height=450, drawings=12))
+    broken = tmp_path / "b"
+    inject_errors(clean, broken, n_errors=20, seed=3)
+    for root in (clean, broken):
+        reg._CACHE.clear()
+        reg._PREPARED.clear()
+        cut = load_cut(root)
+        fast = {"palette": _dump(PaletteCheck().run(cut)), "flicker": _dump(FlickerCheck().run(cut))}
+        with monkeypatch.context() as m:
+            _as_reference(m)
+            slow = {"palette": _dump(PaletteCheck().run(cut)), "flicker": _dump(FlickerCheck().run(cut))}
+        assert fast == slow, root.name
+    assert fast["palette"] and fast["flicker"], "the injected errors must give both checks something to report"
+
+
+def test_prepared_line_alpha_is_the_same_array_and_follows_the_file(tmp_path: Path) -> None:
+    clean = generate_cut(tmp_path / "c", GenerateParams(seed=9, width=320, height=180, drawings=4))
+    cut = load_cut(clean)
+    reg._PREPARED.clear()
+    for d in cut.drawings_on_disk("line", "A"):
+        got = reg._prepare(cut, "A", d)
+        assert np.array_equal(got, _reference_prepare(cut, "A", d))
+        assert reg._prepare(cut, "A", d) is got  # served from the memo
+    assert len(reg._PREPARED) <= reg._PREPARED_MAX
+    d = cut.drawings_on_disk("line", "A")[0]
+    first = reg._prepare(cut, "A", d)
+    path = cut.path_for("line", "A", d)
+    from PIL import Image
+
+    im = Image.open(path).convert("RGBA")
+    arr = np.asarray(im).copy()
+    arr[10:20, 10:60] = (20, 15, 15, 255)  # edit the drawing on disk
+    Image.fromarray(arr, "RGBA").save(path)
+    changed = reg._prepare(load_cut(clean), "A", d)
+    assert not np.array_equal(changed, first), "a changed file must not be served from the memo"
+    assert np.array_equal(changed, _reference_prepare(load_cut(clean), "A", d))
+
+
+def test_palette_reports_paint_flags_before_shadow_flags_whatever_the_drawing_order(tmp_path: Path) -> None:
+    """One pass over the drawings must still list paint findings first, then shadow findings (kind order, as before)."""
+    from PIL import Image
+
+    clean = generate_cut(tmp_path / "c", GenerateParams(seed=4, width=640, height=360, drawings=4))
+    cut = load_cut(clean)
+    drawings = cut.drawings_on_disk("paint", "A")
+    first, second = drawings[0], drawings[1]
+
+    def recolour(kind: str, drawing: str) -> None:
+        path = cut.path_for(kind, "A", drawing)
+        arr = np.asarray(Image.open(path).convert("RGBA")).copy()
+        opaque = arr[..., 3] == 255
+        values, counts = np.unique(arr[opaque][:, :3], axis=0, return_counts=True)
+        biggest = values[int(np.argmax(counts))]
+        arr[opaque & np.all(arr[..., :3] == biggest, axis=2), :3] = (123, 77, 201)  # a colour no palette has
+        Image.fromarray(arr, "RGBA").save(path)
+
+    recolour("shadow", first)   # a shadow finding in the EARLIER drawing ...
+    recolour("paint", second)   # ... and a paint finding in the LATER one
+    flags = PaletteCheck().run(load_cut(clean))
+    order = [f.drawing for f in flags]
+    assert set(order) == {first, second}, "both the paint finding and the shadow finding must be reported"
+    assert order == [second] * order.count(second) + [first] * order.count(first), "all paint findings come first, then all shadow findings"
+
+
+def test_phase_correlation_does_not_change_the_arrays_it_is_given() -> None:
+    """cv2.phaseCorrelate windows its inputs in place at some frame sizes; the memoised arrays must not be touched."""
+    rng = np.random.default_rng(31)
+    for h, w in ((720, 1280), (1080, 1920), (180, 320), (101, 203)):
+        a, b = rng.random((h, w), dtype=np.float32), rng.random((h, w), dtype=np.float32)
+        a0, b0 = a.copy(), b.copy()
+        reg._correlate(a, b)
+        assert np.array_equal(a, a0) and np.array_equal(b, b0), (h, w)
+
+
+def test_shifts_along_a_sheet_are_the_same_with_and_without_the_prepared_memo(tmp_path: Path) -> None:
+    """Consecutive pairs share a drawing; the shifts must equal those from freshly prepared arrays, at a size where the window is applied in place."""
+    clean = generate_cut(tmp_path / "c", GenerateParams(seed=12, presets=["hard"], width=1280, height=720, drawings=8))
+    inject_errors(clean, tmp_path / "b", n_errors=12, seed=5)
+    for root in (clean, tmp_path / "b"):
+        cut = load_cut(root)
+        for layer in cut.meta.layers:
+            seq = reg.track_order(cut, layer)
+            reg._CACHE.clear()
+            reg._PREPARED.clear()
+            got = [reg.line_shift(cut, layer, a, b) for a, b in zip(seq, seq[1:])]
+            want = [reg._correlate(_reference_prepare(cut, layer, a), _reference_prepare(cut, layer, b)) for a, b in zip(seq, seq[1:])]
+            assert got == want, (root.name, layer)
+
+
+def test_registration_reports_the_same_whether_or_not_flicker_ran_first(tmp_path: Path) -> None:
+    clean = generate_cut(tmp_path / "c", GenerateParams(seed=13, presets=["hard"], width=1280, height=720, drawings=10))
+    broken = tmp_path / "b"
+    inject_errors(clean, broken, n_errors=14, seed=6)
+    from animecheck.checks.registration import RegistrationCheck
+
+    cut = load_cut(broken)
+    reg._CACHE.clear()
+    reg._PREPARED.clear()
+    alone = _dump(RegistrationCheck().run(cut))
+    reg._CACHE.clear()
+    reg._PREPARED.clear()
+    FlickerCheck().run(cut)
+    assert _dump(RegistrationCheck().run(cut)) == alone
