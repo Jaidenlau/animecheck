@@ -261,6 +261,28 @@ def from_frame_cmd(
         raise typer.Exit(1)
 
 
+@app.command("from-tga")
+def from_tga_cmd(
+    src: Annotated[Path, typer.Argument(help="Folder of numbered TGAs (A0001.tga, A_0001.tga, A-001.tga, or A/0001.tga). Never modified.")],
+    out: Annotated[Path, typer.Option("--out", help="New cut folder (must not exist or be empty).")],
+    palette: Annotated[Optional[Path], typer.Option("--palette", help="palette.json; default is palette.json in the source folder.")] = None,
+    timesheet: Annotated[Optional[Path], typer.Option("--timesheet", help="timesheet.csv; default is one frame per drawing number.")] = None,
+    kind: Annotated[str, typer.Option("--kind", help="Plane for files not in a line/paint/shadow/highlight folder.")] = "paint",
+    fps: Annotated[int, typer.Option(help="Frames per second.")] = 24,
+) -> None:
+    """Convert a folder of numbered TGA files (8-bit RGB/RGBA, RLE or not, any origin) into a v0 cut folder."""
+    from animecheck.io.adapters import tga
+
+    try:
+        res = tga.convert_tga_folder(src, out, palette=palette, timesheet=timesheet, default_kind=kind, fps=fps)
+    except tga.TgaError as e:
+        typer.echo(str(e), err=True)
+        raise typer.Exit(1) from e
+    for n in res.notes:
+        typer.echo(f"  - {n}")
+    typer.echo(f"Wrote {res.out}: {res.drawings} drawings, layers {','.join(res.layers)}, {res.frames} frames, {res.size[0]}x{res.size[1]}")
+
+
 @app.command("fix")
 def fix_cmd(
     cut: Annotated[Path, typer.Argument(help="Cut folder to fix (never modified).")],
