@@ -126,6 +126,8 @@ def check_cmd(
         f"{len(shown)} problems found: {by_sev['high']} high, {by_sev['medium']} medium, {by_sev['low']} low "
         f"({len(report.flags) - len(shown)} low-confidence). {report.seconds:.1f}s"
     )
+    for s in report.skipped_layers:  # nothing is silently ignored
+        typer.echo(f"Not checked / 未検査レイヤー: {s.layer + ' ' if s.layer else ''}{s.name} (list entry: {s.pattern})")
     typer.echo(f"Report: {html_path}  JSON: {json_path}")
 
 

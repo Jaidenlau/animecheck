@@ -195,3 +195,16 @@ def test_every_pixel_check_skips_the_layer_on_a_full_cut_with_injected_errors(tm
     flags = flags_of(broken)
     assert {f.code for f in flags if f.layer == "A"} <= {"FRAME_ORDER"}, "only numbering findings may remain on a skipped layer"
     assert {f.layer for f in flags} - {"A"}, "the other layers are still checked"
+
+
+def test_the_check_command_names_the_layers_it_did_not_check(tmp_path: Path) -> None:
+    from typer.testing import CliRunner
+
+    from animecheck.cli import app
+
+    root = two_layer_cut(tmp_path / "c", {"A": "原画", "B": "特効"})
+    res = CliRunner().invoke(app, ["check", str(root), "--out", str(tmp_path / "r.html")])
+    assert res.exit_code == 0, res.output
+    assert "未検査レイヤー" in res.output and "B 特効" in res.output
+    plain = CliRunner().invoke(app, ["check", str(two_layer_cut(tmp_path / "p", {"B": "動画"})), "--out", str(tmp_path / "p.html")])
+    assert "未検査レイヤー" not in plain.output
