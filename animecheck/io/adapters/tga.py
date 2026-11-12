@@ -132,11 +132,50 @@ def read_tga(path: Path) -> np.ndarray:
             im.load()  # decodes, applies the origin flag (rows and columns), and raises on damaged RLE data
             pixels = np.asarray(im.convert("RGBA")).copy()
     except Exception as e:  # noqa: BLE001 - whatever Pillow says about a damaged file becomes a message about this file
-        why = " ".join(str(e).split()) or type(e).__name__
-        raise _bad(name, f"画像データが壊れています（{why}）", f"the image data is damaged ({why})") from e
+        pixels = _decode_rle_across_rows(data, head) if head.rle else None
+        if pixels is None:
+            why = " ".join(str(e).split()) or type(e).__name__
+            raise _bad(name, f"画像データが壊れています（{why}）", f"the image data is damaged ({why})") from e
     if pixels.shape[:2] != (head.height, head.width):
         raise _bad(name, "画像データがヘッダーの大きさと合いません", "the image data does not match the size in the header")
     return pixels
+
+
+def _decode_rle_across_rows(data: bytes, head: TgaHeader) -> np.ndarray | None:
+    """Pillow refuses RLE whose packets run on past the end of a row, which some encoders write. Read those here: the same
+    packets, filled in one stream. Returns None unless the stream is exactly the image (no overrun, no missing pixels)."""
+    n, bpp = head.width * head.height, head.depth // 8
+    pos = _HEADER.size + data[0]
+    flat = np.empty((n, bpp), np.uint8)
+    done, end = 0, len(data)
+    while done < n:
+        if pos >= end:
+            return None
+        packet = data[pos]
+        count = (packet & 0x7F) + 1
+        pos += 1
+        if done + count > n:
+            return None
+        if packet & 0x80:
+            if pos + bpp > end:
+                return None
+            flat[done : done + count] = np.frombuffer(data, np.uint8, bpp, pos)
+            pos += bpp
+        else:
+            if pos + count * bpp > end:
+                return None
+            flat[done : done + count] = np.frombuffer(data, np.uint8, count * bpp, pos).reshape(count, bpp)
+            pos += count * bpp
+        done += count
+    img = flat.reshape(head.height, head.width, bpp)
+    if head.origin.startswith("bottom"):
+        img = img[::-1]
+    if head.origin.endswith("right"):
+        img = img[:, ::-1]
+    out = np.empty((head.height, head.width, 4), np.uint8)
+    out[..., 0], out[..., 1], out[..., 2] = img[..., 2], img[..., 1], img[..., 0]  # stored B, G, R
+    out[..., 3] = img[..., 3] if bpp == 4 else 255
+    return out
 
 
 # ---------------------------------------------------------------- finding and naming the files

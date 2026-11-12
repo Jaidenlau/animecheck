@@ -5,7 +5,7 @@ from __future__ import annotations
 from pathlib import Path
 from typing import Literal
 
-from pydantic import BaseModel, ConfigDict, Field, field_validator
+from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
 from animecheck.config import DEFAULT_TOLERANCE_DELTA_E
 
@@ -51,6 +51,31 @@ class Palette(BaseModel):
     line_color: RGB
     trace_colors: dict[str, RGB] = Field(default_factory=dict)
     tolerance_delta_e: float = DEFAULT_TOLERANCE_DELTA_E
+    gradients: list[tuple[str, str]] = Field(
+        default_factory=list,
+        description='Allowed gradient (グラデーション) pairs of colour names, e.g. [["skin", "skin_shadow"]]. A name is a part name '
+        "(its normal colour) or part_shadow / part_highlight.",
+    )
+
+    def colour_names(self) -> dict[str, RGB]:
+        """Every palette colour by the name a ``gradients`` pair uses: ``skin``, ``skin_shadow``, ``skin_highlight``."""
+        out: dict[str, RGB] = {}
+        for part in self.parts:
+            out[part.name] = part.normal
+            if part.shadow is not None:
+                out[f"{part.name}_shadow"] = part.shadow
+            if part.highlight is not None:
+                out[f"{part.name}_highlight"] = part.highlight
+        return out
+
+    @model_validator(mode="after")
+    def _known_gradient_names(self) -> "Palette":
+        known = self.colour_names()
+        for pair in self.gradients:
+            for name in pair:
+                if name not in known:
+                    raise ValueError(f"gradients: unknown colour {name!r}; choose from {', '.join(sorted(known))}")
+        return self
 
     @field_validator("line_color")
     @classmethod

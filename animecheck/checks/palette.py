@@ -20,6 +20,8 @@ class PaletteCheck(Check):
         if not entries:
             return flags
         nearest = rg.make_nearest(entries)
+        pairs = rg.ramp_pairs(pal)
+        on_ramp: dict[tuple[int, int, int], bool] = {}  # per colour: does it lie on a blend between two palette colours
         kinds = ("paint", "shadow", "highlight")
         by_kind: dict[str, list[Flag]] = {k: [] for k in kinds}
         # One pass over the drawings: a drawing's line layer is read and dilated once for its paint, shadow and highlight
@@ -37,6 +39,15 @@ class PaletteCheck(Check):
                     entry, de = nearest(region.color)
                     if de < tol:
                         continue
+                    # A band of a gradient or airbrush (グラデーション, ブラシ) is not a wrong colour: its colour lies on the blend
+                    # between two palette colours and it changes only by small steps into the paint beside it. A hard-edged flat
+                    # colour has no such neighbours, so it is still flagged.
+                    if region.color not in on_ramp:
+                        on_ramp[region.color] = rg.on_blend(region.color, pairs, tol)
+                    if on_ramp[region.color]:
+                        touching, share = rg.smooth_share(image, region, near)
+                        if touching >= config.PALETTE_RAMP_MIN_CONTACT_PX and share >= config.PALETTE_RAMP_SMOOTH_SHARE:
+                            continue
                     by_kind[image_kind].append(self._flag(layer, drawing, frames, region, entry, de))
         for k in kinds:
             flags += by_kind[k]

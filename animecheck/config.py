@@ -116,6 +116,11 @@ PALETTE_LINE_MARGIN_PX: int = 2
 # Smaller regions are dust's job, not the colour model's.
 PALETTE_MIN_REGION_PX: int = 20
 # Between tolerance and this: "near but off" (0.7). Above: wrong colour (0.95).
+PALETTE_RAMP_STEP_DE: float = 2.5  # a smooth blend changes by less than this between touching pixels of different colour (a hard edge by more)
+PALETTE_RAMP_SMOOTH_SHARE: float = 0.5  # share of a region's touching paint that must change smoothly, so a hard-edged patch beside a ramp does not hide its neighbours
+PALETTE_RAMP_MIN_CONTACT_PX: int = 4  # a region needs this much touching paint of another colour before it can be a ramp band
+PALETTE_RAMP_DECLARED_FACTOR: float = 1.5  # a declared gradient pair allows this many tolerances off the straight blend, an undeclared ramp one
+PALETTE_RAMP_END_MARGIN: float = 0.02  # blend positions this close to either end are the end colour, not a blend
 PALETTE_NEAR_MAX_DELTA_E: float = 6.0
 PALETTE_NEAR_CONFIDENCE: float = 0.7
 PALETTE_FAR_CONFIDENCE: float = 0.95
@@ -156,6 +161,10 @@ DUST_LINE_MARGIN_PX: float = 6.0  # real art has small marks (eyelashes); keep c
 DUST_LINE_CONFIDENCE: float = 0.9
 DUST_PAINT_CONFIDENCE: float = 0.85
 DUST_PAINT_ALPHA_MIN: int = 250
+DUST_SOFT_PAD_PX: int = 4  # a speck's alpha is looked at this far around it (less than DUST_LINE_MARGIN_PX, so never real line art)
+DUST_SOFT_MIN_ALPHA: int = 16  # below this a pixel is not part of the mark
+DUST_SOFT_EDGE_MAX_ALPHA: int = 240  # ...and between those two it is a soft (airbrushed) pixel, not a hard one
+DUST_SOFT_SHARE: float = 0.5  # a mark that is mostly soft pixels is airbrush or glow, not dust
 
 # 7.6 frame order
 FRAME_ORDER_MISSING_CONFIDENCE: float = 1.0

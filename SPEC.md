@@ -132,9 +132,12 @@ cut_001/
   ],
   "line_color": [20, 15, 15],
   "trace_colors": {"red": [255, 0, 0], "blue": [0, 0, 255], "green": [0, 255, 0]},
-  "tolerance_delta_e": 2.0
+  "tolerance_delta_e": 2.0,
+  "gradients": [["skin", "skin_shadow"], ["hair", "hair_highlight"]]
 }
 ```
+
+`gradients` is optional (default none). Each entry is a pair of colour names between which the studio allows a smooth blend (グラデーション) or airbrush (ブラシ): a part name means its normal colour, `<part>_shadow` and `<part>_highlight` its other colours. A name that is not in the palette is an error. Declared pairs are tolerated a little more by 7.1 and 7.5 (below); a pair that is not declared can still be recognised from its shape.
 
 Normal colours belong on the paint layer. Shadow colours belong on the shadow layer. If a studio paints shadows on the same layer, `cut.json` says `"shadow_on_paint_layer": true` and the wrong-layer check is skipped.
 
@@ -167,6 +170,8 @@ We need realistic test data tonight without waiting for a studio. `animecheck ge
 **Parameters:** seed, frame size (default 1920x1080), number of drawings, line width, whether shadows are on their own layer.
 
 **Output:** a complete valid cut folder plus `truth.json` saying there are zero errors.
+
+**Gradients and airbrush (opt-in).** The preset `gradients` (not part of `hard`, so every existing evalset is unchanged) paints smooth blends between two palette colours on layer A: a linear gradient across the shirt, a radial one on the head, airbrush spots (soft blush on the arms, a glow on the hair) and a small soft glow outside the outline. Region edges stay hard. With `declare_gradients` on (default) the blended pairs are written to `palette.json` as `gradients`; off, the checks must recognise the ramps by their shape. A clean cut with this preset must still produce zero flags at or above 0.6 from every check.
 
 Use Pillow's ImageDraw for shapes. Draw lines on their own transparent image; draw fills on another. Keep fills strictly inside lines by drawing fills first with the line shape eroded by half the line width, so clean cuts have no missed paint by construction.
 
@@ -229,6 +234,8 @@ Method:
 
 False alarm guards: ignore regions under 20 px (that's dust's job), ignore pixels within 2 px of a line, ignore semi-transparent pixels.
 
+**Gradients and airbrush.** Smooth blends are not wrong colours. A region that fails step 4 is skipped when both hold: (a) its colour lies on the straight blend between two palette colours, strictly between the ends, within one tolerance of the blend for any pair of palette colours, within 1.5 tolerances for a pair declared in `gradients`; and (b) it is a smooth band: of the paint it touches (opaque, outside the line margin) that has another colour, at least half differs from it by ΔE 2.5 or less, and at least 4 px touch. A hard-edged flat colour fails (b) (its neighbours are ΔE 4 or more away, or it touches no paint at all) and is flagged as before; so is a blend towards a colour that is not in the palette (fails a); so is a hard patch inside a gradient, while the gradient bands around it stay unflagged because most of what they touch is still smooth. Thresholds: `PALETTE_RAMP_*` in `config.py`.
+
 ### 7.2 Missed paint check (塗り残し)
 
 Goal: find enclosed areas inside the lines that have no paint.
@@ -252,6 +259,7 @@ Method:
 1. On the line layer: connected components of the alpha mask. Any component with area under 100 px and no side longer than 12 px, whose distance to the nearest component larger than 100 px is more than 6 px, is dust. Confidence 0.9.
 2. On the paint layer: opaque components with area under 100 px and no side longer than 12 px that are not inside any enclosed area from 7.2. Confidence 0.85.
 3. Severity medium.
+4. Soft marks are not dust: a speck whose pixels (looked at 4 px around it, alpha above 16) are mostly partly transparent (alpha below 240, at least half of them) is airbrush or a glow with a fading edge, not a speck. A hard-edged speck, whatever lies under it, is still dust. `DUST_SOFT_*` in `config.py`.
 
 Guards: don't flag anything within 6 px of a real line, since real line art has small intentional marks (eye highlights, eyelashes). The 12 px side limit keeps an isolated thin strand (a hair strand can be under 100 px in area) from being called dust. Tune on the synthetic clean cut until it produces zero dust flags. (The area limit was 12 px; it was raised to 100 because injected specks reach about 78 px.)
 
@@ -275,7 +283,7 @@ Guards: intentional open lines exist (hair strands, motion lines). Only flag whe
 
 Goal: shadow colours on the paint layer, normal colours on the shadow layer.
 
-Method: reuse 7.1's regions. This is the only check that judges which layer a colour sits on. On the paint layer, any region matching a shadow colour (ΔE under 2) is WRONG_LAYER, confidence 0.9. On the shadow layer, any region matching a normal colour is WRONG_LAYER, confidence 0.9. Skipped entirely when `shadow_on_paint_layer` is true.
+Method: reuse 7.1's regions. This is the only check that judges which layer a colour sits on. On the paint layer, any region matching a shadow colour (ΔE under 2) is WRONG_LAYER, confidence 0.9. On the shadow layer, any region matching a normal colour is WRONG_LAYER, confidence 0.9. Skipped entirely when `shadow_on_paint_layer` is true. The end band of a gradient or airbrush ramp (7.1) is not a wrong layer: a region that lies on a blend between two palette colours (ends included) and is a smooth band (7.1 (b)) is skipped; a hard-edged shadow-coloured patch is still flagged.
 
 ### 7.6 Frame order check (番号違い)
 

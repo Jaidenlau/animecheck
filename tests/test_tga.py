@@ -153,3 +153,46 @@ def test_cli_from_tga(tmp_path: Path) -> None:
     (tmp_path / "b" / "palette.json").write_text(json.dumps(PALETTE))
     r = CliRunner().invoke(app, ["from-tga", str(bad.parent), "--out", str(tmp_path / "cut3")])
     assert r.exit_code == 1 and "A_0001.tga" in r.output
+
+
+def test_tga_cut_with_a_numbering_gap_is_flagged_by_frame_order(tmp_path: Path) -> None:
+    """Step 4 loose end: a real-looking cut converted from TGAs, drawing 4 missing, is reported by FRAME_ORDER; the full sequence is not."""
+    from animecheck.checks.frame_order import FrameOrderCheck
+    from animecheck.synthetic.generate import GenerateParams, generate_cut
+
+    made = generate_cut(tmp_path / "made", GenerateParams(seed=3, width=160, height=90, drawings=6))
+
+    def sequence(numbers: list[int], name: str) -> Path:
+        src = tmp_path / name
+        for kind in ("line", "paint"):
+            for n in numbers:
+                png = np.asarray(Image.open(made / kind / f"A_{n:04d}.png").convert("RGBA"))
+                put(src, f"{kind}/A_{n:04d}.tga", make_tga(png, rle=n % 2 == 0, origin="bottom-left" if n % 3 else "top-left", alpha=True))
+        (src / "palette.json").write_text((made / "palette.json").read_text(encoding="utf-8"), encoding="utf-8")
+        return src
+
+    full = tga.convert_tga_folder(sequence([1, 2, 3, 4, 5, 6], "full"), tmp_path / "cut_full")
+    gap = tga.convert_tga_folder(sequence([1, 2, 3, 5, 6], "gap"), tmp_path / "cut_gap")
+    assert full.drawings == 12 and gap.drawings == 10
+    # the TGA round trip is lossless and upright
+    assert (np.asarray(Image.open(tmp_path / "cut_full" / "paint" / "A_0003.png")) == np.asarray(Image.open(made / "paint" / "A_0003.png"))).all()
+    assert [f for f in FrameOrderCheck().run(load_cut(tmp_path / "cut_full")) if f.confidence >= 0.6] == []
+    flags = [f for f in FrameOrderCheck().run(load_cut(tmp_path / "cut_gap")) if f.confidence >= 0.6]
+    assert len(flags) == 1 and flags[0].code == "FRAME_ORDER" and flags[0].layer == "A" and "0004" in flags[0].message_en
+
+
+@pytest.mark.parametrize("origin", ["top-left", "bottom-right"])
+@pytest.mark.parametrize("alpha", [False, True])
+def test_rle_runs_that_cross_a_row_still_read(tmp_path: Path, origin: str, alpha: bool) -> None:
+    """Some encoders let an RLE packet run past the end of a row (Pillow refuses those): read them, upright."""
+    pic = np.zeros((4, 6, 4), np.uint8)
+    pic[...] = (9, 8, 7, 255)
+    pic[2, 3:] = (200, 100, 50, 255)  # a long run that wraps from row 2 into row 3
+    pic[3, :] = (200, 100, 50, 255)
+    path = put(tmp_path, "A_0001.tga", make_tga(pic, rle=True, origin=origin, alpha=alpha))
+    with pytest.raises(Exception):
+        Image.open(path).load()  # the premise: Pillow alone cannot read it
+    assert (tga.read_tga(path) == pic).all()
+    short = put(tmp_path, "A_0002.tga", path.read_bytes()[:-4])
+    with pytest.raises(tga.TgaError, match="A_0002.tga"):
+        tga.read_tga(short)

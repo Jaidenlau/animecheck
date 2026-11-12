@@ -30,6 +30,16 @@ def _min_in_component(values: np.ndarray, labels: np.ndarray, stat: np.ndarray, 
     return values[y : y + h, x : x + w][labels[y : y + h, x : x + w] == i].min()
 
 
+def _is_soft(alpha: np.ndarray, stat: np.ndarray) -> bool:
+    """Airbrush or glow, not dust: most of the mark's pixels are partly transparent, so its edge fades instead of ending hard."""
+    x, y, w, h = (int(v) for v in stat[:4])
+    pad = config.DUST_SOFT_PAD_PX
+    crop = alpha[max(y - pad, 0) : y + h + pad, max(x - pad, 0) : x + w + pad]
+    present = crop > config.DUST_SOFT_MIN_ALPHA
+    n = int(present.sum())
+    return n > 0 and int((present & (crop < config.DUST_SOFT_EDGE_MAX_ALPHA)).sum()) >= config.DUST_SOFT_SHARE * n
+
+
 class DustCheck(Check):
     code = "DUST"
 
@@ -49,7 +59,7 @@ class DustCheck(Check):
 
             for i in range(1, n):
                 # a component lies inside its own bounding box, so the nearest-line distance is read there, not over the whole frame
-                if _is_speck(stats[i]) and _min_in_component(dist, labels, stats[i], i) > config.DUST_LINE_MARGIN_PX:
+                if _is_speck(stats[i]) and _min_in_component(dist, labels, stats[i], i) > config.DUST_LINE_MARGIN_PX and not _is_soft(line[..., 3], stats[i]):
                     flags.append(self._flag("line", layer, drawing, frames, stats[i], config.DUST_LINE_CONFIDENCE))
 
             paint = rg.load(cut, "paint", layer, drawing)
@@ -61,7 +71,7 @@ class DustCheck(Check):
             inside_any = is_enclosed[enclosed.labels]
             pn, plabels, pstats = _components(paint[..., 3] > config.DUST_PAINT_ALPHA_MIN)
             for i in range(1, pn):
-                if not _is_speck(pstats[i]):
+                if not _is_speck(pstats[i]) or _is_soft(paint[..., 3], pstats[i]):
                     continue
                 x, y, w, h = (int(v) for v in pstats[i][:4])
                 m = plabels[y : y + h, x : x + w] == i

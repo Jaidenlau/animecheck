@@ -174,3 +174,68 @@ def make_nearest(entries: list[PaletteEntry]):  # type: ignore[no-untyped-def]
 def delta_e_matrix(colors: list[RGB], refs: list[RGB]) -> np.ndarray:
     """CIEDE2000 between every colour and every reference: shape (len(colors), len(refs))."""
     return deltaE_ciede2000(_lab(colors)[:, None, :], _lab(refs)[None, :, :])
+
+
+# ---------------------------------------------------------------- gradients (グラデーション) and airbrush
+
+def blend_residual(color: RGB, a: RGB, b: RGB) -> tuple[float, float]:
+    """(position t along the straight blend from ``a`` to ``b``, CIEDE2000 between ``color`` and that blend point)."""
+    pa, pb, pc = (np.array(v, float) for v in (a, b, color))
+    d = pb - pa
+    denom = float(d @ d)
+    t = 0.0 if denom == 0 else float(np.clip((pc - pa) @ d / denom, 0.0, 1.0))
+    point = tuple(int(round(v)) for v in pa + t * d)
+    return t, float(delta_e_matrix([color], [point])[0, 0])  # type: ignore[arg-type]
+
+
+def ramp_pairs(palette: Palette) -> list[tuple[RGB, RGB, bool]]:
+    """Every pair of palette colours a ramp may run between: (colour, colour, declared in palette.json's ``gradients``)."""
+    names = palette.colour_names()
+    declared = {frozenset(pair) for pair in palette.gradients}
+    items = sorted(names.items())
+    out: list[tuple[RGB, RGB, bool]] = []
+    for i, (na, ca) in enumerate(items):
+        for nb, cb in items[i + 1 :]:
+            if ca != cb:
+                out.append((ca, cb, frozenset((na, nb)) in declared))
+    return out
+
+
+def on_blend(color: RGB, pairs: list[tuple[RGB, RGB, bool]], tol: float, include_ends: bool = False) -> bool:
+    """True when ``color`` lies on the straight blend between two palette colours, strictly between the ends (or at them, with
+    ``include_ends``): within one tolerance for any pair (a ramp found in the picture), 1.5 for a pair the palette declares."""
+    from animecheck import config
+
+    for a, b, declared in pairs:
+        t, de = blend_residual(color, a, b)
+        inside = include_ends or config.PALETTE_RAMP_END_MARGIN < t < 1 - config.PALETTE_RAMP_END_MARGIN
+        if inside and de <= tol * (config.PALETTE_RAMP_DECLARED_FACTOR if declared else 1.0):
+            return True
+    return False
+
+
+def smooth_share(paint_rgba: np.ndarray, region: Region, near: np.ndarray | None) -> tuple[int, float]:
+    """(touching paint pixels of another colour, share of them that differ from the region by a smooth step only).
+
+    A band of a gradient touches the next band, a step of ΔE ~1; a hard-edged patch touches colours that are ΔE 4 or more away.
+    Touching means the ring one pixel around the region, on opaque paint that is not within a line's margin.
+    """
+    from animecheck import config
+
+    h, w = paint_rgba.shape[:2]
+    x, y, bw, bh = region.bbox
+    x0, y0, x1, y1 = max(x - 1, 0), max(y - 1, 0), min(x + bw + 1, w), min(y + bh + 1, h)
+    mask = np.zeros((y1 - y0, x1 - x0), np.uint8)
+    mask[y - y0 : y - y0 + bh, x - x0 : x - x0 + bw] = region.mask
+    ring = (cv2.dilate(mask, np.ones((3, 3), np.uint8)) > 0) & (mask == 0)
+    crop = paint_rgba[y0:y1, x0:x1]
+    ring &= crop[..., 3] > config.PALETTE_ALPHA_MIN
+    if near is not None:
+        ring &= ~near[y0:y1, x0:x1]
+    colours, counts = np.unique(crop[ring][:, :3], axis=0, return_counts=True)
+    keep = ~np.all(colours == np.array(region.color), axis=1)
+    colours, counts = colours[keep], counts[keep]
+    if len(colours) == 0:
+        return 0, 0.0
+    de = delta_e_matrix([region.color], [tuple(int(v) for v in c) for c in colours])[0]
+    return int(counts.sum()), float(counts[de <= config.PALETTE_RAMP_STEP_DE].sum() / counts.sum())

@@ -30,6 +30,7 @@ class WrongLayerCheck(Check):
             good = rg.palette_entries(cut.palette, (good_kind,))
             if not bad:
                 continue
+            pairs = rg.ramp_pairs(cut.palette)
             for layer, drawing in rg.iter_drawings(cut, image_kind):
                 image = rg.load(cut, image_kind, layer, drawing)
                 line = rg.load(cut, "line", layer, drawing)
@@ -41,6 +42,12 @@ class WrongLayerCheck(Check):
                         continue
                     if good and rg.nearest(region.color, good)[1] < tol:
                         continue  # also matches an allowed colour: ambiguous, do not flag
+                    # the end of a gradient or airbrush ramp is a band of smooth steps into the next one, not a wrong layer
+                    if rg.on_blend(region.color, pairs, tol, include_ends=True):
+                        near = rg.line_margin(line) if line is not None else None
+                        touching, share = rg.smooth_share(image, region, near)
+                        if touching >= config.PALETTE_RAMP_MIN_CONTACT_PX and share >= config.PALETTE_RAMP_SMOOTH_SHARE:
+                            continue
                     part = entry.part
                     flags.append(
                         Flag(

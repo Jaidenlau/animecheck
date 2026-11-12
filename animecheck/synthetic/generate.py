@@ -20,6 +20,11 @@ built, so a clean hard cut still has no errors by construction and must still pr
 * ``mixed_holds``   drawings held on 1s, 2s and 3s in a random mix, per layer;
 * ``overlap_abc``   a third layer C (a scarf) that crosses both the character (A) and the ball (B).
 
+* ``gradients``    (opt-in, not part of ``hard``) smooth blends between two palette colours on layer A: a linear gradient across the shirt, a
+                    radial one on the head, airbrush spots (soft blush on the arms, a glow on the hair) and a small soft glow
+                    outside the outline. ``GenerateParams.declare_gradients`` (default on) writes the blended pairs to palette.json
+                    as ``gradients``; off, a check has to recognise the ramps by their shape.
+
 ``hard`` switches on hair_strands, finger_slits, line_mix, close_colors, mixed_holds and overlap_abc.
 Random choices for the presets come from their own generators, so a cut without presets is
 byte-for-byte what it was before presets existed.
@@ -60,7 +65,7 @@ LABELS_C: dict[int, str] = {1: "scarf"}
 LABELS_COLLAR = 6  # extra region on layer A under close_colors
 
 PRESETS: tuple[str, ...] = (
-    "hair_strands", "finger_slits", "thin_lines", "thick_lines", "line_mix", "close_colors", "mixed_holds", "overlap_abc",
+    "hair_strands", "finger_slits", "thin_lines", "thick_lines", "line_mix", "close_colors", "mixed_holds", "overlap_abc", "gradients",
 )
 HARD_PRESETS: tuple[str, ...] = (
     "hair_strands", "finger_slits", "line_mix", "close_colors", "mixed_holds", "overlap_abc",
@@ -102,6 +107,7 @@ class GenerateParams(BaseModel):
     shadow_layer: bool = True
     cut_id: str = "001"
     presets: list[str] = Field(default_factory=list, description="difficulty presets; see the module docstring")
+    declare_gradients: bool = Field(True, description="with the gradients preset: list the blended colour pairs in palette.json")
 
     @field_validator("presets")
     @classmethod
@@ -135,7 +141,10 @@ def near_color(rgb: tuple[int, int, int], delta_e: float = CLOSE_COLOR_DE) -> tu
     return best[1]
 
 
-def build_palette(features: frozenset[str] = frozenset()) -> Palette:
+GRADIENT_PAIRS: list[tuple[str, str]] = [("shirt", "shirt_shadow"), ("skin", "skin_shadow"), ("skin", "shirt"), ("hair", "hair_highlight")]
+
+
+def build_palette(features: frozenset[str] = frozenset(), declare_gradients: bool = True) -> Palette:
     parts = [
         PalettePart(name="skin", name_ja="肌", normal=(255, 220, 190), shadow=(230, 180, 150)),
         PalettePart(name="hair", name_ja="髪", normal=(40, 40, 60), shadow=(20, 20, 35), highlight=(90, 90, 120)),
@@ -152,6 +161,7 @@ def build_palette(features: frozenset[str] = frozenset()) -> Palette:
         line_color=(20, 15, 15),
         trace_colors={"red": (255, 0, 0), "blue": (0, 0, 255), "green": (0, 255, 0)},
         tolerance_delta_e=2.0,
+        gradients=GRADIENT_PAIRS if "gradients" in features and declare_gradients else [],
     )
 
 
@@ -499,6 +509,56 @@ def _colorize(labels: np.ndarray, lut: np.ndarray) -> np.ndarray:
     return rgba
 
 
+def _blend(paint: np.ndarray, where: np.ndarray, t: np.ndarray, a: tuple[int, int, int], b: tuple[int, int, int]) -> None:
+    """Paint ``where`` with the colour a fraction ``t`` (an array over the frame) of the way from ``a`` to ``b``."""
+    pa, pb = np.array(a, float), np.array(b, float)
+    rgb = np.rint(pa + t[..., None] * (pb - pa)).astype(np.uint8)
+    paint[..., :3][where] = rgb[where]
+
+
+def _spot(shape: tuple[int, int], cx: float, cy: float, sigma: float) -> np.ndarray:
+    yy, xx = np.mgrid[0 : shape[0], 0 : shape[1]]
+    return np.exp(-((xx - cx) ** 2 + (yy - cy) ** 2) / (2 * sigma**2))
+
+
+def _paint_gradients(paint: np.ndarray, labels: np.ndarray, palette: Palette, k: float) -> None:
+    """The ``gradients`` preset on layer A, in place: colours only ever blend between two palette colours; every region keeps its edge."""
+    c = palette.colour_names()
+    h, w = labels.shape
+
+    def box(label: int) -> tuple[np.ndarray, int, int, int, int] | None:
+        m = labels == label
+        if not m.any():
+            return None
+        ys, xs = np.nonzero(m)
+        return m, int(xs.min()), int(xs.max()), int(ys.min()), int(ys.max())
+
+    if (b := box(2)) is not None:  # linear gradient across the shirt, top-left to bottom-right
+        m, x0, x1, y0, y1 = b
+        yy, xx = np.mgrid[0:h, 0:w]
+        u = ((xx - x0) / max(x1 - x0, 1) + (yy - y0) / max(y1 - y0, 1)) / 2
+        _blend(paint, m, np.clip(u, 0, 1), c["shirt"], c["shirt_shadow"])
+    if (b := box(4)) is not None:  # radial gradient on the head, light in the middle
+        m, x0, x1, y0, y1 = b
+        yy, xx = np.mgrid[0:h, 0:w]
+        r = np.hypot(xx - (x0 + x1) / 2, yy - (y0 + y1) / 2) / (0.6 * max(x1 - x0, y1 - y0, 1))
+        _blend(paint, m, np.clip(r, 0, 1) * 0.9, c["skin"], c["skin_shadow"])
+    for label in (1, 3):  # airbrush blush on the arms: a soft spot of the shirt red into the skin
+        if (b := box(label)) is not None:
+            m, x0, x1, y0, y1 = b
+            sigma = max(x1 - x0, y1 - y0) * 0.22
+            _blend(paint, m, _spot((h, w), (x0 + x1) / 2, (y0 + y1) / 2, sigma) * 0.4, c["skin"], c["shirt"])
+    if (b := box(5)) is not None:  # airbrush glow on the hair
+        m, x0, x1, y0, y1 = b
+        _blend(paint, m, _spot((h, w), (x0 + x1) / 2, y0 + (y1 - y0) * 0.25, max(x1 - x0, 1) * 0.18) * 0.85, c["hair"], c["hair_highlight"])
+    # a soft glow of its own, outside the outline (a sparkle): opaque in the middle, fading out
+    sigma = max(3.0 * k, 1.5)
+    soft = _spot((h, w), 0.06 * w, 0.08 * h, sigma)
+    free = (labels == 0) & (soft > 0.02)
+    paint[..., :3][free] = c["hair_highlight"]
+    paint[..., 3][free] = np.rint(255 * soft[free]).astype(np.uint8)
+
+
 def _save(rgba: np.ndarray, path: Path) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
     Image.fromarray(rgba, "RGBA").save(path, compress_level=3)
@@ -552,7 +612,7 @@ def generate_cut(out_dir: str | Path, params: GenerateParams | None = None) -> P
         width = THIN_PX
     elif "thick_lines" in features:
         width = THICK_PX
-    palette = build_palette(features)
+    palette = build_palette(features, p.declare_gradients)
     geo = _geometry(p.seed)
     holds = _hold_lists(p, features)
     frames = sum(holds["A"])
@@ -592,6 +652,8 @@ def generate_cut(out_dir: str | Path, params: GenerateParams | None = None) -> P
             _save(line, out / "line" / name)
 
             paint = _colorize(labels, normal_lut)
+            if layer == "A" and "gradients" in features:
+                _paint_gradients(paint, labels, palette, k)
             shadow = _colorize(_shadow_labels(labels, label_parts, shift), shadow_lut)
             if p.shadow_layer:
                 _save(shadow, out / "shadow" / name)
@@ -611,9 +673,10 @@ def generate_cut(out_dir: str | Path, params: GenerateParams | None = None) -> P
         transparent_dir="transparent" if masks_written else None,
     )
     (out / "cut.json").write_text(json.dumps(meta.model_dump()), encoding="utf-8")
-    (out / "palette.json").write_text(
-        json.dumps(palette.model_dump(mode="json"), ensure_ascii=False, indent=2), encoding="utf-8"
-    )
+    palette_json = palette.model_dump(mode="json")
+    if not palette_json["gradients"]:
+        del palette_json["gradients"]  # no declared pairs: the file is what it was before the key existed
+    (out / "palette.json").write_text(json.dumps(palette_json, ensure_ascii=False, indent=2), encoding="utf-8")
     column: dict[str, list[str]] = {}
     for layer, hold_list in holds.items():
         column[layer] = [f"{d + 1:04d}" for d, h in enumerate(hold_list) for _ in range(h)][:frames]
