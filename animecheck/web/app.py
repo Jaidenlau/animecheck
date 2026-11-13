@@ -14,6 +14,7 @@ import base64
 import io
 import json
 import threading
+import time
 from pathlib import Path
 from typing import Literal
 
@@ -142,11 +143,24 @@ def _fix_payload(out: Path, log, sheet) -> dict:  # type: ignore[no-untyped-def]
     }
 
 
-def create_app(token: str | None = None, start_dir: str | Path | None = None, demo: str | Path | None = None) -> FastAPI:
+CLOSE_GRACE_SECONDS = 6.0  # how long a closed demo page may stay closed before ``serve --demo`` stops (a reload is back within this)
+
+
+def demo_closed(app: FastAPI, grace: float = CLOSE_GRACE_SECONDS) -> bool:
+    """True when the page said bye and no ping has followed for ``grace`` seconds."""
+    at = app.state.bye_at
+    return at is not None and time.monotonic() - at > grace
+
+
+def create_app(
+    token: str | None = None, start_dir: str | Path | None = None, demo: str | Path | None = None, demo_alt: str | Path | None = None
+) -> FastAPI:
     app = FastAPI(title="AnimeCheck", docs_url=None, redoc_url=None, openapi_url=None)
     app.state.token = token or secrets.token_urlsafe(24)
+    app.state.bye_at = None  # monotonic time the demo page said it was closing; a ping (reload) clears it. See ``demo_closed``
     start = Path(start_dir or os.getcwd()).expanduser().resolve()
     demo_path = str(Path(demo).expanduser().resolve()) if demo else ""  # --demo: open straight into this cut, no folder picker
+    demo_alt_path = str(Path(demo_alt).expanduser().resolve()) if demo and demo_alt else ""  # ...with a button to the passing cut
 
     @app.exception_handler(Exception)
     async def unexpected(request: Request, exc: Exception):  # type: ignore[no-untyped-def]
@@ -170,7 +184,20 @@ def create_app(token: str | None = None, start_dir: str | Path | None = None, de
     @app.get("/", response_class=HTMLResponse)
     def index() -> str:
         demo_js = json.dumps(demo_path).replace("<", "\\u003c")  # a folder name must never be able to close the script tag
-        return PAGE.replace("__TOKEN__", app.state.token).replace("__DEMO__", demo_js)
+        alt_js = json.dumps(demo_alt_path).replace("<", "\\u003c")
+        return PAGE.replace("__TOKEN__", app.state.token).replace("__DEMO__", demo_js).replace("__DEMO_ALT__", alt_js)
+
+    @app.post("/api/ping", dependencies=[Depends(need_token)])
+    def ping() -> dict:
+        """The demo page is (still) open: forget an earlier ``bye`` (a reload says bye and then pings again)."""
+        app.state.bye_at = None
+        return {"ok": True}
+
+    @app.post("/api/bye", dependencies=[Depends(need_token)])
+    def bye() -> dict:
+        """The demo page is closing. ``demo_closed`` lets the server stop once no ping follows."""
+        app.state.bye_at = time.monotonic()
+        return {"ok": True}
 
     @app.get("/api/browse", dependencies=[Depends(need_token)])
     def browse(path: str | None = None) -> dict:

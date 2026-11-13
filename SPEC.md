@@ -454,6 +454,33 @@ Then stop. Sleep. Do not start Step 8 at 7am.
 - Windows build with PyInstaller. One `.exe`, double-click, runs. Studios run Windows.
 - First real cut from a studio: adapter, run, before/after video.
 
+### Done since Step 7
+
+The Days 2 to 3 and Days 4 to 7 lists above were worked through in the order the real cuts needed, not as written. What was built after Step 7, in commit order, each with the test that shows it is done. Unnumbered because it was not planned as steps; Steps 8 to 10 follow.
+
+- **Checks 7.4, 7.5, 7.7, 7.9, fixes (Section 8), difficulty presets, transparent-region masks, 7.2 pocket rules.** Done when: `animecheck eval` on `make-evalset --presets rotate` prints the per-check tables in KNOWN_LIMITS.md, with zero flags at or above 0.6 on clean cuts.
+- **Adapters and import.** PSD (`psd-tools`, `studio_profile.json`), XDTS timing sheets, `palette-from-image`, `import`, `from-frame`. Done when: `tests/test_psd.py`, `test_xdts.py`, `test_palette_image.py`, `test_frame_image.py`, `test_import.py` pass on hand-written fixtures.
+- **Batch, feedback buttons, web UI (Passato).** `batch` (a report per cut and a worst-first index), 正しい / 誤検出 buttons and `feedback-summary`, `serve` (127.0.0.1 only, token per run). Done when: `tests/test_batch.py`, `test_feedback.py`, `test_web.py` pass, including the tests that the page loads nothing from outside and the cut is never modified.
+- **Speed-ups.** LINE_GAP and DUST stop doing whole-frame work per gap and per speck; Palette, Flicker and WrongLayer share a faster colour-region finder. No threshold or rule changed. Done when: `tests/test_speedups_unchanged.py` shows results identical to the original logic, and `docs/PERFORMANCE.md` records the timings (all checks 355 to 258 ms per 1080p drawing on the synthetic evalset).
+- **Memory-aware batch.** `batch` plans workers from the machine's RAM (60% share, per-cut estimate from frame size), recycles a worker after each cut, and `--memory-gb` sets the budget. Done when: `tests/test_batch.py` passes, including `test_a_tiny_memory_budget_still_finishes_every_cut`.
+- **Effect and background layers (7.1 to 7.9, Section 4).** Layers named on the not-checked list (特効, エフェクト, fx, 撮影, BG, 背景, ...) are not judged as paint, and each is listed in the report under 未検査レイヤー, `cut.json` and the PSD adapter. Done when: `tests/test_skip_layers.py` and `test_skip_layers_psd.py` pass and `check` prints each skipped layer.
+- **TGA image sequences.** `from-tga` reads numbered 8-bit TGAs (RLE or not, any origin) with Pillow only. Done when: `tests/test_tga.py` passes.
+- **Gradients and airbrush (7.1 b, 7.3, 7.5).** A smooth blend between two palette colours is not a wrong colour, a wrong layer or dust; palette.json may declare allowed `gradients` pairs; the generator has a `gradients` preset. Done when: `tests/test_gradients.py` passes and a clean `gradients` cut has zero flags at or above 0.6.
+- **Anti-aliased and resized art (7.4 step 7).** Soft edges that fell under the line threshold are not breaks; the generator has `aa_lines` and `resized` presets. Done when: `tests/test_soft_edges.py` passes and clean `aa_lines` and `resized` cuts have zero flags at or above 0.6 (at 1920x1080; see KNOWN_LIMITS.md for smaller frames).
+- **Git hooks.** `scripts/install_hooks.py` installs a pre-commit hook that blocks private data (`realframes/`, `realframes_out/`, `synthetic/`, and .psd/.tga/.tif/.mp4 outside `tests/fixtures/`) and a pre-push hook that runs pytest. Done when: `tests/test_hooks.py` passes and a push with a failing test is refused.
+
+**Step 8: report close-ups and PDF.**
+Every flag in the HTML report shows its problem enlarged 4x with nearest-neighbour scaling and outlined, next to what is expected (colour swatches named from the palette for WRONG_COLOR, the same spot in the previous drawing for FLICKER and REGISTRATION, the same spot on the line layer for the rest). Crops are also written to `<report>_crops/` beside the report, never into the cut. A print stylesheet makes the report print on A4 with one flag per block, and a 「PDFで保存 / Save as PDF」 button opens the browser print dialog (no new dependency).
+Done when: `tests/test_closeup.py` passes (crops for every flag type, crop coordinates match the flag, originals unchanged, print styles and button present).
+
+**Step 9: undo, log file, feedback export.**
+`fixes.json` gives each fix an id, its rectangle and before and after pixel hashes; `animecheck undo-fix <fixed> --fix <id>|--all` writes a new folder with those fixes reverted, and the web UI has a 「元に戻す / Undo」 button per fix. A rotating local log (5 files of 2 MB; macOS `~/Library/Logs/Passato`, Windows `%LOCALAPPDATA%\Passato\Logs`, Linux `~/.local/state/passato`) records version, command, cut name, per-check timings, flag counts, warnings and errors with tracebacks, never pixels or file contents; `animecheck log-path` prints it. `animecheck export-feedback <folder> --out feedback.jsonl` writes one line per judged flag with crops (never full frames).
+Done when: `tests/test_undo.py`, `test_applog.py` and `test_export_feedback.py` pass.
+
+**Step 10: demo preset, Mac app, SPEC update.**
+`demo/` (git-tracked, about 2 MB, rebuilt by `python scripts/build_demo.py`) holds two seeded 1920x1080 cuts made with the `gradients` and `aa_lines` presets: `cut_pass`, which has zero flags at or above 0.6 (合格), and `cut_flagged`, which has exactly one clear flag (confidence 0.85 or more) of each of the nine kinds and nothing else. `animecheck serve --demo` opens the web UI on them, in Japanese, the same every run. `scripts/build_mac_app.py` builds `dist/Passato.app` (plain bundle: Info.plist and a launch script, no new dependency; `dist/` is git-ignored) which starts `serve --demo` from the repo's `.venv`, opens the browser, and stops the server when the app is quit.
+Done when: `tests/test_demo.py` passes (a fresh build equals the committed `demo/` byte for byte; `cut_pass` has no flags; `cut_flagged` has exactly the nine expected flags; originals unchanged) and `tests/test_mac_app.py` passes (bundle layout, executable launcher, rebuild is deterministic).
+
 ---
 
 ## 13. What to ask studios this week

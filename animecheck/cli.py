@@ -5,6 +5,8 @@ from __future__ import annotations
 from pathlib import Path
 import json
 import os
+import shutil
+import tempfile
 import time
 from concurrent.futures import ProcessPoolExecutor
 from typing import Annotated, Optional
@@ -26,6 +28,8 @@ from animecheck.synthetic.generate import GenerateParams, default_cut_id, genera
 from animecheck.synthetic.inject import InjectionError, inject_errors
 
 # pretty_exceptions_enable=False: an uncaught error reaches sys.excepthook, which writes it to the log file (animecheck.applog).
+DEMO_FOLDER = Path(__file__).resolve().parent.parent / "demo"  # built by scripts/build_demo.py
+
 app = typer.Typer(no_args_is_help=True, add_completion=False, pretty_exceptions_enable=False, help="AnimeCheck checks, it never draws.")
 
 
@@ -370,13 +374,27 @@ def serve_cmd(
     port: Annotated[int, typer.Option(help="Port on 127.0.0.1.")] = 8765,
     start: Annotated[Path, typer.Option("--start", help="Folder the picker opens in.")] = Path("."),
     open_browser: Annotated[bool, typer.Option("--open/--no-open", help="Open the page in your browser.")] = True,
-    demo: Annotated[Optional[Path], typer.Option("--demo", help="Open straight into this cut, with no folder picker (for screen recordings).")] = None,
+    demo: Annotated[bool, typer.Option("--demo/--no-demo", help="Open the bundled demo (demo/ in the repo: a passing cut and a cut with one flag of each kind), in Japanese, the same every run.")] = False,
+    demo_cut: Annotated[Optional[Path], typer.Option("--demo-cut", help="Open straight into this cut, with no folder picker (for screen recordings).")] = None,
 ) -> None:
     """Start the local web UI. It listens on 127.0.0.1 only and never connects out."""
-    if demo is not None:
-        if not (demo / "cut.json").is_file():
-            typer.echo(f"--demo needs a cut folder (no cut.json in {demo})", err=True)
+    demo_alt: Path | None = None
+    scratch: Path | None = None
+    if demo and demo_cut is not None:
+        typer.echo("use --demo or --demo-cut, not both", err=True)
+        raise typer.Exit(1)
+    if demo:
+        folder = DEMO_FOLDER
+        if not (folder / "cut_flagged" / "cut.json").is_file() or not (folder / "cut_pass" / "cut.json").is_file():
+            typer.echo(f"the demo cuts are missing from {folder}; rebuild them with: python scripts/build_demo.py", err=True)
             raise typer.Exit(1)
+        # Fix, undo and feedback write next to the cut they act on, so the demo runs on a throwaway copy: demo/ stays as built.
+        scratch = Path(tempfile.mkdtemp(prefix="passato-demo-"))
+        folder = shutil.copytree(folder, scratch / "demo")
+        demo_cut, demo_alt, start = folder / "cut_flagged", folder / "cut_pass", folder
+    if demo_cut is not None and not (demo_cut / "cut.json").is_file():
+        typer.echo(f"--demo-cut needs a cut folder (no cut.json in {demo_cut})", err=True)
+        raise typer.Exit(1)
     try:
         import uvicorn
 
@@ -391,7 +409,23 @@ def serve_cmd(
     typer.echo(f"AnimeCheck web UI on {url} (this computer only). Press Ctrl+C to stop.")
     if open_browser:
         threading.Timer(0.8, webbrowser.open, [url]).start()
-    uvicorn.run(create_app(start_dir=start, demo=demo), host="127.0.0.1", port=port, log_level="warning")
+    try:
+        web = create_app(start_dir=start, demo=demo_cut, demo_alt=demo_alt)
+        server = uvicorn.Server(uvicorn.Config(web, host="127.0.0.1", port=port, log_level="warning"))
+        if demo:  # a closed demo page ends the run (the Passato app has no other window to close)
+            from animecheck.web.app import demo_closed
+
+            def watch() -> None:
+                while not server.should_exit:
+                    time.sleep(0.5)
+                    if demo_closed(web):
+                        server.should_exit = True
+
+            threading.Thread(target=watch, daemon=True).start()
+        server.run()
+    finally:  # server.run returns on Ctrl+C, on SIGTERM (what the Mac app sends) and on a closed page, so the copy is always removed
+        if scratch is not None:
+            shutil.rmtree(scratch, ignore_errors=True)
 
 
 def _chip(rgb: tuple[int, int, int]) -> str:

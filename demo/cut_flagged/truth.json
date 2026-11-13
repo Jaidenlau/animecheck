@@ -1,0 +1,163 @@
+{
+  "cut_id": "demo-flagged",
+  "errors": [
+    {
+      "code": "FLICKER",
+      "layer": "A",
+      "drawing": "0002",
+      "bbox": [
+        549,
+        330,
+        770,
+        441
+      ],
+      "part": "hair",
+      "note": "hair shows shirt colour on this drawing only",
+      "plane": "paint",
+      "frames": [
+        3,
+        4
+      ]
+    },
+    {
+      "code": "REGISTRATION",
+      "layer": "B",
+      "drawing": "0003",
+      "bbox": [
+        763,
+        710,
+        879,
+        827
+      ],
+      "note": "all layers shifted by (7, 6) px",
+      "frames": [
+        7,
+        8,
+        9
+      ]
+    },
+    {
+      "code": "FRAME_ORDER",
+      "layer": "A",
+      "drawing": "0009",
+      "note": "A_0009 exists but is not on the sheet (offset copy of 0003)"
+    },
+    {
+      "code": "WRONG_COLOR",
+      "layer": "B",
+      "drawing": "0001",
+      "bbox": [
+        178,
+        820,
+        283,
+        924
+      ],
+      "part": "ball",
+      "note": "recoloured to off-palette colour, dE 7.2",
+      "plane": "paint",
+      "frames": [
+        1,
+        2,
+        3
+      ]
+    },
+    {
+      "code": "MISSED_PAINT",
+      "layer": "B",
+      "drawing": "0003",
+      "bbox": [
+        822,
+        736,
+        841,
+        755
+      ],
+      "part": "ball",
+      "note": "277 px blob of ball left unpainted",
+      "plane": "paint",
+      "frames": [
+        7,
+        8,
+        9
+      ]
+    },
+    {
+      "code": "WRONG_LAYER",
+      "layer": "B",
+      "drawing": "0002",
+      "bbox": [
+        475,
+        595,
+        578,
+        697
+      ],
+      "note": "shadow blob moved onto the paint layer",
+      "plane": "paint",
+      "frames": [
+        4,
+        5,
+        6
+      ]
+    },
+    {
+      "code": "LINE_GAP",
+      "layer": "B",
+      "drawing": "0001",
+      "bbox": [
+        279,
+        889,
+        286,
+        896
+      ],
+      "note": "7 px gap, paint leaked through",
+      "plane": "line",
+      "frames": [
+        1,
+        2,
+        3
+      ]
+    },
+    {
+      "code": "TRACE_LEFT",
+      "layer": "A",
+      "drawing": "0002",
+      "bbox": [
+        757,
+        760,
+        770,
+        796
+      ],
+      "note": "blue trace line segment",
+      "plane": "line",
+      "frames": [
+        3,
+        4
+      ]
+    },
+    {
+      "code": "DUST",
+      "layer": "B",
+      "drawing": "0003",
+      "bbox": [
+        573,
+        178,
+        576,
+        181
+      ],
+      "note": "1 speck on paint layer",
+      "plane": "paint",
+      "frames": [
+        7,
+        8,
+        9
+      ],
+      "boxes": [
+        [
+          573,
+          178,
+          576,
+          181
+        ]
+      ]
+    }
+  ]
+}

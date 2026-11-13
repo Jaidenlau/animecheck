@@ -83,3 +83,10 @@ generator's strand edges cannot teach; real cuts will show how often each really
 
 Reason it stays: **needs real studio cels.** Real art is anti-aliased and resized in ways a 0.75x bilinear round trip only
 imitates; fix the tip look-alike and the blunt rule against real strokes, not against this generator.
+
+## Small frames with soft (anti-aliased) lines
+
+Found while building the demo (`scripts/build_demo.py`): a clean cut made with the `gradients` and `aa_lines` presets has zero flags
+at or above 0.6 at 1920x1080, but at 960x540 and 1280x720 the same preset raises 8 DUST flags at 0.85 on the clean cut. The DUST and
+soft-edge limits are in pixels tuned on full-HD art, and the soft line edge (3 px wide) is relatively thicker on a smaller frame.
+Not tuned: it needs real studio cels at the sizes studios use. The demo is 1920x1080 for this reason.

@@ -88,6 +88,14 @@ Opens `http://127.0.0.1:8765/` in your browser. Pick a cut folder in the list (o
 
 It is still fully local. The server listens on 127.0.0.1 only (there is no option to change that) and never connects out. Because other web pages open in your browser can reach a local server, it also refuses any request whose Host is not `localhost` or `127.0.0.1`, requires a random per-run token on every API call, lists folders but never files, and runs the report in a sandboxed frame.
 
+### The demo and the Mac app
+
+`animecheck serve --demo` opens the web UI, in Japanese, on the cuts in `demo/`: `cut_flagged` (exactly one clear flag of each of the nine kinds) and `cut_pass` (合格, zero flags), with a button to switch between them. They are seeded 1920x1080 cuts made with the `gradients` and `aa_lines` presets, committed to the repo (about 2 MB) and rebuilt, identical byte for byte, by `python scripts/build_demo.py` (`--check` compares). The demo works on a throwaway copy, so fixing, undoing and marking flags never change `demo/`. Closing the page stops the server. (`--demo-cut PATH` is the old behaviour: open straight into one cut of yours.)
+
+`python scripts/build_mac_app.py` builds `dist/Passato.app` (git-ignored): a plain bundle (`Info.plist` and a shell launcher, no new dependency) that starts `serve --demo` from this repo's `.venv`, opens your browser, and stops the server when you close the page or quit the app. The repo path is written into it, so rebuild after moving the repo. Its server log is `~/Library/Logs/Passato/passato-app.log`.
+
+If macOS refuses to open it the first time ("Apple cannot check it for malicious software", or the app is "damaged"), it is carrying the quarantine mark that downloads and copies from other Macs get: double-click it once, then open System Settings → Privacy & Security, scroll to "Passato was blocked", press Open Anyway, and confirm with your password. Or run `xattr -dr com.apple.quarantine dist/Passato.app` in the repo folder and double-click again. (On macOS 14 and earlier, Control-click → Open → Open also works.)
+
 ## What the report shows
 
 `report.html` is one file that works offline (about 400 KB with the pictures built in). It opens in Japanese; the language button at the top switches the whole page between Japanese and English.

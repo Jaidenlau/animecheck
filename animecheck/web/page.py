@@ -167,6 +167,7 @@ kbd { font:12px var(--sans); border:1px solid var(--ink); padding:0 5px; }
   <div class="cutname" id="cutname"></div>
   <div class="summary" id="summary" role="status"></div>
   <div class="tools">
+    <button type="button" id="demoalt" hidden></button>
     <button type="button" id="open"></button>
     <button type="button" id="check"></button>
     <button type="button" id="fix"></button>
@@ -198,13 +199,14 @@ kbd { font:12px var(--sans); border:1px solid var(--ink); padding:0 5px; }
 "use strict";
 const TOKEN = "__TOKEN__";
 const DEMO = __DEMO__;
+const DEMO_ALT = __DEMO_ALT__;  // --demo: the second cut (the passing one) the button switches to
 const T = {
   en: { open:"Open…", check:"Check", fix:"Fix", report:"Full report", save:"Save report", close:"Close", lang:"日本語",
     pickTitle:"Open a cut", go:"Go", up:"Up", checkHere:"Check this folder", cutTag:"cut", noFolders:"No folders here", here:"Current folder: {p}",
     emptyTitle:"No cut open", emptyBody:"Open a cut folder to see its frames and flags.", checking:"Checking…", fixing:"Fixing…", loading:"Loading…",
     summary:"{n} flags — {h} high, {m} medium, {l} low · {s}s", summaryNone:"No flags · {s}s", lowconf:" · {n} low confidence",
     frame:"Frame {n} of {t}", noFrame:"No frame", drawing:"{layer}_{d}", flags:"Flags", flagCount:"{n} shown", skipped:"Not checked",
-    high:"Retake", medium:"Fix", low:"Review", lowbox:"Low confidence ({n})", noflags:"No flags", noflagsBody:"Nothing at or above the display threshold.",
+    high:"Retake", medium:"Fix", low:"Review", lowbox:"Low confidence ({n})", noflags:"Pass · 合格", noflagsBody:"Nothing at or above the display threshold.", demoPass:"See the passing cut", demoFlagged:"Back to the cut with flags",
     correct:"Correct", falseAlarm:"False alarm", frameShort:"F{n}", frameNone:"—",
     hint:"<kbd>↑</kbd><kbd>↓</kbd> or <kbd>←</kbd><kbd>→</kbd> next flag · <kbd>Shift</kbd>+arrows next frame",
     hintPlain:"Arrow keys: next / previous flag. Shift + arrows: next / previous frame.",
@@ -216,7 +218,7 @@ const T = {
     emptyTitle:"カットが開かれていません", emptyBody:"カットのフォルダを開くと、コマと指摘が表示されます。", checking:"検査中…", fixing:"修正中…", loading:"読み込み中…",
     summary:"指摘{n}件 — 要リテイク{h}・要修正{m}・確認推奨{l} · {s}秒", summaryNone:"指摘なし · {s}秒", lowconf:" · 低信頼度{n}件",
     frame:"{n} / {t} コマ", noFrame:"コマなし", drawing:"{layer}_{d}", flags:"指摘", flagCount:"{n}件", skipped:"未検査レイヤー",
-    high:"要リテイク", medium:"要修正", low:"確認推奨", lowbox:"低信頼度（{n}）", noflags:"指摘なし", noflagsBody:"表示基準以上の指摘はありません。",
+    high:"要リテイク", medium:"要修正", low:"確認推奨", lowbox:"低信頼度（{n}）", noflags:"合格", noflagsBody:"表示基準以上の指摘はありません。", demoPass:"合格のカットを見る", demoFlagged:"指摘のあるカットに戻る",
     correct:"正しい", falseAlarm:"誤検出", frameShort:"{n}コマ", frameNone:"—",
     hint:"<kbd>↑</kbd><kbd>↓</kbd> または <kbd>←</kbd><kbd>→</kbd> で次の指摘 · <kbd>Shift</kbd>+矢印で次のコマ",
     hintPlain:"矢印キー: 次/前の指摘。Shift+矢印: 次/前のコマ。",
@@ -228,6 +230,7 @@ const SEVERITIES = ["high", "medium", "low"];
 const $ = (id) => document.getElementById(id);
 let lang = "en";
 try { const s = localStorage.getItem("passato-lang"); if (s === "ja" || s === "en") lang = s; } catch (e) { /* storage may be blocked */ }
+if (DEMO) lang = "ja";  // the demo always opens in Japanese, whatever this browser remembers
 const S = { here: null, path: null, cut: null, flags: [], frame: 1, sel: -1, fixed: null, compare: true, showLow: false, busy: "", html: null, summary: null, pickerOpen: false, error: "" };
 const imgCache = new Map(), thumbs = new Map();
 let frameToken = 0, thumbQueue = [], thumbActive = 0;
@@ -310,6 +313,7 @@ function renderTop() {
   $("open").textContent = t("open"); $("check").textContent = t("check"); $("fix").textContent = t("fix");
   $("report").textContent = t("report"); $("lang").textContent = t("lang"); $("save").textContent = t("save"); $("mclose").textContent = t("close");
   $("open").hidden = !!DEMO;
+  $("demoalt").hidden = !(DEMO && DEMO_ALT); $("demoalt").textContent = t(S.path === DEMO ? "demoPass" : "demoFlagged"); $("demoalt").disabled = !!S.busy;
   $("check").className = "primary"; $("check").disabled = !S.path || !!S.busy; $("fix").disabled = !S.cut || !!S.busy; $("report").disabled = !S.html;
   $("cutname").textContent = S.cut ? S.cut.cut_name : "";
   const el = $("summary"); el.className = "summary" + (S.error ? " error" : "");
@@ -577,6 +581,7 @@ $("lang").addEventListener("click", () => setLang(lang === "en" ? "ja" : "en"));
 $("open").addEventListener("click", () => { S.pickerOpen = true; renderPicker(); renderEmpty(); if (!S.here) browse(S.path ? S.path.replace(/[\\/][^\\/]*$/, "") : null); });
 $("check").addEventListener("click", () => S.path && openCut(S.path));
 $("fix").addEventListener("click", runFix);
+$("demoalt").addEventListener("click", () => openCut(S.path === DEMO ? DEMO_ALT : DEMO));
 $("report").addEventListener("click", openReport);
 $("save").addEventListener("click", saveReport);
 $("mclose").addEventListener("click", closeReport);
@@ -585,7 +590,13 @@ $("modal").addEventListener("click", (ev) => { if (ev.target === $("modal")) clo
 
 function renderAll() { renderTop(); renderFlags(); renderVbar(); renderEmpty(); renderFix(); renderPicker(); fitCanvas(); }
 renderAll();
-if (DEMO) openCut(DEMO);
+if (DEMO) {
+  // The demo server (and the Passato app that started it) stops when this page is closed; a reload pings again within seconds.
+  const tell = (what, keepalive) => { try { fetch("/api/" + what, { method: "POST", headers: { "X-AnimeCheck-Token": TOKEN, "Content-Type": "application/json" }, body: "{}", keepalive }).catch(() => {}); } catch (e) { /* server already gone */ } };
+  window.addEventListener("pageshow", () => tell("ping", false));
+  window.addEventListener("pagehide", () => tell("bye", true));
+  openCut(DEMO);
+}
 else { S.pickerOpen = true; browse(); }
 </script>
 </body>

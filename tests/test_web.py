@@ -337,9 +337,9 @@ def test_demo_opens_straight_into_a_cut_and_a_folder_name_cannot_break_out_of_th
 
 
 def test_serve_demo_needs_a_cut_folder(tmp_path: Path) -> None:
-    res = CliRunner().invoke(cli_app, ["serve", "--demo", str(tmp_path), "--no-open"])
+    res = CliRunner().invoke(cli_app, ["serve", "--demo-cut", str(tmp_path), "--no-open"])
     assert res.exit_code == 1 and "cut.json" in res.output
-    assert "--demo" in CliRunner().invoke(cli_app, ["serve", "--help"]).output
+    assert "--demo-cut" in CliRunner().invoke(cli_app, ["serve", "--help"]).output
 
 
 def test_the_page_follows_the_passato_look() -> None:
