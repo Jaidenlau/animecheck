@@ -80,7 +80,9 @@ It is still fully local. The server listens on 127.0.0.1 only (there is no optio
 1. **Header.** Cut id, number of frames and drawings, time taken, version, date.
 2. **Summary.** The count of problems by severity in one sentence, with a rough fix-time estimate (5 minutes per high, 2 per medium, 1 per low, labelled as rough).
 3. **Flag list,** sorted by severity and then by frame. Each row has a thumbnail with a **magenta box** around the problem, the severity (要リテイク high, 要修正 medium, 確認推奨 low), the kind of mistake, the drawing and frames (for example `A_0004 · 7〜8コマ`), what was found (検出), what it should be (本来), and how sure the check is: 確実 (0.9 or more), おそらく (0.7 to 0.9) or 要確認 (0.6 to 0.7).
-4. **Click a row** to open the full-size frame with the box drawn on it.
+4. **Click a row** to open the **close-up** (the problem enlarged 4x, pixels kept sharp, outlined in magenta) and the full-size frame. Beside the close-up is what it should look like: for 色違い the expected and found colours as swatches with their palette names; for ズレ and ちらつき the same spot in the previous drawing; for the rest the same spot on the line layer. The close-ups are also saved as PNG files in `<report name>_crops/` next to the report (never inside the cut). Only the first 300 flags get one.
+
+   **PDFで保存 / Save as PDF** at the top opens the browser's print dialog (choose "Save as PDF"). The print layout is A4, one flag per block, with the cut name, date and counts at the top of each page; it prints in the language currently shown (Japanese by default).
 5. **Low-confidence section,** collapsed. Anything below 0.6 goes here instead of the main list.
 6. **Footer.** "AnimeCheck checks, it never draws. 検査のみ、描画はしません。"
 

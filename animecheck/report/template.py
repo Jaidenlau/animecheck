@@ -41,14 +41,42 @@ ul.skipped .lname { font-weight:700; margin-right:10px; } ul.skipped .why { colo
 .fb button.on[data-verdict=false_alarm] { background:#c62828; border-color:#c62828; color:#fff; }
 html.static .fb { display:none; }
 footer { color:var(--mute); text-align:center; padding:24px 16px 40px; }
+.closeup { display:flex; flex-wrap:wrap; gap:12px; margin:0 0 10px; }
+.closeup figure { margin:0; flex:1 1 240px; min-width:0; }
+.closeup figcaption { font-size:13px; color:var(--mute); margin-top:2px; }
+img.zoom { display:block; width:100%; max-width:480px; height:auto; image-rendering:pixelated; border:1px solid var(--line); background:#fff; }
+.swatches { display:flex; gap:12px; }
+.swatch { flex:1 1 0; min-width:0; } .swatch .chip { height:96px; border:1px solid var(--line); }
+.swatch p { margin:2px 0; font-size:13px; overflow-wrap:anywhere; } .swatch .role { color:var(--mute); }
+.tools { display:flex; gap:8px; align-items:center; }
+button#savepdf { font:inherit; padding:4px 12px; border:1px solid var(--line); background:var(--card); border-radius:6px; cursor:pointer; }
 @media (max-width:520px) { img.thumb { width:84px; } }
+@page { size:A4; margin:16mm 12mm 14mm; @top-center { content:"{{ print_head }}"; font-size:8pt; color:#444; }
+  @bottom-right { content:counter(page) " / " counter(pages); font-size:8pt; color:#444; } }
+@media print {
+  body { background:#fff; font-size:10pt; }
+  header, main, footer { max-width:none; padding:0; }
+  header { margin-bottom:6mm; }
+  .tools, .fb, button#lang, button#savepdf { display:none !important; }
+  details.flag { break-inside:avoid; page-break-inside:avoid; margin:0 0 5mm; border-color:#999; }
+  details.flag > summary { padding:3mm; }
+  .pad { padding:0 3mm 3mm; }
+  img.thumb { display:none; }
+  .closeup { flex-wrap:nowrap; gap:4mm; } .closeup figure { flex:1 1 0; }
+  img.zoom { max-width:100%; }
+  .full { max-width:90mm; margin:0; }
+  .badge, .full, .full .box, .swatch .chip, img.zoom { -webkit-print-color-adjust:exact; print-color-adjust:exact; }
+  .summary { border-color:#999; }
+  h2 { break-after:avoid; page-break-after:avoid; }
+}
 </style>
 <style>{{ image_css }}</style>
 </head>
 <body>
 <header>
   <h1>{{ bi(ui.title) }} — {{ report.cut_id }}</h1>
-  <button id="lang" type="button">{{ bi(ui.toggle) }}</button>
+  <div class="tools"><button id="lang" type="button">{{ bi(ui.toggle) }}</button>
+    <button id="savepdf" type="button">{{ save_pdf[0] }} / {{ save_pdf[1] }}</button></div>
   <dl class="meta">
     <div><dt>{{ bi(ui.cut) }}</dt><dd>{{ report.cut_id }}</dd></div>
     <div><dt>{{ bi(ui.frames) }}</dt><dd>{{ report.frame_count }}</dd></div>
@@ -92,6 +120,17 @@ document.getElementById("lang").addEventListener("click", function () {
   var r = document.documentElement;
   r.lang = r.lang === "ja" ? "en" : "ja";
 });
+// Save as PDF = the browser's print dialog (choose "Save as PDF"). Every flag is opened for printing, then put back.
+var openedForPrint = [];
+window.addEventListener("beforeprint", function () {
+  openedForPrint = [].filter.call(document.querySelectorAll("details"), function (d) { return !d.open; });
+  openedForPrint.forEach(function (d) { d.open = true; });
+});
+window.addEventListener("afterprint", function () {
+  openedForPrint.forEach(function (d) { d.open = false; });
+  openedForPrint = [];
+});
+document.getElementById("savepdf").addEventListener("click", function () { window.print(); });
 {% if feedback %}
 // Feedback buttons: the page that holds this report saves the decision locally (feedback.json); this frame cannot reach the server.
 if (window.parent === window) document.documentElement.classList.add("static");
@@ -140,7 +179,18 @@ MACROS = """
       </div>{% endif %}
     </div>
   </summary>
-  <div class="pad"><div class="full full-{{ f.layer }}-{{ f.drawing }}" style="aspect-ratio:{{ width }}/{{ height }}">
+  <div class="pad">
+  {% if f.closeup %}<div class="closeup">
+    <figure><img class="zoom" alt="{{ f.code }} {{ f.layer }}_{{ f.drawing }} 4x" src="{{ f.closeup.found }}"><figcaption>{{ bi(f.closeup.found_caption) }}</figcaption></figure>
+    <figure>
+      {% if f.closeup.kind == 'swatches' %}<div class="swatches">{% for s in f.closeup.swatches %}
+        <div class="swatch"><div class="chip" style="background:{{ s.hex }}"></div>
+          <p class="role">{{ bi(s.role) }}</p><p>{{ bi(s.name) }}</p><p>{{ s.rgb }}</p></div>{% endfor %}</div>
+      {% elif f.closeup.expected %}<img class="zoom" alt="{{ f.code }} {{ f.layer }}_{{ f.drawing }} expected" src="{{ f.closeup.expected }}">{% endif %}
+      <figcaption>{{ bi(f.closeup.expected_caption) }}</figcaption>
+    </figure>
+  </div>{% endif %}
+  <div class="full full-{{ f.layer }}-{{ f.drawing }}" style="aspect-ratio:{{ width }}/{{ height }}">
     {% if f.box %}<div class="box" style="left:{{ f.box.left }};top:{{ f.box.top }};width:{{ f.box.width }};height:{{ f.box.height }}"></div>{% endif %}
   </div></div>
 </details>

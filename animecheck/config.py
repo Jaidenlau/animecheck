@@ -264,6 +264,17 @@ UI_LABELS: dict[str, dict[str, str]] = {
         "no_frame": "タイムシートに記載なし",
         "footer": "検査のみ、描画はしません。",
         "toggle": "EN",
+        "closeup_found": "問題の拡大（4倍）",
+        "closeup_swatch": "本来の色と検出された色",
+        "closeup_previous": "前の動画（{drawing}）の同じ位置",
+        "closeup_next": "次の動画（{drawing}）の同じ位置",
+        "closeup_line": "線画レイヤーの同じ位置",
+        "closeup_none": "比較できる画像がありません",
+        "closeup_whole": "動画全体（拡大なし）",
+        "closeup_expected_swatch": "本来",
+        "closeup_found_swatch": "検出",
+        "save_pdf": "PDFで保存",
+        "closeup_omitted": "拡大図は上限（{n}件）を超えたため省略しました。",
     },
     "en": {
         "fb_correct": "Correct",
@@ -289,8 +300,28 @@ UI_LABELS: dict[str, dict[str, str]] = {
         "no_frame": "not on the timing sheet",
         "footer": "AnimeCheck checks, it never draws.",
         "toggle": "日本語",
+        "closeup_found": "Problem, enlarged 4x",
+        "closeup_swatch": "Expected and found colour",
+        "closeup_previous": "Same spot in the previous drawing ({drawing})",
+        "closeup_next": "Same spot in the next drawing ({drawing})",
+        "closeup_line": "Same spot on the line layer",
+        "closeup_none": "Nothing to compare with",
+        "closeup_whole": "Whole drawing (not enlarged)",
+        "closeup_expected_swatch": "Expected",
+        "closeup_found_swatch": "Found",
+        "save_pdf": "Save as PDF",
+        "closeup_omitted": "Close-ups omitted past the limit of {n}.",
     },
 }
+
+# Palette colour kinds (normal / shadow / highlight) as shown on swatches.
+KIND_LABELS: dict[str, dict[str, str]] = {
+    "ja": {"normal": "通常", "shadow": "影", "highlight": "ハイライト"},
+    "en": {"normal": "normal", "shadow": "shadow", "highlight": "highlight"},
+}
+NOT_IN_PALETTE: tuple[str, str] = ("パレットにない色", "not a palette colour")
+# Close-ups are built for the first flags in report order; a report with thousands of flags would otherwise be enormous.
+MAX_CLOSEUPS: int = 300
 
 # {n} problems, {high}/{medium}/{low} counts, {minutes} rough estimate. SPEC 9.2.
 SUMMARY_TEMPLATES: dict[str, str] = {
