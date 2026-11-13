@@ -59,5 +59,5 @@ def fill_missed(
         out[blob.mask] = (*colour, 255)
         fixes.append(Fix(code="MISSED_PAINT", layer=flag.layer, drawing=flag.drawing, kind="paint",
                          action="filled with the surrounding palette colour", bbox=blob.bbox,
-                         pixels=blob.area, color=colour))  # type: ignore[arg-type]
+                         pixels=blob.area, color=colour, region=blob.bbox))  # type: ignore[arg-type]
     return out, fixes, unfixed

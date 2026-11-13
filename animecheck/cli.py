@@ -25,12 +25,25 @@ from animecheck.synthetic.evalset import DEFAULT_ROTATION, make_evalset as build
 from animecheck.synthetic.generate import GenerateParams, default_cut_id, generate_cut
 from animecheck.synthetic.inject import InjectionError, inject_errors
 
-app = typer.Typer(no_args_is_help=True, add_completion=False, help="AnimeCheck checks, it never draws.")
+# pretty_exceptions_enable=False: an uncaught error reaches sys.excepthook, which writes it to the log file (animecheck.applog).
+app = typer.Typer(no_args_is_help=True, add_completion=False, pretty_exceptions_enable=False, help="AnimeCheck checks, it never draws.")
 
 
 @app.callback()
-def main() -> None:
+def main(ctx: typer.Context) -> None:
     """AnimeCheck: check anime finishing work before delivery."""
+    from animecheck import applog
+
+    if ctx.invoked_subcommand and ctx.invoked_subcommand != "log-path":
+        applog.install_excepthook()
+        applog.start_command(ctx.invoked_subcommand)
+
+
+def _log_error(command: str, e: Exception) -> None:
+    """Write a handled failure (bad cut folder, refused undo) to the log, with its traceback."""
+    from animecheck import applog
+
+    applog.logger.error("%s failed: %s", command, e, exc_info=e)
 
 
 @app.command()
@@ -114,6 +127,7 @@ def check_cmd(
     try:
         loaded = load_cut(cut)
     except CutFormatError as e:
+        _log_error("check", e)
         typer.echo(str(e), err=True)
         raise typer.Exit(1) from e
     report = run_all(loaded)
@@ -292,9 +306,63 @@ def fix_cmd(
     try:
         log = fix_cut(cut, out)
     except (CutFormatError, ValueError) as e:
+        _log_error("fix", e)
         typer.echo(str(e), err=True)
         raise typer.Exit(1) from e
     typer.echo(f"{len(log.fixes)} fixes applied, {len(log.unfixed)} left as flags for a person. Wrote {out} (see fixes.json)")
+
+
+@app.command("undo-fix")
+def undo_fix_cmd(
+    fixed: Annotated[Path, typer.Argument(help="A fixed copy made by `fix` (has fixes.json). Never modified.")],
+    fix: Annotated[Optional[list[str]], typer.Option("--fix", help="Fix id from fixes.json (fix-001, ...); repeatable.")] = None,
+    all_: Annotated[bool, typer.Option("--all", help="Take back every fix.")] = False,
+    out: Annotated[Optional[Path], typer.Option("--out", help="New folder; default <fixed>_undone.")] = None,
+) -> None:
+    """Write a new folder with the chosen fixes taken back. The fixed copy and the original cut are never touched."""
+    from animecheck.fixes.undo import UndoError, undo_fix
+
+    if all_ == bool(fix):
+        typer.echo("give --fix <id> (repeatable) or --all, not both and not neither", err=True)
+        raise typer.Exit(1)
+    target = out or fixed.with_name(fixed.name + "_undone")
+    try:
+        done = undo_fix(fixed, target, None if all_ else fix)
+    except UndoError as e:
+        _log_error("undo-fix", e)
+        typer.echo(str(e), err=True)
+        raise typer.Exit(1) from e
+    typer.echo(f"{len(done)} fixes taken back ({', '.join(f.id for f in done)}). Wrote {target} (see fixes.json)")
+
+
+@app.command("log-path")
+def log_path_cmd() -> None:
+    """Print where the local log file is."""
+    from animecheck import applog
+
+    typer.echo(applog.log_path())
+
+
+@app.command("export-feedback")
+def export_feedback_cmd(
+    folder: Annotated[Path, typer.Argument(help="The folder holding feedback.json (an episode folder), or one cut folder.")],
+    out: Annotated[Path, typer.Option("--out", help="JSONL file to write; crops go to <name>_crops/ beside it.")] = Path("feedback.jsonl"),
+) -> None:
+    """Collect every 正しい / 誤検出 decision into one JSONL file, one line per flag, with crops (never full frames)."""
+    from animecheck import feedback as fb
+
+    path = fb.feedback_path(folder) if (folder / "cut.json").is_file() else folder / fb.FILE_NAME
+    if not path.is_file():
+        typer.echo(f"no {fb.FILE_NAME} at {path}: nothing has been marked yet", err=True)
+        raise typer.Exit(1)
+    try:
+        res = fb.export_feedback(folder, out)
+    except (ValueError, OSError) as e:
+        typer.echo(str(e), err=True)
+        raise typer.Exit(1) from e
+    for name in res.missing_cuts:
+        typer.echo(f"warning: cut {name} not found next to feedback.json; its rows have no crop or hashes", err=True)
+    typer.echo(f"{res.rows} rows, {res.crops} crops. Wrote {out}")
 
 
 @app.command("serve")

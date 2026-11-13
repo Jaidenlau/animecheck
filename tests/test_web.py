@@ -86,7 +86,7 @@ def test_page_is_served_with_the_token_and_loads_nothing_from_elsewhere(srv) -> 
     assert status == 200 and TOKEN in html and "__TOKEN__" not in html
     assert "http://" not in PAGE and "https://" not in PAGE
     assert not re.search(r"<(script|link|img|iframe)[^>]+(src|href)=", PAGE), "everything must be inline"
-    assert set(re.findall(r'"(/api/[a-z]+)', PAGE)) == {"/api/browse", "/api/check", "/api/feedback", "/api/fix", "/api/frame"}
+    assert set(re.findall(r'"(/api/[a-z]+)', PAGE)) == {"/api/browse", "/api/check", "/api/feedback", "/api/fix", "/api/frame", "/api/undo"}
     assert "default-src 'none'" in headers["content-security-policy"] and "connect-src 'self'" in headers["content-security-policy"]
     assert headers["cache-control"] == "no-store"
 
@@ -402,3 +402,33 @@ def test_check_tells_the_page_which_layers_were_not_checked_and_why(srv) -> None
 
 def test_the_page_shows_the_not_checked_group_in_both_languages() -> None:
     assert "skipped_layers" in PAGE and 'skipped:"Not checked"' in PAGE and 'skipped:"未検査レイヤー"' in PAGE
+
+
+# ---------------------------------------------------------------- undo
+
+def test_each_applied_fix_has_an_id_and_the_page_has_an_undo_button(srv) -> None:  # type: ignore[no-untyped-def]
+    _, data, _ = call(srv, "POST", "/api/fix", {"path": str(srv.root / "cut_001_broken")})
+    assert all(x["id"].startswith("fix-") and x["undoable"] for x in data["fixed"])
+    assert "元に戻す / Undo" in PAGE and "/api/undo-fix" in PAGE
+
+
+def test_undo_writes_a_new_sibling_folder_and_leaves_both_earlier_ones_alone(srv) -> None:  # type: ignore[no-untyped-def]
+    broken = srv.root / "cut_001_broken"
+    _, fixed, _ = call(srv, "POST", "/api/fix", {"path": str(broken)})
+    before_orig, before_fixed = digest(broken), digest(Path(fixed["out"]))
+    first = fixed["fixed"][0]["id"]
+    status, data, _ = call(srv, "POST", "/api/undo-fix", {"path": fixed["out"], "fix": first})
+    assert status == 200, data
+    assert data["out"].endswith("_undone") and data["fixes"] == fixed["fixes"] - 1
+    assert first not in [x["id"] for x in data["fixed"]]
+    assert digest(broken) == before_orig and digest(Path(fixed["out"])) == before_fixed
+    status, again, _ = call(srv, "POST", "/api/undo-fix", {"path": fixed["out"], "all": True})
+    assert status == 200 and again["out"].endswith("_undone_2") and again["fixes"] == 0
+
+
+def test_undo_refuses_bad_requests(srv) -> None:  # type: ignore[no-untyped-def]
+    _, fixed, _ = call(srv, "POST", "/api/fix", {"path": str(srv.root / "cut_001_broken")})
+    assert call(srv, "POST", "/api/undo-fix", {"path": fixed["out"]})[0] == 400  # neither a fix nor all
+    assert call(srv, "POST", "/api/undo-fix", {"path": fixed["out"], "fix": "fix-999"})[0] == 400
+    assert call(srv, "POST", "/api/undo-fix", {"path": str(srv.root / "cut_001")})[0] == 400  # not a fixed copy
+    assert call(srv, "POST", "/api/undo-fix", {"path": fixed["out"], "all": True}, token=None)[0] == 403

@@ -2,9 +2,11 @@
 
 from __future__ import annotations
 
+import logging
 import time
 from datetime import date
 
+from animecheck import config
 from animecheck.checks.base import Check
 from animecheck.checks.dust import DustCheck
 from animecheck.checks.flicker import FlickerCheck
@@ -17,6 +19,8 @@ from animecheck.checks.trace_lines import TraceLinesCheck
 from animecheck.checks.wrong_layer import WrongLayerCheck
 from animecheck.report.json_out import build_report
 from animecheck.schemas import Cut, Report
+
+log = logging.getLogger("animecheck")  # animecheck.applog attaches the file handler; with none attached this is silent
 
 # Every Check subclass must be listed here (tests/test_runner.py enforces it).
 ALL_CHECKS: tuple[type[Check], ...] = (
@@ -34,5 +38,20 @@ ALL_CHECKS: tuple[type[Check], ...] = (
 
 def run_all(cut: Cut, checks: tuple[type[Check], ...] = ALL_CHECKS) -> Report:
     started = time.perf_counter()
-    flags = [flag for check in checks for flag in check().run(cut)]
-    return build_report(cut, flags, seconds=time.perf_counter() - started, created=date.today().isoformat())
+    flags = []
+    for check in checks:
+        t0 = time.perf_counter()
+        try:
+            found = check().run(cut)
+        except Exception:
+            log.exception("check %s failed on cut %s", check.__name__, cut.root.name)
+            raise
+        flags += found
+        log.info("check %s cut=%s seconds=%.3f flags=%d", check.__name__, cut.root.name, time.perf_counter() - t0, len(found))
+    report = build_report(cut, flags, seconds=time.perf_counter() - started, created=date.today().isoformat())
+    shown = sum(f.confidence >= config.REPORT_MIN_CONFIDENCE for f in flags)
+    log.info("checked cut=%s frames=%d seconds=%.2f flags=%d shown=%d low_confidence=%d skipped_layers=%d", cut.root.name,
+             report.frame_count, report.seconds, len(flags), shown, len(flags) - shown, len(report.skipped_layers))
+    for s in report.skipped_layers:
+        log.warning("not checked cut=%s layer=%s", cut.root.name, s.name)
+    return report

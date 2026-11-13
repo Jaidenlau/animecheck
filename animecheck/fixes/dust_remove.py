@@ -27,5 +27,6 @@ def remove_dust(line_rgba: np.ndarray, flags: list[Flag]) -> tuple[np.ndarray, l
         n = int((region > 0).sum())
         region[:] = 0
         fixes.append(Fix(code="DUST", layer=f.layer, drawing=f.drawing, kind="line",
-                         action="removed speck (alpha set to 0)", bbox=f.bbox, pixels=n))
+                         action="removed speck (alpha set to 0)", bbox=f.bbox, pixels=n,
+                         region=(x0, y0, x1 - x0, y1 - y0)))
     return out, fixes

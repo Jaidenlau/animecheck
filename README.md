@@ -53,6 +53,21 @@ Applies only two deterministic fixes, into a new folder, and records every chang
 
 Nothing else is ever fixed. Line gaps, wrong colours and shifted frames need a human. The output folder must be new or empty and outside the original.
 
+**Undo.** `fixes.json` gives every fix an id (`fix-001`, ...), the rectangle it touched, and SHA-256 hashes of that rectangle's pixels before and after. The fixed folder also keeps the original rectangle of each fix in `fixes_undo/`. To take fixes back:
+
+```
+animecheck undo-fix synthetic/cut_001_fixed --fix fix-002 --out synthetic/cut_001_undone
+animecheck undo-fix synthetic/cut_001_fixed --all
+```
+
+This writes a new folder (default `<fixed>_undone`) with those fixes reverted; the fixed copy and the original cut are never touched. It refuses, and writes nothing, if the fixed pixels were edited since (hash mismatch) or if the fix overlaps one you are keeping. In the web UI each applied fix has a 「元に戻す / Undo」 button that does the same into a new sibling folder.
+
+### Log file and feedback export
+
+`animecheck log-path` prints where the local log is (macOS `~/Library/Logs/Passato`, Windows `%LOCALAPPDATA%\Passato\Logs`, Linux `~/.local/state/passato`). It rotates at 2 MB and keeps 5 files. It records the version, the command, the cut's folder name, seconds per check, flag counts, warnings, and errors with tracebacks. It never records pixels or file contents, and nothing is sent anywhere.
+
+`animecheck export-feedback <folder> --out feedback.jsonl` turns every 正しい / 誤検出 click (the `feedback.json` in an episode folder) into one JSONL line per flag: check code, confidence, bbox, label (`correct` or `false_alarm`), crop path, cut hash, palette hash and app version. Crops (at most 120 px a side, never a full frame) are copied to `feedback_crops/` beside the file. A flag with no box gets no crop.
+
 ### 5. `eval`: prove the checker works
 
 ```

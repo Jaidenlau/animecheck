@@ -129,6 +129,8 @@ details.lowbox > summary { cursor:pointer; padding:10px 20px; border-top:1px sol
 kbd { font:12px var(--sans); border:1px solid var(--ink); padding:0 5px; }
 .fixbox { padding:10px 20px; border-top:1px solid var(--ink); background:var(--paper2); font-size:13px; }
 .fixbox p { margin:0 0 6px; overflow-wrap:anywhere; } .fixbox button { font-size:12px; padding:2px 10px; }
+.fixlist { list-style:none; margin:0 0 8px; padding:0; max-height:150px; overflow:auto; }
+.fixlist li { display:flex; gap:8px; align-items:center; padding:2px 0; } .fixlist .what { flex:1; min-width:0; overflow-wrap:anywhere; }
 
 /* filmstrip */
 .strip { border-top:1px solid var(--ink); display:flex; gap:0; overflow-x:auto; overflow-y:hidden; padding:0; background:var(--paper); }
@@ -206,7 +208,7 @@ const T = {
     correct:"Correct", falseAlarm:"False alarm", frameShort:"F{n}", frameNone:"—",
     hint:"<kbd>↑</kbd><kbd>↓</kbd> or <kbd>←</kbd><kbd>→</kbd> next flag · <kbd>Shift</kbd>+arrows next frame",
     hintPlain:"Arrow keys: next / previous flag. Shift + arrows: next / previous frame.",
-    fixedDone:"{f} fixes applied, {u} left for a person.", fixedTo:"Saved to: {out}", checkFixed:"Check the fixed copy",
+    fixedDone:"{f} fixes applied, {u} left for a person.", fixedTo:"Saved to: {out}", checkFixed:"Check the fixed copy", undo:"元に戻す / Undo", undone:"Fix taken back. New folder: {out}",
     before:"Before", after:"After", compare:"Before / after", hideCompare:"Hide before / after", slider:"Before and after",
     reportTitle:"Full report", noCut:"Open a cut first.", thumbs:"Frames", noFrames:"This cut has no frames." },
   ja: { open:"開く…", check:"検査", fix:"修正", report:"レポート全体", save:"レポートを保存", close:"閉じる", lang:"English",
@@ -218,7 +220,7 @@ const T = {
     correct:"正しい", falseAlarm:"誤検出", frameShort:"{n}コマ", frameNone:"—",
     hint:"<kbd>↑</kbd><kbd>↓</kbd> または <kbd>←</kbd><kbd>→</kbd> で次の指摘 · <kbd>Shift</kbd>+矢印で次のコマ",
     hintPlain:"矢印キー: 次/前の指摘。Shift+矢印: 次/前のコマ。",
-    fixedDone:"{f}件を修正し、{u}件は人の確認用に残しました。", fixedTo:"保存先: {out}", checkFixed:"修正コピーを検査する",
+    fixedDone:"{f}件を修正し、{u}件は人の確認用に残しました。", fixedTo:"保存先: {out}", checkFixed:"修正コピーを検査する", undo:"元に戻す / Undo", undone:"修正を元に戻しました。新しいフォルダ: {out}",
     before:"修正前", after:"修正後", compare:"修正前 / 修正後", hideCompare:"修正前 / 修正後を隠す", slider:"修正前と修正後",
     reportTitle:"レポート全体", noCut:"先にカットを開いてください。", thumbs:"コマ", noFrames:"このカットにはコマがありません。" }
 };
@@ -517,18 +519,34 @@ async function runFix() {
   S.busy = "fixing"; S.error = ""; renderTop(); renderEmpty();
   try {
     const d = await api("POST", "/api/fix", { path: S.path });
-    S.fixed = { out: d.out, frames: d.fixed_frames || [], fixes: d.fixes, unfixed: d.unfixed };
+    S.fixed = { out: d.out, frames: d.fixed_frames || [], fixes: d.fixes, unfixed: d.unfixed, list: d.fixed || [] };
     S.compare = true; S.busy = ""; renderAll();
     const first = S.fixed.frames[0];
     if (first) { S.sel = -1; renderFlags(); showFrame(first); }
+  } catch (e) { S.busy = ""; S.error = e.message; renderAll(); }
+}
+async function undoFix(id) {
+  if (!S.fixed || S.busy) return;
+  S.busy = "fixing"; S.error = ""; renderTop(); renderEmpty();
+  try {
+    const d = await api("POST", "/api/undo-fix", { path: S.fixed.out, fix: id });
+    S.fixed = { out: d.out, frames: d.fixed_frames || [], fixes: d.fixes, unfixed: d.unfixed, list: d.fixed || [], note: t("undone", { out: d.out }) };
+    S.busy = ""; renderAll(); showFrame(S.frame);
   } catch (e) { S.busy = ""; S.error = e.message; renderAll(); }
 }
 function renderFix() {
   const box = clear($("fixbox"));
   box.hidden = !S.fixed;
   if (!S.fixed) return;
-  box.append(h("p", { text: t("fixedDone", { f: S.fixed.fixes, u: S.fixed.unfixed }) }), h("p", { text: t("fixedTo", { out: S.fixed.out }) }),
-    h("button", { type: "button", text: t("checkFixed"), onclick: () => openCut(S.fixed.out) }));
+  box.append(h("p", { text: t("fixedDone", { f: S.fixed.fixes, u: S.fixed.unfixed }) }), h("p", { text: t("fixedTo", { out: S.fixed.out }) }));
+  if (S.fixed.note) box.append(h("p", { text: S.fixed.note }));
+  const ul = h("ul", { class: "fixlist" });
+  for (const x of S.fixed.list || []) {
+    const li = h("li", {}, h("span", { class: "what", text: (lang === "ja" ? x.code_ja : x.code_en) + " · " + x.layer + "_" + x.drawing }));
+    if (x.undoable) li.append(h("button", { type: "button", class: "undo", text: t("undo"), onclick: () => undoFix(x.id) }));
+    ul.append(li);
+  }
+  box.append(ul, h("button", { type: "button", text: t("checkFixed"), onclick: () => openCut(S.fixed.out) }));
 }
 function saveReport() {
   if (!S.html) return;

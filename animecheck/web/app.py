@@ -21,11 +21,12 @@ from fastapi import Depends, FastAPI, Header, HTTPException, Request
 from fastapi.responses import HTMLResponse, JSONResponse
 from pydantic import BaseModel, Field
 
-from animecheck import config
+from animecheck import applog, config
 from animecheck.checks.runner import run_all
 from animecheck import feedback as fb
 from animecheck.feedback import Verdict
 from animecheck.fixes.apply import fix_cut
+from animecheck.fixes.undo import UndoError, load_log, undo_fix
 from animecheck.io.cut_folder import CutFormatError, load_cut
 from animecheck.report.html import render_html
 from animecheck.report.overlay import render_frame
@@ -76,6 +77,14 @@ class FrameBody(BaseModel):
     size: Literal["full", "thumb"] = "full"
 
 
+class UndoBody(BaseModel):
+    """Take back one fix of a fixed copy (``fix`` = its id from fixes.json) or every fix (``all``)."""
+
+    path: str
+    fix: str | None = Field(default=None, max_length=32)
+    all: bool = False
+
+
 class FeedbackBody(BaseModel):
     """One click on 正しい or 誤検出 (``verdict`` None takes an earlier decision back)."""
 
@@ -110,12 +119,27 @@ def _is_cut(p: Path) -> bool:
     return (p / "cut.json").is_file()
 
 
-def _fixed_sibling(src: Path) -> Path:
+def _fixed_sibling(src: Path, suffix: str = "fixed") -> Path:
     for n in range(1, MAX_FIXED_COPIES + 1):
-        out = src.with_name(f"{src.name}_fixed" + ("" if n == 1 else f"_{n}"))
+        out = src.with_name(f"{src.name}_{suffix}" + ("" if n == 1 else f"_{n}"))
         if not out.exists():
             return out
-    raise HTTPException(409, f"{MAX_FIXED_COPIES} fixed copies of {src.name} already exist next to it")
+    raise HTTPException(409, f"{MAX_FIXED_COPIES} {suffix} copies of {src.name} already exist next to it")
+
+
+def _fix_payload(out: Path, log, sheet) -> dict:  # type: ignore[no-untyped-def]
+    """The fixed copy as the page needs it: each applied fix (with its id for the 元に戻す / Undo button) and the frames changed."""
+    fixed = [{"id": x.id, "code": x.code, "code_ja": config.CODE_LABELS["ja"][x.code], "code_en": config.CODE_LABELS["en"][x.code],
+              "layer": x.layer, "drawing": x.drawing, "bbox": list(x.bbox), "action": x.action, "undoable": bool(x.undo_file),
+              "frames": sheet.frames_showing(x.layer, x.drawing) if sheet else []} for x in log.fixes]
+    return {
+        "out": str(out),
+        "fixed": fixed,
+        "fixed_frames": sorted({n for x in fixed for n in x["frames"]}),
+        "fixes": len(log.fixes),
+        "unfixed": len(log.unfixed),
+        "unfixed_reasons": sorted({u.reason for u in log.unfixed})[:10],
+    }
 
 
 def create_app(token: str | None = None, start_dir: str | Path | None = None, demo: str | Path | None = None) -> FastAPI:
@@ -123,6 +147,11 @@ def create_app(token: str | None = None, start_dir: str | Path | None = None, de
     app.state.token = token or secrets.token_urlsafe(24)
     start = Path(start_dir or os.getcwd()).expanduser().resolve()
     demo_path = str(Path(demo).expanduser().resolve()) if demo else ""  # --demo: open straight into this cut, no folder picker
+
+    @app.exception_handler(Exception)
+    async def unexpected(request: Request, exc: Exception):  # type: ignore[no-untyped-def]
+        applog.logger.error("web request failed: %s %s", request.method, request.url.path, exc_info=exc)
+        return JSONResponse({"detail": "something went wrong; the details are in the log file (animecheck log-path)"}, status_code=500)
 
     @app.middleware("http")
     async def guard(request: Request, call_next):  # type: ignore[no-untyped-def]
@@ -237,15 +266,21 @@ def create_app(token: str | None = None, start_dir: str | Path | None = None, de
             sheet = load_cut(folder).timesheet
         except CutFormatError:
             sheet = None
-        fixed = [{"code": x.code, "layer": x.layer, "drawing": x.drawing, "bbox": list(x.bbox), "action": x.action,
-                  "frames": sheet.frames_showing(x.layer, x.drawing) if sheet else []} for x in log.fixes]
-        return {
-            "out": str(out),
-            "fixed": fixed,
-            "fixed_frames": sorted({n for x in fixed for n in x["frames"]}),
-            "fixes": len(log.fixes),
-            "unfixed": len(log.unfixed),
-            "unfixed_reasons": sorted({u.reason for u in log.unfixed})[:10],
-        }
+        return _fix_payload(out, log, sheet)
+
+    @app.post("/api/undo-fix", dependencies=[Depends(need_token)])
+    def undo(body: UndoBody) -> dict:
+        """Write a new sibling folder (``<fixed>_undone``) with one fix, or all of them, taken back. Nothing is overwritten."""
+        folder = _folder(body.path)
+        if body.all == (body.fix is not None):
+            raise HTTPException(400, "give either a fix id or all")
+        out = _fixed_sibling(folder, "undone")
+        try:
+            undo_fix(folder, out, None if body.all else [body.fix])  # type: ignore[list-item]
+            log = load_log(out)
+            sheet = load_cut(out).timesheet
+        except (UndoError, CutFormatError) as e:
+            raise HTTPException(400, str(e)) from e
+        return _fix_payload(out, log, sheet)
 
     return app

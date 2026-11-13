@@ -132,3 +132,107 @@ def format_summary(tallies: list[CheckTally]) -> str:
     total = acc + rej
     rows.append(f"{'all':<13} {acc:>8}  {rej:>8}  {(f'{acc / total:.2f}' if total else 'n/a'):>9}")
     return "\n".join(rows)
+
+
+# ---------------------------------------------------------------------------
+# Export for training later
+# ---------------------------------------------------------------------------
+
+
+class ExportRow(BaseModel):
+    """One line of the export: one flag an inspector judged. ``crop`` is a path relative to the JSONL file, or None."""
+
+    schema_version: int = 1
+    cut: str
+    code: Code
+    layer: str
+    drawing: str
+    bbox: tuple[int, int, int, int] | None
+    confidence: float
+    label: Verdict  # correct = the flag was right, false_alarm = it was not
+    crop: str | None  # the problem with a little context at 1x, never a whole frame; None when the flag has no box
+    cut_hash: str | None  # SHA-256 over the cut folder's files, so a row can be tied to the exact art; None if the cut is gone
+    palette_hash: str | None  # SHA-256 of the palette's content
+    app_version: str
+    at: str
+
+
+class ExportResult(BaseModel):
+    rows: int
+    crops: int
+    missing_cuts: list[str] = Field(default_factory=list)
+
+
+def cut_hash(folder: Path) -> str:
+    """SHA-256 over a cut folder: every file's relative path and bytes, in sorted order."""
+    import hashlib
+
+    h = hashlib.sha256()
+    for p in sorted(q for q in folder.rglob("*") if q.is_file()):
+        h.update(p.relative_to(folder).as_posix().encode())
+        with p.open("rb") as f:
+            for block in iter(lambda: f.read(1 << 20), b""):
+                h.update(block)
+    return h.hexdigest()
+
+
+def palette_hash(palette) -> str:  # type: ignore[no-untyped-def]
+    import hashlib
+
+    return hashlib.sha256(json.dumps(palette.model_dump(mode="json"), sort_keys=True).encode()).hexdigest()
+
+
+def export_feedback(folder: Path, out: Path) -> ExportResult:
+    """Write every saved 正しい / 誤検出 decision under ``folder`` to ``out`` (JSONL) and copy each crop to ``<out stem>_crops/``.
+
+    ``folder`` is the folder holding feedback.json, or one cut folder (then only that cut). Reads the cuts, writes only ``out``
+    and the crops folder, and refuses to write inside a cut. Crops are the flag's box with context cut from the drawing (at most
+    120 px a side), never a full frame.
+    """
+    from PIL import Image
+
+    from animecheck import config
+    from animecheck.io.cut_folder import CutFormatError, load_cut
+    from animecheck.report.closeup import crop_window
+    from animecheck.report.overlay import render_drawing
+
+    is_cut = (folder / "cut.json").is_file()
+    root = folder.resolve().parent if is_cut else folder.resolve()
+    data = load(feedback_path(folder) if is_cut else folder / FILE_NAME)
+    out = out.resolve()
+    crops_dir = out.with_name(out.stem + "_crops")
+    for name in data.cuts:
+        cut_dir = root / name
+        if cut_dir in (out.parent, crops_dir.parent) or cut_dir in out.parents:
+            raise ValueError(f"{out} is inside the cut {cut_dir}; outputs never go into a cut")
+    result = ExportResult(rows=0, crops=0)
+    lines: list[str] = []
+    for name in sorted(data.cuts):
+        if is_cut and name != folder.resolve().name:
+            continue
+        cut_dir = root / name
+        try:
+            cut = load_cut(cut_dir)
+            c_hash, p_hash = cut_hash(cut_dir), palette_hash(cut.palette)
+        except (CutFormatError, OSError):
+            cut, c_hash, p_hash = None, None, None
+            result.missing_cuts.append(name)
+        drawings: dict[tuple[str, str], Image.Image] = {}
+        for key in sorted(data.cuts[name].flags):
+            e = data.cuts[name].flags[key]
+            crop_rel: str | None = None
+            if cut is not None and e.bbox is not None:
+                img = drawings.get((e.layer, e.drawing)) or drawings.setdefault((e.layer, e.drawing), render_drawing(cut, e.layer, e.drawing))
+                x0, y0, w, h = crop_window(e.bbox, img.size)
+                safe = "".join(c if c.isalnum() or c in "-_" else "-" for c in f"{name}_{e.code}_{e.layer}_{e.drawing}_" + "-".join(map(str, e.bbox)))
+                crops_dir.mkdir(parents=True, exist_ok=True)
+                img.crop((x0, y0, x0 + w, y0 + h)).save(crops_dir / f"{safe}.png")
+                crop_rel = f"{crops_dir.name}/{safe}.png"
+                result.crops += 1
+            row = ExportRow(cut=name, code=e.code, layer=e.layer, drawing=e.drawing, bbox=e.bbox, confidence=e.confidence,
+                            label=e.verdict, crop=crop_rel, cut_hash=c_hash, palette_hash=p_hash, app_version=config.VERSION, at=e.at)
+            lines.append(row.model_dump_json())
+    out.parent.mkdir(parents=True, exist_ok=True)
+    out.write_text("".join(line + "\n" for line in lines), encoding="utf-8")
+    result.rows = len(lines)
+    return result
