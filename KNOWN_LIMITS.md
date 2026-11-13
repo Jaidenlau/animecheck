@@ -190,3 +190,9 @@ REGISTRATION, FLICKER 3 per cut = 30 each; precision as measured, i.e. flags the
 MISSED_PAINT recall lost one injected error (48 to 47 of 130) to the persistence rule; `evalset50_v8` lost none. REGISTRATION found
 0 of 30 and FLICKER 6 of 30 on this art (the clips are 3D-rendered motion, smooth enough that a shifted or recoloured drawing does
 not stand out against its neighbours): the same limit as on the synthetic set, not better.
+
+## Demo and practice-pack notes (Steps 14 and 17)
+
+- **Fix does not fill a missed patch on the demo art.** A missed patch is filled only at confidence 0.95 or more (a whole enclosed cell). The `cel` demo character's skin is one connected colour, so an unpainted patch inside it is reported at 0.75 and left for a person. The demo's Fix button removes the injected dust; the tour says that Fix repairs dust, and a missed cell only when it is certain.
+- **WRONG_LAYER only exists for cuts with a separate shadow layer.** The converted PaintBucket cuts keep shadows on the paint layer, so the check does not run on them. With a shadow layer made by moving the exact shadow-colour pixels, a clean real cut stays at zero flags; with an empty shadow layer and the converter's palette it raised WRONG_LAYER at 0.9 on every drawing (the palette's shadow colour was a colour that is really painted), which is why practice cut B was built the first way.
+- **Practice import is a test aid.** Ink colour decides the layer (white erases, dark is line, red / blue / green is trace, anything else is paint). A mark drawn in a colour near black counts as line; a drawing held for two frames takes the edits of both frames; edits to layers other than the first are not supported.

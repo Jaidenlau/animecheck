@@ -350,6 +350,23 @@ def notes_cmd(
         raise typer.Exit(1) from e
 
 
+@app.command("practice-import")
+def practice_import_cmd(
+    cut: Annotated[Path, typer.Argument(help="A practice cut folder with an edit/ folder of frame_NNNN.png files you drew on.")],
+) -> None:
+    """Bring the PNGs you drew on back as a new cut folder (<cut>_edited). Practice and testing only; the cut is never changed."""
+    from animecheck import practice
+
+    try:
+        res = practice.import_edits(cut)
+    except (practice.PracticeError, CutFormatError) as e:
+        typer.echo(str(e), err=True)
+        raise typer.Exit(1) from e
+    typer.echo(f"Wrote {res.out}: {res.marks} marks on frames {', '.join(map(str, res.frames_edited))} "
+               f"(erased {res.erased_px} px, line {res.line_px} px, trace line {res.trace_px} px, paint {res.paint_px} px)")
+    typer.echo(f"Now check it: animecheck check {res.out}   (or open the folder in the app)")
+
+
 @app.command("undo-fix")
 def undo_fix_cmd(
     fixed: Annotated[Path, typer.Argument(help="A fixed copy made by `fix` (has fixes.json). Never modified.")],
