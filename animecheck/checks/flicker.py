@@ -63,6 +63,7 @@ class FlickerCheck(Check):
             return flags
         tol = cut.palette.tolerance_delta_e
         nearest = rg.make_nearest(entries)
+        known = rg.make_known_colour(cut.palette, tol)
         for layer in cut.timesheet.layers:
             if cut.is_skipped(layer):
                 continue
@@ -76,7 +77,7 @@ class FlickerCheck(Check):
                 for region in rg.flat_regions(paint, line, near):
                     e, de = nearest(region.color)
                     if de < tol:
-                        if rg.is_edge_blend(paint, region, cut.palette.line_color, tol):
+                        if rg.is_edge_blend(paint, region, cut.palette.line_color, tol, known):
                             continue  # a 1 to 3 px blend of the colours beside it (soft edge): not a part, so not judged
                         items.append((region, (e.part.name, e.kind)))
                 labelled.append(items)

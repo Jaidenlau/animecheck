@@ -248,12 +248,28 @@ def smooth_share(paint_rgba: np.ndarray, region: Region, near: np.ndarray | None
     return int(counts.sum()), float(counts[de <= config.PALETTE_RAMP_STEP_DE].sum() / counts.sum())
 
 
-def is_edge_blend(paint_rgba: np.ndarray, region: Region, line_color: RGB, tol: float) -> bool:
+def make_known_colour(palette: Palette, tol: float):  # type: ignore[no-untyped-def]
+    """A lookup: is this colour one of the colour model's (any part, any kind) or the line colour, within ``tol``? Cached per colour."""
+    refs = _lab([e.rgb for e in palette_entries(palette, ("normal", "shadow", "highlight"))] + [palette.line_color])
+    seen: dict[RGB, bool] = {}
+
+    def known(color: RGB) -> bool:
+        hit = seen.get(color)
+        if hit is None:
+            hit = seen[color] = bool(deltaE_ciede2000(_lab([color]), refs).min() < tol)
+        return hit
+
+    return known
+
+
+def is_edge_blend(paint_rgba: np.ndarray, region: Region, line_color: RGB, tol: float, known) -> bool:  # type: ignore[no-untyped-def]
     """A 1 to 3 px band between two colours whose colour is the blend of them: the soft edge of an anti-aliased or resized cel.
 
     The band is thin (``PALETTE_EDGE_BAND_MAX_PX``), and its colour lies on the straight blend between two colours within that
     many pixels of it (the line margin does not hide them: beside a line the band is the soft edge, and the colour it blends into
     may lie on the far side of the line), or between one such colour and the line colour. Within 1.5 tolerances of the blend.
+    The colours it blends must themselves be colour-model colours (``known``) or the line colour: a ramp towards a colour that is
+    not in the model is not a soft edge, however thin its bands.
     """
     from animecheck import config
 
@@ -261,6 +277,7 @@ def is_edge_blend(paint_rgba: np.ndarray, region: Region, line_color: RGB, tol: 
         return False
     colours, counts = touching_colours(paint_rgba, region, None, config.PALETTE_EDGE_BAND_MAX_PX)
     ends = [tuple(int(v) for v in c) for c, n in zip(colours, counts) if n >= config.PALETTE_EDGE_MIN_TOUCH_PX]
+    ends = [c for c in ends if known(c)]
     if not ends:
         return False
     pairs = [(a, b, False) for i, a in enumerate(ends) for b in ends[i + 1 :]] + [(a, line_color, False) for a in ends]

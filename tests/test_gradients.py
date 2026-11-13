@@ -79,6 +79,7 @@ def test_a_smooth_ramp_between_two_palette_colours_is_not_a_wrong_colour(tmp_pat
 def test_the_ramp_tolerance_is_what_clears_it(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     cut = load_cut(hand_cut(tmp_path, declared=True))
     monkeypatch.setattr(config, "PALETTE_RAMP_SMOOTH_SHARE", 2.0)  # impossible: no band counts as smooth
+    monkeypatch.setattr(config, "PALETTE_EDGE_BAND_MAX_PX", 0)  # and no 1 px band counts as a soft edge either
     assert shown(PaletteCheck().run(cut))  # without the tolerance the bands are flagged, so the test above means something
 
 
