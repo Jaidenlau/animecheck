@@ -50,6 +50,7 @@ from pydantic import BaseModel, ConfigDict, Field, field_validator
 from skimage.color import deltaE_ciede2000, lab2rgb, rgb2lab
 
 from animecheck.schemas import CutMeta, Palette, PalettePart
+from animecheck.synthetic.cel_art import CEL_LABELS, cel_labels
 from animecheck.synthetic.truth import Truth, write_truth
 
 HOLD_A = 2  # layer A is animated on 2s
@@ -70,7 +71,7 @@ LABELS_C: dict[int, str] = {1: "scarf"}
 LABELS_COLLAR = 6  # extra region on layer A under close_colors
 
 PRESETS: tuple[str, ...] = (
-    "hair_strands", "finger_slits", "thin_lines", "thick_lines", "line_mix", "close_colors", "mixed_holds", "overlap_abc", "gradients", "aa_lines", "resized",
+    "hair_strands", "finger_slits", "thin_lines", "thick_lines", "line_mix", "close_colors", "mixed_holds", "overlap_abc", "gradients", "aa_lines", "resized", "cel",
 )
 HARD_PRESETS: tuple[str, ...] = (
     "hair_strands", "finger_slits", "line_mix", "close_colors", "mixed_holds", "overlap_abc",
@@ -160,6 +161,16 @@ def build_palette(features: frozenset[str] = frozenset(), declare_gradients: boo
     ]
     if "close_colors" in features:
         parts.append(PalettePart(name="collar", name_ja="襟", normal=near_color((200, 40, 40)), shadow=near_color((140, 20, 20))))
+    if "cel" in features:
+        parts += [
+            PalettePart(name="skirt", name_ja="スカート", normal=(60, 80, 150), shadow=(40, 55, 110)),
+            PalettePart(name="eye", name_ja="瞳", normal=(70, 140, 170), shadow=(50, 105, 135)),
+            PalettePart(name="glint", name_ja="ハイライト（瞳）", normal=(255, 255, 255), shadow=(235, 235, 245)),
+            PalettePart(name="mouth", name_ja="口", normal=(190, 80, 90), shadow=(150, 55, 70)),
+            PalettePart(name="ribbon", name_ja="リボン", normal=(210, 60, 90), shadow=(160, 40, 70)),
+            PalettePart(name="shoe", name_ja="靴", normal=(110, 70, 60), shadow=(80, 50, 45)),
+            PalettePart(name="hair_shine", name_ja="髪のハイライト", normal=(150, 110, 135), shadow=(120, 85, 110)),
+        ]
     if "overlap_abc" in features:
         parts.append(PalettePart(name="scarf", name_ja="スカーフ", normal=(40, 150, 160), shadow=(20, 100, 115)))
     return Palette(
@@ -654,6 +665,8 @@ def generate_cut(out_dir: str | Path, params: GenerateParams | None = None) -> P
     line_rgb = np.array(palette.line_color, np.uint8)
     k = p.height / 1080
     labels_a = {**LABELS_A, LABELS_COLLAR: "collar"} if "close_colors" in features else LABELS_A
+    if "cel" in features:
+        labels_a = CEL_LABELS
     layer_labels = {"A": labels_a, "B": LABELS_B, "C": LABELS_C}
 
     masks_written = False
@@ -663,7 +676,9 @@ def generate_cut(out_dir: str | Path, params: GenerateParams | None = None) -> P
         for i in range(count):
             name = f"{layer}_{i + 1:04d}.png"
             extras = _Extras()
-            if layer == "A":
+            if layer == "A" and "cel" in features:
+                raw, extras.strokes = cel_labels(p.width, p.height, i, count, geo.sway, geo.ph_bob, geo.ph_arm, geo.head, geo.body)
+            elif layer == "A":
                 raw = _character_labels(p, geo, i, features, extras)
             elif layer == "B":
                 raw = _ball_labels(p, geo, i, count)

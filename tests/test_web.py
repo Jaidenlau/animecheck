@@ -86,7 +86,7 @@ def test_page_is_served_with_the_token_and_loads_nothing_from_elsewhere(srv) -> 
     assert status == 200 and TOKEN in html and "__TOKEN__" not in html
     assert "http://" not in PAGE and "https://" not in PAGE
     assert not re.search(r"<(script|link|img|iframe)[^>]+(src|href)=", PAGE), "everything must be inline"
-    assert set(re.findall(r'"(/api/[a-z]+)', PAGE)) == {"/api/browse", "/api/check", "/api/feedback", "/api/fix", "/api/frame", "/api/undo"}
+    assert set(re.findall(r'"(/api/[a-z]+)', PAGE)) == {"/api/browse", "/api/check", "/api/feedback", "/api/fix", "/api/frame", "/api/undo", "/api/upload"}
     assert "default-src 'none'" in headers["content-security-policy"] and "connect-src 'self'" in headers["content-security-policy"]
     assert headers["cache-control"] == "no-store"
 
@@ -359,8 +359,8 @@ def test_fonts_are_bundled_so_the_page_works_offline() -> None:
     assert "web/assets/*" in (Path(__file__).parent.parent / "pyproject.toml").read_text(encoding="utf-8")
 
 
-def test_english_is_the_default_language_and_both_languages_have_the_same_words() -> None:
-    assert 'let lang = "en";' in PAGE
+def test_japanese_is_the_default_language_and_both_languages_have_the_same_words() -> None:
+    assert 'let lang = "ja";' in PAGE
     block = PAGE.split("const T = {")[1].split("const SEVERITIES")[0]
     en, ja = block.split("  ja: {")
     keys = lambda s: set(re.findall(r"(\w+):\s*[\"']", s))  # noqa: E731
@@ -432,3 +432,94 @@ def test_undo_refuses_bad_requests(srv) -> None:  # type: ignore[no-untyped-def]
     assert call(srv, "POST", "/api/undo-fix", {"path": fixed["out"], "fix": "fix-999"})[0] == 400
     assert call(srv, "POST", "/api/undo-fix", {"path": str(srv.root / "cut_001")})[0] == 400  # not a fixed copy
     assert call(srv, "POST", "/api/undo-fix", {"path": fixed["out"], "all": True}, token=None)[0] == 403
+
+
+# ---------------------------------------------------------------- dropping a folder (upload) and the new screens
+
+def put_file(srv, uid: str, rel: str, data: bytes, token: str | None = TOKEN):  # type: ignore[no-untyped-def]
+    from urllib.parse import quote
+
+    conn = http.client.HTTPConnection("127.0.0.1", srv.port, timeout=60)
+    headers = {"Content-Type": "application/octet-stream"}
+    if token is not None:
+        headers["X-AnimeCheck-Token"] = token
+    conn.request("PUT", f"/api/upload/{uid}?path={quote(rel)}", body=data, headers=headers)
+    resp = conn.getresponse()
+    raw = resp.read().decode("utf-8")
+    conn.close()
+    return resp.status, json.loads(raw)
+
+
+def upload_folder(srv, folder: Path, prefix: str) -> str:  # type: ignore[no-untyped-def]
+    status, data, _ = call(srv, "POST", "/api/upload-start", {})
+    assert status == 200
+    uid = data["id"]
+    for p in sorted(folder.rglob("*")):
+        if p.is_file():
+            assert put_file(srv, uid, f"{prefix}/{p.relative_to(folder).as_posix()}", p.read_bytes())[0] == 200
+    return uid
+
+
+def test_a_dropped_cut_folder_is_copied_found_and_checked(srv) -> None:  # type: ignore[no-untyped-def]
+    uid = upload_folder(srv, srv.root / "cut_001_broken", "cut_001_broken")
+    status, data, _ = call(srv, "POST", "/api/upload-finish", {"id": uid})
+    assert status == 200 and data["converted"] is False and data["path"].endswith("cut_001_broken")
+    assert str(srv.root) not in data["path"], "the copy lives in a throwaway folder, not next to the original"
+    status, checked, _ = call(srv, "POST", "/api/check", {"path": data["path"]})
+    assert status == 200 and checked["summary"]["total"] >= 1
+
+
+def test_upload_refuses_paths_that_could_leave_the_folder_and_skips_junk(srv) -> None:  # type: ignore[no-untyped-def]
+    _, data, _ = call(srv, "POST", "/api/upload-start", {})
+    uid = data["id"]
+    for bad in ("../evil.png", "a/../../evil.png", "/etc/passwd.png", "C:/x.png", ""):
+        assert put_file(srv, uid, bad, b"x")[0] == 400, bad
+    assert put_file(srv, uid, "cut/.DS_Store", b"x") == (200, {"skipped": True})  # hidden files are ignored
+    assert put_file(srv, uid, "cut/run.sh", b"x") == (200, {"skipped": True})  # only image / data extensions are kept
+    assert put_file(srv, uid, "cut/line/A_0001.png", b"x")[1] == {"ok": True}
+    assert put_file(srv, "does-not-exist", "a.png", b"x")[0] == 404
+    assert put_file(srv, uid, "cut/a.png", b"x", token="wrong")[0] == 403
+    status, data, _ = call(srv, "POST", "/api/upload-finish", {"id": uid})
+    assert status == 400 and "カット" in data["detail"] and "cut" in data["detail"]  # a folder with no cut in it says so, in both languages
+
+
+def test_an_empty_drop_and_several_cuts_are_explained(srv) -> None:  # type: ignore[no-untyped-def]
+    _, data, _ = call(srv, "POST", "/api/upload-start", {})
+    status, body, _ = call(srv, "POST", "/api/upload-finish", {"id": data["id"]})
+    assert status == 400 and "no usable files" in body["detail"]
+    uid = upload_folder(srv, srv.root / "cut_001", "both/one")
+    for p in sorted((srv.root / "cut_001_broken").rglob("*")):
+        if p.is_file():
+            put_file(srv, uid, f"both/two/{p.relative_to(srv.root / 'cut_001_broken').as_posix()}", p.read_bytes())
+    status, body, _ = call(srv, "POST", "/api/upload-finish", {"id": uid})
+    assert status == 400 and "one cut at a time" in body["detail"]
+
+
+def test_a_dropped_tga_folder_is_converted_when_it_has_a_palette_and_refused_when_it_does_not(srv, tmp_path: Path) -> None:  # type: ignore[no-untyped-def]
+    from PIL import Image
+
+    tga = tmp_path / "tga_cut"
+    for kind in ("line", "paint"):
+        (tga / kind).mkdir(parents=True)
+        for n in (1, 2):
+            Image.new("RGBA", (64, 48), (0, 0, 0, 0)).save(tga / kind / f"A_{n:04d}.tga")
+    uid = upload_folder(srv, tga, "tga_cut")
+    status, body, _ = call(srv, "POST", "/api/upload-finish", {"id": uid})
+    assert status == 400 and "palette.json" in body["detail"]
+    (tga / "palette.json").write_text((srv.root / "cut_001" / "palette.json").read_text(encoding="utf-8"), encoding="utf-8")
+    uid = upload_folder(srv, tga, "tga_cut")
+    status, body, _ = call(srv, "POST", "/api/upload-finish", {"id": uid})
+    assert status == 200 and body["converted"] is True
+    assert load_cut(Path(body["path"])).meta.width == 64
+
+
+def test_the_page_has_the_intro_story_the_guide_the_banner_and_the_drop_zone() -> None:
+    for text in ("海外スタジオから仕上げが届く", "Passatoが数秒で全フレーム検査", "問題をクリックして確認・修正", "s4:\"合格\"", "要修正（{n}件）", "カットのフォルダをここにドラッグ＆ドロップ"):
+        assert text in PAGE, text
+    for text in ("A finished cut arrives from an overseas studio", "Passato checks every frame in seconds", "Needs fixing ({n})", "Drag and drop a cut folder here"):
+        assert text in PAGE, text
+    assert PAGE.count("lblWhat:") == 2 and "webkitdirectory" in PAGE and "/api/upload-finish" in PAGE
+    codes = ("WRONG_COLOR", "MISSED_PAINT", "DUST", "LINE_GAP", "WRONG_LAYER", "FRAME_ORDER", "REGISTRATION", "FLICKER", "TRACE_LEFT")
+    block = PAGE.split("const CODES = {")[1].split("const TOUR")[0]
+    ja, en = block.split("  en: {")
+    assert all(c in ja and c in en for c in codes), "every check explains itself in both languages"

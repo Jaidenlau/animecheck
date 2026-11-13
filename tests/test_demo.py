@@ -21,8 +21,8 @@ DEMO = ROOT / "demo"
 
 # The one flag of each kind the flagged demo cut must produce, and nothing else (code, layer, drawing).
 EXPECTED = {
-    ("WRONG_COLOR", "B", "0001"), ("MISSED_PAINT", "B", "0003"), ("DUST", "B", "0003"), ("FRAME_ORDER", "A", "0009"),
-    ("FLICKER", "A", "0002"), ("WRONG_LAYER", "B", "0002"), ("TRACE_LEFT", "A", "0002"), ("LINE_GAP", "B", "0001"),
+    ("WRONG_COLOR", "B", "0001"), ("MISSED_PAINT", "B", "0004"), ("DUST", "A", "0007"), ("FRAME_ORDER", "A", "0009"),
+    ("FLICKER", "A", "0002"), ("WRONG_LAYER", "B", "0002"), ("TRACE_LEFT", "A", "0002"), ("LINE_GAP", "A", "0002"),
     ("REGISTRATION", "B", "0003"),
 }
 
@@ -66,14 +66,15 @@ def test_the_clean_demo_cut_passes_with_zero_flags(reports) -> None:  # type: ig
 def test_the_flagged_demo_cut_has_exactly_one_clear_flag_of_each_kind(reports) -> None:  # type: ignore[no-untyped-def]
     flags = reports["cut_flagged"].flags
     assert {(f.code, f.layer, f.drawing) for f in flags} == EXPECTED and len(flags) == 9  # one each: no flood of DUST
-    assert all(f.confidence >= 0.85 for f in flags)
+    assert all(f.confidence >= (0.75 if f.code == "MISSED_PAINT" else 0.85) for f in flags)  # see MIN_CONFIDENCE_BY_CODE in build_demo.py
     truth = load_truth(DEMO / "cut_flagged" / "truth.json")
     assert sorted(e.code for e in truth.errors) == sorted(f.code for f in flags)
 
 
-def test_the_demo_uses_gradients_and_anti_aliased_lines() -> None:
+def test_the_demo_is_a_cel_style_character_with_anti_aliased_lines() -> None:
     palette = json.loads((DEMO / "cut_pass" / "palette.json").read_text(encoding="utf-8"))
-    assert palette["gradients"], "the gradients preset declares its blended pairs"
+    names = {p["name"] for p in palette["parts"]}
+    assert {"skin", "hair", "hair_shine", "eye", "glint", "mouth", "skirt", "ribbon", "shoe"} <= names, "the cel preset's parts"
     from PIL import Image
     import numpy as np
 
@@ -85,7 +86,7 @@ def test_the_demo_opens_in_japanese_with_a_button_to_the_passing_cut() -> None:
     app = create_app(token="t", demo=DEMO / "cut_flagged", demo_alt=DEMO / "cut_pass")
     page = next(r for r in app.routes if r.path == "/").endpoint()  # type: ignore[attr-defined]
     assert f'const DEMO = "{DEMO / "cut_flagged"}"' in page.replace("\\/", "/") and "cut_pass" in page.split("const DEMO_ALT")[1][:200]
-    assert 'if (DEMO) lang = "ja"' in page and "合格のカットを見る" in page and 'noflags:"合格"' in page
+    assert 'let lang = "ja";' in page and "合格のカットを見る" in page and 'noflags:"合格"' in page
     plain = next(r for r in create_app(token="t").routes if r.path == "/").endpoint()  # type: ignore[attr-defined]
     assert 'const DEMO_ALT = "";' in plain
 
@@ -110,3 +111,24 @@ def test_a_closed_demo_page_stops_the_server_but_a_reload_does_not() -> None:
     handler["/api/ping"]()  # the reloaded page pings again
     assert not demo_closed(app, grace=-1)
     assert webapp.CLOSE_GRACE_SECONDS >= 3
+
+
+def test_the_demo_mistakes_are_apart_and_fix_has_dust_to_remove(tmp_path: Path) -> None:
+    from animecheck.fixes.apply import fix_cut
+
+    flags = [f for f in load_report_flags() if f.bbox]
+    for i, a in enumerate(flags):
+        for b in flags[i + 1:]:
+            if (a.layer, a.drawing) == (b.layer, b.drawing):
+                ax, ay, aw, ah = a.bbox
+                bx, by, bw, bh = b.bbox
+                assert ax + aw < bx or bx + bw < ax or ay + ah < by or by + bh < ay, (a.code, b.code, "overlap on one drawing")
+    log = fix_cut(DEMO / "cut_flagged", tmp_path / "fixed")
+    assert any(x.code == "DUST" for x in log.fixes), "the demo's Fix button must have something to do"
+
+
+def load_report_flags():  # type: ignore[no-untyped-def]
+    from animecheck.checks.runner import run_all
+    from animecheck.io.cut_folder import load_cut
+
+    return run_all(load_cut(DEMO / "cut_flagged")).flags

@@ -6,13 +6,13 @@
       "layer": "A",
       "drawing": "0002",
       "bbox": [
-        549,
-        330,
-        770,
-        441
+        857,
+        195,
+        1031,
+        323
       ],
-      "part": "hair",
-      "note": "hair shows shirt colour on this drawing only",
+      "part": "skin",
+      "note": "skin shows eye colour on this drawing only",
       "plane": "paint",
       "frames": [
         3,
@@ -64,20 +64,20 @@
     {
       "code": "MISSED_PAINT",
       "layer": "B",
-      "drawing": "0003",
+      "drawing": "0004",
       "bbox": [
-        822,
-        736,
-        841,
-        755
+        1082,
+        717,
+        1129,
+        764
       ],
       "part": "ball",
-      "note": "277 px blob of ball left unpainted",
+      "note": "1789 px blob of ball left unpainted",
       "plane": "paint",
       "frames": [
-        7,
-        8,
-        9
+        10,
+        11,
+        12
       ]
     },
     {
@@ -100,20 +100,19 @@
     },
     {
       "code": "LINE_GAP",
-      "layer": "B",
-      "drawing": "0001",
+      "layer": "A",
+      "drawing": "0002",
       "bbox": [
-        279,
-        889,
-        286,
-        896
+        1127,
+        487,
+        1134,
+        494
       ],
       "note": "7 px gap, paint leaked through",
       "plane": "line",
       "frames": [
-        1,
-        2,
-        3
+        3,
+        4
       ]
     },
     {
@@ -121,12 +120,12 @@
       "layer": "A",
       "drawing": "0002",
       "bbox": [
-        757,
-        760,
-        770,
-        796
+        884,
+        363,
+        901,
+        373
       ],
-      "note": "blue trace line segment",
+      "note": "red trace line segment",
       "plane": "line",
       "frames": [
         3,
@@ -135,27 +134,26 @@
     },
     {
       "code": "DUST",
-      "layer": "B",
-      "drawing": "0003",
+      "layer": "A",
+      "drawing": "0007",
       "bbox": [
-        573,
-        178,
-        576,
-        181
+        1606,
+        677,
+        1615,
+        686
       ],
-      "note": "1 speck on paint layer",
-      "plane": "paint",
+      "note": "1 speck on line layer",
+      "plane": "line",
       "frames": [
-        7,
-        8,
-        9
+        13,
+        14
       ],
       "boxes": [
         [
-          573,
-          178,
-          576,
-          181
+          1606,
+          677,
+          1615,
+          686
         ]
       ]
     }

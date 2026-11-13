@@ -64,6 +64,111 @@
         30
       ],
       "highlight": null
+    },
+    {
+      "name": "skirt",
+      "name_ja": "スカート",
+      "normal": [
+        60,
+        80,
+        150
+      ],
+      "shadow": [
+        40,
+        55,
+        110
+      ],
+      "highlight": null
+    },
+    {
+      "name": "eye",
+      "name_ja": "瞳",
+      "normal": [
+        70,
+        140,
+        170
+      ],
+      "shadow": [
+        50,
+        105,
+        135
+      ],
+      "highlight": null
+    },
+    {
+      "name": "glint",
+      "name_ja": "ハイライト（瞳）",
+      "normal": [
+        255,
+        255,
+        255
+      ],
+      "shadow": [
+        235,
+        235,
+        245
+      ],
+      "highlight": null
+    },
+    {
+      "name": "mouth",
+      "name_ja": "口",
+      "normal": [
+        190,
+        80,
+        90
+      ],
+      "shadow": [
+        150,
+        55,
+        70
+      ],
+      "highlight": null
+    },
+    {
+      "name": "ribbon",
+      "name_ja": "リボン",
+      "normal": [
+        210,
+        60,
+        90
+      ],
+      "shadow": [
+        160,
+        40,
+        70
+      ],
+      "highlight": null
+    },
+    {
+      "name": "shoe",
+      "name_ja": "靴",
+      "normal": [
+        110,
+        70,
+        60
+      ],
+      "shadow": [
+        80,
+        50,
+        45
+      ],
+      "highlight": null
+    },
+    {
+      "name": "hair_shine",
+      "name_ja": "髪のハイライト",
+      "normal": [
+        150,
+        110,
+        135
+      ],
+      "shadow": [
+        120,
+        85,
+        110
+      ],
+      "highlight": null
     }
   ],
   "line_color": [
@@ -88,23 +193,5 @@
       0
     ]
   },
-  "tolerance_delta_e": 2.0,
-  "gradients": [
-    [
-      "shirt",
-      "shirt_shadow"
-    ],
-    [
-      "skin",
-      "skin_shadow"
-    ],
-    [
-      "skin",
-      "shirt"
-    ],
-    [
-      "hair",
-      "hair_highlight"
-    ]
-  ]
+  "tolerance_delta_e": 2.0
 }

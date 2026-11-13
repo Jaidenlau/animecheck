@@ -1,7 +1,11 @@
 """The single page served at /. Inline CSS, JS and fonts only: nothing is loaded from anywhere else, so it works offline.
 
 Passato look: warm paper, ink, one red accent, serif headings (Instrument Serif, bundled in ``assets/``), square corners and
-1px rules. The page is built with DOM methods only (no markup from folder names or flag text ever reaches innerHTML-style APIs).
+1px rules. Japanese first, English one click away. The page is built with DOM methods only (no markup from folder names or
+flag text ever reaches innerHTML-style APIs).
+
+Screens: the intro (what Passato does, the four-step story, a drop zone), the result (a big 合格 / 要修正 banner, the problem
+list in plain words, the frame viewer with numbered boxes, the filmstrip) and a guided walkthrough that points at each part.
 """
 
 from __future__ import annotations
@@ -21,7 +25,7 @@ def _font(name: str) -> str:
 
 
 _SHELL = r"""<!doctype html>
-<html lang="en">
+<html lang="ja">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -29,48 +33,63 @@ _SHELL = r"""<!doctype html>
 <style>
 @font-face { font-family:"Instrument Serif"; font-style:normal; font-weight:400; font-display:swap; src:url("__FONT_REGULAR__") format("woff2"); }
 @font-face { font-family:"Instrument Serif"; font-style:italic; font-weight:400; font-display:swap; src:url("__FONT_ITALIC__") format("woff2"); }
-:root { --paper:#f4f1ea; --paper2:#ebe6da; --ink:#17140f; --mute:#6b655a; --soft:rgba(23,20,15,.18); --red:#d9381e;
+:root { --paper:#f4f1ea; --paper2:#ebe6da; --ink:#17140f; --mute:#6b655a; --soft:rgba(23,20,15,.18); --red:#d9381e; --ok:#2b7a4b; --okbg:#e0eddf; --badbg:#f6dcd4;
   --serif:"Instrument Serif","Hiragino Mincho ProN","Yu Mincho","Noto Serif JP",Georgia,serif;
   --sans:system-ui,-apple-system,"Hiragino Sans","Yu Gothic","Noto Sans JP",sans-serif; }
 * { box-sizing:border-box; border-radius:0; }
 [hidden] { display:none !important; }  /* element rules that set display must not defeat the hidden attribute */
 html, body { height:100%; }
-body { margin:0; background:var(--paper); color:var(--ink); font:14px/1.45 var(--sans); display:grid; grid-template-rows:56px minmax(0,1fr) 132px; height:100vh; overflow:hidden; }
+body { margin:0; background:var(--paper); color:var(--ink); font:14px/1.5 var(--sans); display:flex; flex-direction:column; height:100vh; overflow:hidden; }
 button { font:inherit; color:var(--ink); background:transparent; border:1px solid var(--ink); padding:5px 14px; cursor:pointer; }
 button:hover:not(:disabled) { background:var(--ink); color:var(--paper); }
 button.primary { background:var(--red); border-color:var(--red); color:var(--paper); }
 button.primary:hover:not(:disabled) { background:var(--ink); border-color:var(--ink); }
+button.big { font-size:17px; padding:11px 26px; }
 button:disabled { opacity:.35; cursor:not-allowed; }
 button:focus-visible, input:focus-visible, summary:focus-visible, [tabindex]:focus-visible { outline:2px solid var(--red); outline-offset:2px; }
 h1, h2, h3 { font-family:var(--serif); font-weight:400; margin:0; }
 
 /* top bar */
-.top { display:flex; align-items:center; gap:20px; padding:0 20px; border-bottom:1px solid var(--ink); min-width:0; }
+.top { flex:none; height:56px; display:flex; align-items:center; gap:20px; padding:0 20px; border-bottom:1px solid var(--ink); min-width:0; }
 .wordmark { font:400 32px/1 var(--serif); letter-spacing:.005em; white-space:nowrap; }
 .wordmark i { color:var(--red); font-style:normal; }
-.cutname { font:italic 400 22px/1 var(--serif); padding-left:20px; border-left:1px solid var(--ink); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; min-width:0; max-width:34vw; }
+.cutname { font:italic 400 22px/1 var(--serif); padding-left:20px; border-left:1px solid var(--ink); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; min-width:0; max-width:30vw; }
 .cutname:empty { display:none; }
 .summary { margin-left:auto; color:var(--mute); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; min-width:0; }
-.summary.error { color:var(--red); } .summary b { color:var(--ink); font-weight:600; }
+.summary.error { color:var(--red); }
 .tools { display:flex; gap:8px; flex:none; }
 
+/* result banner */
+.banner { flex:none; display:flex; align-items:center; gap:28px; padding:10px 20px; border-bottom:1px solid var(--ink); min-height:84px; }
+.banner.pass { background:var(--okbg); } .banner.fail { background:var(--badbg); }
+.banner .verdict { font:400 58px/1 var(--serif); white-space:nowrap; }
+.banner.pass .verdict { color:var(--ok); } .banner.fail .verdict { color:var(--red); }
+.banner .stamp { width:54px; height:54px; border:3px solid currentColor; display:flex; align-items:center; justify-content:center; font:400 34px/1 var(--serif); flex:none; }
+.banner.pass .stamp { color:var(--ok); } .banner.fail .stamp { color:var(--red); }
+.banner .sub { color:var(--ink); min-width:0; } .banner .sub b { font-weight:600; } .banner .sub span { display:block; color:var(--mute); font-size:13px; }
+.banner .chips { margin-left:auto; display:flex; gap:8px; flex-wrap:wrap; justify-content:flex-end; }
+.chip { border:1px solid var(--ink); padding:2px 10px; font-size:13px; white-space:nowrap; background:var(--paper); }
+.chip.high { background:var(--red); border-color:var(--red); color:var(--paper); }
+.chip.medium { border-color:var(--red); color:var(--red); }
+
 /* stage: viewer | flags */
-.stage { display:grid; grid-template-columns:minmax(0,1fr) 392px; min-height:0; }
+.stage { flex:1; display:grid; grid-template-columns:minmax(0,1fr) 420px; min-height:0; }
 .viewer { position:relative; display:grid; grid-template-rows:auto minmax(0,1fr); min-width:0; min-height:0; border-right:1px solid var(--ink); }
-.vbar { display:flex; align-items:baseline; gap:16px; padding:10px 20px; border-bottom:1px solid var(--soft); min-height:44px; }
-.vbar h2 { font-size:24px; } .vbar .meta { color:var(--mute); } .vbar .sp { margin-left:auto; }
+.vbar { display:flex; align-items:baseline; gap:16px; padding:8px 20px; border-bottom:1px solid var(--soft); min-height:42px; }
+.vbar h2 { font-size:24px; } .vbar .meta { color:var(--mute); overflow:hidden; text-overflow:ellipsis; white-space:nowrap; min-width:0; } .vbar .sp { margin-left:auto; }
 .vbar button { padding:2px 10px; font-size:13px; }
-.canvaswrap { position:relative; min-height:0; min-width:0; overflow:hidden; display:flex; align-items:center; justify-content:center; padding:20px; }
+.canvaswrap { position:relative; min-height:0; min-width:0; overflow:hidden; display:flex; align-items:center; justify-content:center; padding:16px; }
 .canvas { position:relative; background:#fff; border:1px solid var(--ink); flex:none; }
 .canvas img.frame { display:block; width:100%; height:100%; }
-.box { position:absolute; border:2px solid var(--red); cursor:pointer; }
+.box { position:absolute; border:2px solid var(--red); cursor:pointer; box-shadow:0 0 0 2px rgba(255,255,255,.85); }
 .box.sel { border-width:3px; z-index:2; }
+.box .badge { position:absolute; left:-3px; top:-22px; min-width:20px; height:20px; padding:0 5px; background:var(--red); color:var(--paper); font:600 12px/20px var(--sans); text-align:center; }
+.box .badge.below { top:calc(100% + 2px); }
 .box.pulse { animation:pulse 1.1s ease-out 2; }
 @keyframes pulse { 0% { box-shadow:0 0 0 0 rgba(217,56,30,.75); } 100% { box-shadow:0 0 0 22px rgba(217,56,30,0); } }
 @media (prefers-reduced-motion: reduce) { .box.pulse { animation:none; outline:3px solid var(--red); outline-offset:3px; } }
 .empty { position:absolute; inset:0; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:10px; color:var(--mute); text-align:center; padding:40px; }
 .empty h2 { font-size:34px; color:var(--ink); }
-.empty .loading { font:italic 22px/1 var(--serif); }
 
 /* before / after */
 .cmp { position:absolute; inset:0; overflow:hidden; background:#fff; z-index:3; }
@@ -82,61 +101,57 @@ h1, h2, h3 { font-family:var(--serif); font-weight:400; margin:0; }
 .cmp .tag.l { left:8px; } .cmp .tag.r { right:8px; background:var(--red); }
 .cmp input[type=range] { position:absolute; inset:0; width:100%; height:100%; opacity:0; cursor:ew-resize; margin:0; }
 
-/* picker (shown over the viewer when no cut is open) */
-.picker { position:absolute; inset:0; background:var(--paper); z-index:6; display:flex; flex-direction:column; padding:24px 28px; gap:10px; min-height:0; }
-.picker h2 { font-size:34px; }
-.pathrow { display:flex; gap:8px; } .pathrow input { flex:1; min-width:0; font:inherit; padding:6px 10px; border:1px solid var(--ink); background:#fff; color:var(--ink); }
-.picker .here { color:var(--mute); overflow-wrap:anywhere; margin:0; }
-.picker .row { display:flex; gap:8px; }
-.picker ul { list-style:none; margin:0; padding:0; overflow:auto; border-top:1px solid var(--ink); flex:1; min-height:0; }
-.picker li { display:flex; align-items:center; gap:10px; padding:7px 2px; border-bottom:1px solid var(--soft); }
-.picker li .name { flex:1; min-width:0; text-align:left; border:0; padding:2px 0; overflow-wrap:anywhere; }
-.picker li .name:hover:not(:disabled) { background:transparent; color:var(--red); }
-.tag-cut { font-size:11px; border:1px solid var(--red); color:var(--red); padding:0 7px; letter-spacing:.05em; }
-.picker .none { padding:10px 2px; color:var(--mute); }
-
-/* flags */
+/* problem list */
 .flags { display:grid; grid-template-rows:auto minmax(0,1fr) auto; min-height:0; min-width:0; }
-.fhead { display:flex; align-items:baseline; justify-content:space-between; padding:10px 20px; border-bottom:1px solid var(--ink); min-height:44px; }
+.fhead { display:flex; align-items:baseline; justify-content:space-between; padding:8px 20px; border-bottom:1px solid var(--ink); min-height:42px; }
 .fhead h2 { font-size:24px; } .fhead span { color:var(--mute); }
 .flist { overflow:auto; min-height:0; }
-.grp > h3 { display:flex; justify-content:space-between; align-items:baseline; font-size:19px; padding:8px 20px 6px; background:var(--paper2); border-bottom:1px solid var(--ink); border-top:1px solid var(--ink); position:sticky; top:0; z-index:1; }
+.grp > h3 { display:flex; justify-content:space-between; align-items:baseline; font-size:18px; padding:6px 20px 4px; background:var(--paper2); border-bottom:1px solid var(--ink); border-top:1px solid var(--ink); position:sticky; top:0; z-index:1; }
 .grp:first-child > h3 { border-top:0; }
 .grp > h3 small { font:12px var(--sans); color:var(--mute); }
-.grp.high > h3::before { content:""; width:9px; height:9px; background:var(--red); margin-right:8px; align-self:center; }
-.grp.medium > h3::before { content:""; width:9px; height:9px; border:2px solid var(--red); margin-right:8px; align-self:center; }
-.grp.low > h3::before { content:""; width:9px; height:9px; border:1px solid var(--ink); margin-right:8px; align-self:center; }
-.grp > h3 .t { margin-right:auto; display:flex; }
+.grp > h3 .t { margin-right:auto; display:flex; align-items:center; gap:8px; }
+.grp > h3 .t::before { content:""; width:9px; height:9px; flex:none; }
+.grp.high > h3 .t::before { background:var(--red); }
+.grp.medium > h3 .t::before { border:2px solid var(--red); }
+.grp.low > h3 .t::before { border:1px solid var(--ink); }
 .f { padding:9px 20px 10px 17px; border-left:3px solid transparent; border-bottom:1px solid var(--soft); cursor:pointer; }
 .f:hover { background:var(--paper2); }
 .f.sel { background:var(--paper2); border-left-color:var(--red); }
-.f .l1 { display:flex; align-items:baseline; gap:8px; }
-.f .ja { font-weight:600; } .f .en { color:var(--mute); } .f .fr { margin-left:auto; font-variant-numeric:tabular-nums; white-space:nowrap; }
-.f .msg { color:var(--mute); font-size:13px; margin:2px 0 6px; overflow-wrap:anywhere; }
-.f .fb { display:flex; gap:6px; }
+.f .l1 { display:flex; align-items:center; gap:9px; }
+.f .num { flex:none; width:22px; height:22px; background:var(--red); color:var(--paper); font:600 12px/22px var(--sans); text-align:center; }
+.f.sel .num { background:var(--ink); }
+.f .ja { font-weight:600; font-size:15px; } .f .en { color:var(--mute); font-size:12px; } .f .fr { margin-left:auto; font-variant-numeric:tabular-nums; white-space:nowrap; color:var(--mute); font-size:13px; }
+.f .brief { color:var(--mute); font-size:12.5px; margin:2px 0 0 31px; overflow-wrap:anywhere; }
+.f .detail { margin:8px 0 0 31px; display:grid; grid-template-columns:auto minmax(0,1fr); gap:5px 12px; font-size:13px; }
+.f .detail dt { color:var(--mute); white-space:nowrap; font-size:12px; padding-top:1px; } .f .detail dd { margin:0; overflow-wrap:anywhere; }
+.f .detail dd .tech { display:block; color:var(--mute); font-size:12px; margin-top:1px; }
+.sure { display:inline-flex; align-items:center; gap:7px; }
+.meter { display:inline-flex; gap:2px; } .meter i { width:11px; height:9px; border:1px solid var(--ink); } .meter i.on { background:var(--ink); }
+.f .fb { display:flex; gap:6px; margin:9px 0 0 31px; align-items:center; }
+.f .fb .q { color:var(--mute); font-size:12px; margin-right:2px; }
 .f .fb button { padding:1px 10px; font-size:12px; }
 .f .fb button.on { background:var(--ink); color:var(--paper); }
 .f .fb button.on.bad { background:var(--red); border-color:var(--red); }
 .f .fb button .sub { margin-left:5px; opacity:.7; }
-details.lowbox > summary { cursor:pointer; padding:10px 20px; border-top:1px solid var(--ink); border-bottom:1px solid var(--ink); font:19px var(--serif); background:var(--paper2); }
-.fnone { padding:28px 20px; color:var(--mute); }
+details.lowbox > summary { cursor:pointer; padding:9px 20px; border-top:1px solid var(--ink); border-bottom:1px solid var(--ink); font:18px var(--serif); background:var(--paper2); }
+.fnone { padding:34px 24px; color:var(--mute); }
+.fnone h3 { font-size:34px; color:var(--ok); margin-bottom:6px; }
 .skipbox { border-top:1px solid var(--ink); }
-.skipbox > h3 { font-size:19px; padding:8px 20px 6px; background:var(--paper2); border-bottom:1px solid var(--ink); }
-.skipbox .s { padding:9px 20px 10px; border-bottom:1px solid var(--soft); }
+.skipbox > h3 { font-size:18px; padding:6px 20px 4px; background:var(--paper2); border-bottom:1px solid var(--ink); }
+.skipbox .s { padding:8px 20px 9px; border-bottom:1px solid var(--soft); }
 .skipbox .s b { margin-right:8px; } .skipbox .s .why { display:block; color:var(--mute); font-size:13px; margin-top:2px; overflow-wrap:anywhere; }
-.fnone h3 { font-size:26px; color:var(--ink); margin-bottom:4px; }
-.hint { border-top:1px solid var(--ink); padding:8px 20px; color:var(--mute); font-size:12px; }
+.hint { border-top:1px solid var(--ink); padding:7px 20px; color:var(--mute); font-size:12px; }
 kbd { font:12px var(--sans); border:1px solid var(--ink); padding:0 5px; }
-.fixbox { padding:10px 20px; border-top:1px solid var(--ink); background:var(--paper2); font-size:13px; }
+.fixbox { max-height:34vh; overflow:auto; padding:10px 20px; border-top:1px solid var(--ink); background:var(--paper2); font-size:13px; }
 .fixbox p { margin:0 0 6px; overflow-wrap:anywhere; } .fixbox button { font-size:12px; padding:2px 10px; }
-.fixlist { list-style:none; margin:0 0 8px; padding:0; max-height:150px; overflow:auto; }
+.fixlist { list-style:none; margin:0 0 8px; padding:0; max-height:120px; overflow:auto; }
 .fixlist li { display:flex; gap:8px; align-items:center; padding:2px 0; } .fixlist .what { flex:1; min-width:0; overflow-wrap:anywhere; }
 
 /* filmstrip */
-.strip { border-top:1px solid var(--ink); display:flex; gap:0; overflow-x:auto; overflow-y:hidden; padding:0; background:var(--paper); }
+.strip { flex:none; height:128px; border-top:1px solid var(--ink); display:flex; overflow-x:auto; overflow-y:hidden; background:var(--paper); }
 .cell { flex:none; width:150px; display:flex; flex-direction:column; border:0; border-right:1px solid var(--soft); padding:8px 8px 6px; position:relative; background:transparent; align-items:stretch; }
 .cell:hover:not(:disabled) { background:var(--paper2); color:var(--ink); }
-.cell .th { height:78px; background:var(--paper2); border:1px solid var(--soft); overflow:hidden; display:flex; align-items:center; justify-content:center; }
+.cell .th { height:76px; background:var(--paper2); border:1px solid var(--soft); overflow:hidden; display:flex; align-items:center; justify-content:center; }
 .cell .th img { width:100%; height:100%; object-fit:contain; display:block; background:#fff; }
 .cell .n { font-variant-numeric:tabular-nums; margin-top:5px; font-size:12px; color:var(--mute); text-align:left; }
 .cell.cur { background:var(--paper2); }
@@ -153,11 +168,73 @@ kbd { font:12px var(--sans); border:1px solid var(--ink); padding:0 5px; }
 .modal .mbar h2 { font-size:24px; }
 .modal iframe { width:100%; height:100%; border:0; background:#fff; }
 
+/* intro and open screen */
+.intro { position:fixed; inset:0; z-index:30; background:var(--paper); display:flex; flex-direction:column; overflow:auto; }
+.intro .ibar { flex:none; display:flex; align-items:center; justify-content:space-between; padding:14px 28px; }
+.intro .body { flex:1; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:26px; padding:8px 40px 30px; text-align:center; min-height:0; }
+.intro h1 { font-size:76px; line-height:1; } .intro h1 i { color:var(--red); font-style:normal; }
+.intro .tag { font:400 25px/1.5 var(--serif); max-width:860px; margin:0; }
+html[lang="ja"] .intro .tag { font-family:"Hiragino Mincho ProN","Yu Mincho","Noto Serif JP",var(--serif); font-size:21px; }
+.story { display:flex; align-items:stretch; gap:0; max-width:1120px; width:100%; }
+.story .st { flex:1; border:1px solid var(--ink); background:#fff; padding:14px 14px 16px; display:flex; flex-direction:column; align-items:center; gap:10px; min-width:0; }
+.story .st.last { border-color:var(--ok); }
+.story .st svg { width:84px; height:56px; flex:none; }
+.story .st .n { font:400 15px/1 var(--serif); color:var(--mute); letter-spacing:.06em; }
+.story .st .tx { font-size:15px; font-weight:600; line-height:1.4; }
+.story .ar { flex:none; width:34px; display:flex; align-items:center; justify-content:center; font-size:22px; color:var(--red); }
+.entry { display:flex; gap:22px; align-items:stretch; justify-content:center; width:100%; max-width:1000px; }
+.entry .demo { flex:none; display:flex; flex-direction:column; justify-content:center; gap:8px; align-items:center; }
+.drop { flex:1; min-width:0; border:2px dashed var(--ink); background:rgba(255,255,255,.55); padding:16px 18px; cursor:pointer; display:flex; flex-direction:column; gap:3px; align-items:center; justify-content:center; font-size:16px; }
+.drop small { color:var(--mute); font-size:12.5px; }
+.drop:hover, .drop.over { background:#fff; border-color:var(--red); }
+.intro .err { color:var(--red); margin:0; }
+.linkbtn { border:0; padding:2px 4px; text-decoration:underline; color:var(--mute); font-size:13px; }
+.linkbtn:hover:not(:disabled) { background:transparent; color:var(--red); }
+
+/* path picker (kept for big data that is already on this computer) */
+.picker { position:fixed; inset:0; background:var(--paper); z-index:34; display:flex; flex-direction:column; padding:24px 28px; gap:10px; min-height:0; }
+.picker h2 { font-size:34px; }
+.pathrow { display:flex; gap:8px; } .pathrow input { flex:1; min-width:0; font:inherit; padding:6px 10px; border:1px solid var(--ink); background:#fff; color:var(--ink); }
+.picker .here { color:var(--mute); overflow-wrap:anywhere; margin:0; }
+.picker .row { display:flex; gap:8px; }
+.picker ul { list-style:none; margin:0; padding:0; overflow:auto; border-top:1px solid var(--ink); flex:1; min-height:0; }
+.picker li { display:flex; align-items:center; gap:10px; padding:7px 2px; border-bottom:1px solid var(--soft); }
+.picker li .name { flex:1; min-width:0; text-align:left; border:0; padding:2px 0; overflow-wrap:anywhere; }
+.picker li .name:hover:not(:disabled) { background:transparent; color:var(--red); }
+.tag-cut { font-size:11px; border:1px solid var(--red); color:var(--red); padding:0 7px; letter-spacing:.05em; }
+.picker .none { padding:10px 2px; color:var(--mute); }
+
+/* drop veil and progress */
+.veil { position:fixed; inset:0; z-index:40; background:rgba(244,241,234,.92); display:flex; align-items:center; justify-content:center; border:6px dashed var(--red); font:400 44px/1.3 var(--serif); text-align:center; padding:30px; pointer-events:none; }
+.prog { position:fixed; inset:0; z-index:38; background:rgba(23,20,15,.45); display:flex; align-items:center; justify-content:center; }
+.prog .card { background:var(--paper); border:1px solid var(--ink); padding:24px 28px; width:min(480px,86vw); display:flex; flex-direction:column; gap:12px; }
+.prog h2 { font-size:30px; } .prog .det { color:var(--mute); min-height:1.5em; }
+.bar { height:12px; border:1px solid var(--ink); background:#fff; position:relative; overflow:hidden; }
+.bar > i { position:absolute; left:0; top:0; bottom:0; width:0; background:var(--red); transition:width .15s linear; }
+.bar.ind > i { width:32%; animation:slide 1.1s ease-in-out infinite alternate; transition:none; }
+@keyframes slide { from { left:0; } to { left:68%; } }
+@media (prefers-reduced-motion: reduce) { .bar.ind > i { animation:none; width:100%; opacity:.5; } }
+
+/* guided walkthrough */
+.tour { position:fixed; inset:0; z-index:36; }
+.tour .hole { position:absolute; box-shadow:0 0 0 100vmax rgba(23,20,15,.62); outline:3px solid var(--red); outline-offset:0; pointer-events:none; transition:left .2s, top .2s, width .2s, height .2s; }
+.tour .tip { position:absolute; width:340px; background:var(--paper); border:1px solid var(--ink); padding:14px 16px 12px; box-shadow:6px 6px 0 var(--ink); }
+.tour .tip .st { color:var(--red); font-size:12px; letter-spacing:.06em; margin-bottom:2px; }
+.tour .tip h3 { font-size:24px; margin-bottom:4px; } .tour .tip p { margin:0 0 12px; font-size:14px; }
+.tour .tip .row { display:flex; gap:8px; align-items:center; } .tour .tip .row .sp { margin-left:auto; }
+
 @media (max-width:1000px) {
-  body { grid-template-rows:auto minmax(0,1fr) 132px; overflow:auto; height:auto; min-height:100vh; }
-  .stage { grid-template-columns:1fr; grid-template-rows:60vh auto; } .viewer { border-right:0; border-bottom:1px solid var(--ink); }
+  body { overflow:auto; height:auto; min-height:100vh; }
+  .stage { grid-template-columns:1fr; grid-template-rows:60vh auto; flex:none; } .viewer { border-right:0; border-bottom:1px solid var(--ink); }
   .top { flex-wrap:wrap; padding:10px 14px; height:auto; } .summary { margin-left:0; flex-basis:100%; }
-  .flist { max-height:50vh; }
+  .flist { max-height:50vh; } .banner { flex-wrap:wrap; gap:10px; } .banner .chips { margin-left:0; }
+  .story { flex-direction:column; } .story .ar { width:auto; height:28px; transform:rotate(90deg); } .entry { flex-direction:column; } .intro h1 { font-size:54px; }
+}
+@media (max-height:800px) {
+  .banner { min-height:68px; padding:6px 20px; } .banner .verdict { font-size:46px; } .banner .stamp { width:44px; height:44px; font-size:28px; }
+  .strip { height:104px; } .cell .th { height:56px; } .cell { width:120px; }
+  .intro h1 { font-size:56px; } .intro .body { gap:16px; padding-bottom:16px; } .story .st svg { width:64px; height:42px; } .story .st { padding:10px; gap:6px; }
+  .intro .tag { font-size:19px; } html[lang="ja"] .intro .tag { font-size:17px; }
 }
 </style>
 </head>
@@ -172,19 +249,20 @@ kbd { font:12px var(--sans); border:1px solid var(--ink); padding:0 5px; }
     <button type="button" id="check"></button>
     <button type="button" id="fix"></button>
     <button type="button" id="report"></button>
+    <button type="button" id="guide"></button>
     <button type="button" id="lang" lang="en"></button>
   </div>
 </header>
+<section class="banner" id="banner" hidden aria-live="polite"></section>
 <main class="stage">
   <section class="viewer" aria-label="frame viewer">
     <div class="vbar"><h2 id="vtitle"></h2><span class="meta" id="vmeta"></span><span class="sp"></span><button type="button" id="cmpbtn" hidden></button></div>
     <div class="canvaswrap" id="wrap">
       <div class="canvas" id="canvas" hidden><img class="frame" id="frameimg" alt=""><div id="boxes"></div><div class="cmp" id="cmp" hidden></div></div>
       <div class="empty" id="empty"></div>
-      <div class="picker" id="picker" hidden></div>
     </div>
   </section>
-  <aside class="flags" aria-label="flags">
+  <aside class="flags" aria-label="problems">
     <div class="fhead"><h2 id="ftitle"></h2><span id="fcount"></span></div>
     <div class="flist" id="flist"></div>
     <div><div class="fixbox" id="fixbox" hidden></div><div class="hint" id="hint"></div></div>
@@ -195,43 +273,113 @@ kbd { font:12px var(--sans); border:1px solid var(--ink); padding:0 5px; }
   <div class="sheet"><div class="mbar"><h2 id="mtitle"></h2><span><button type="button" id="save"></button> <button type="button" id="mclose"></button></span></div>
   <iframe id="rframe" title="report" sandbox="allow-scripts"></iframe></div>
 </div>
+<div class="intro" id="intro" hidden></div>
+<div class="picker" id="picker" hidden></div>
+<div class="veil" id="veil" hidden></div>
+<div class="prog" id="prog" hidden role="status"><div class="card"><h2 id="progtitle"></h2><div class="bar" id="progbar"><i id="progfill"></i></div><div class="det" id="progdet"></div></div></div>
+<div class="tour" id="tour" hidden role="dialog" aria-modal="true"><div class="hole" id="hole"></div><div class="tip" id="tip"></div></div>
+<input type="file" id="pickfolder" webkitdirectory multiple hidden>
 <script>
 "use strict";
 const TOKEN = "__TOKEN__";
 const DEMO = __DEMO__;
 const DEMO_ALT = __DEMO_ALT__;  // --demo: the second cut (the passing one) the button switches to
 const T = {
-  en: { open:"Open…", check:"Check", fix:"Fix", report:"Full report", save:"Save report", close:"Close", lang:"日本語",
-    pickTitle:"Open a cut", go:"Go", up:"Up", checkHere:"Check this folder", cutTag:"cut", noFolders:"No folders here", here:"Current folder: {p}",
-    emptyTitle:"No cut open", emptyBody:"Open a cut folder to see its frames and flags.", checking:"Checking…", fixing:"Fixing…", loading:"Loading…",
-    summary:"{n} flags — {h} high, {m} medium, {l} low · {s}s", summaryNone:"No flags · {s}s", lowconf:" · {n} low confidence",
-    frame:"Frame {n} of {t}", noFrame:"No frame", drawing:"{layer}_{d}", flags:"Flags", flagCount:"{n} shown", skipped:"Not checked",
-    high:"Retake", medium:"Fix", low:"Review", lowbox:"Low confidence ({n})", noflags:"Pass · 合格", noflagsBody:"Nothing at or above the display threshold.", demoPass:"See the passing cut", demoFlagged:"Back to the cut with flags",
-    correct:"Correct", falseAlarm:"False alarm", frameShort:"F{n}", frameNone:"—",
-    hint:"<kbd>↑</kbd><kbd>↓</kbd> or <kbd>←</kbd><kbd>→</kbd> next flag · <kbd>Shift</kbd>+arrows next frame",
-    hintPlain:"Arrow keys: next / previous flag. Shift + arrows: next / previous frame.",
-    fixedDone:"{f} fixes applied, {u} left for a person.", fixedTo:"Saved to: {out}", checkFixed:"Check the fixed copy", undo:"元に戻す / Undo", undone:"Fix taken back. New folder: {out}",
+  en: { open:"Open…", check:"Check again", checkBtn:"Check", fix:"Fix", report:"Full report", save:"Save report", close:"Close", lang:"日本語", guide:"Guide",
+    pickTitle:"Open a cut by path", go:"Go", up:"Up", checkHere:"Check this folder", cutTag:"cut", noFolders:"No folders here", here:"Current folder: {p}",
+    emptyTitle:"No cut open", emptyBody:"Drop a cut folder on this window, or press Open.",
+    introTag:"Passato checks a finished anime cel (line, paint, shadow and highlight layers) in seconds, every frame, and points out finishing mistakes such as missed paint and wrong colours.",
+    s1:"A finished cut arrives from an overseas studio", s2:"Passato checks every frame in seconds", s3:"Click a problem to review and fix it", s4:"Pass",
+    startDemo:"Start the guided demo", dropMain:"Drag and drop a cut folder here", dropSub:"or click to choose a folder (a Passato cut, or a folder of TGA / PSD files)", byPath:"Open by typing a path (for big data already on this computer)", introClose:"Back to the cut",
+    dropVeil:"Drop the cut folder here",
+    upTitle:"Sending the folder…", upDetail:"{d} of {n} files", upDone:"Opening the cut…", checking:"Checking every frame…", fixing:"Fixing…", loading:"Loading…", noFiles:"Nothing usable in that drop. Drop a folder, not single files.",
+    pass:"Pass", fail:"Needs fixing ({n})", passSub:"Nothing at or above the 60% confidence line.", failSub:"Review each numbered problem below.",
+    bannerSub:"{t} frames checked in {s} seconds", lowconf:"{n} more are below the confidence line and hidden",
+    chipHigh:"Retake {n}", chipMedium:"Fix {n}", chipLow:"Review {n}",
+    frame:"Frame {n} of {t}", noFrame:"No frame", drawing:"{layer}_{d}", flags:"Problems", flagCount:"{n} shown", skipped:"Not checked",
+    high:"Retake", medium:"Fix", low:"Review", lowbox:"Low confidence ({n})", noflags:"Pass", noflagsBody:"No problem at or above the display threshold.", demoPass:"See the passing cut", demoFlagged:"Back to the cut with problems",
+    lblWhat:"What", lblWhere:"Where", lblSure:"Confidence", lblTodo:"What to do",
+    sureHigh:"High", sureMid:"Fairly high", sureLow:"Check by eye", layerWord:"Layer {l}", drawingWord:"drawing {d}", frameWord:"frame {n}", framesWord:"frames {n}", wholeDrawing:"the whole drawing",
+    correct:"Correct", falseAlarm:"False alarm", askVerdict:"Is this right?", frameShort:"F{n}", frameNone:"—",
+    hint:"<kbd>↑</kbd><kbd>↓</kbd> next problem · <kbd>Shift</kbd>+arrows next frame",
+    hintPlain:"Arrow keys: next / previous problem. Shift + arrows: next / previous frame.",
+    fixedDone:"{f} fixed automatically, {u} left for a person.", fixedTo:"Saved as a new folder next to the original: {out}", checkFixed:"Check the fixed copy", undo:"元に戻す / Undo", undone:"Fix taken back. New folder: {out}",
     before:"Before", after:"After", compare:"Before / after", hideCompare:"Hide before / after", slider:"Before and after",
-    reportTitle:"Full report", noCut:"Open a cut first.", thumbs:"Frames", noFrames:"This cut has no frames." },
-  ja: { open:"開く…", check:"検査", fix:"修正", report:"レポート全体", save:"レポートを保存", close:"閉じる", lang:"English",
-    pickTitle:"カットを開く", go:"移動", up:"上へ", checkHere:"このフォルダを検査", cutTag:"カット", noFolders:"フォルダがありません", here:"現在のフォルダ: {p}",
-    emptyTitle:"カットが開かれていません", emptyBody:"カットのフォルダを開くと、コマと指摘が表示されます。", checking:"検査中…", fixing:"修正中…", loading:"読み込み中…",
-    summary:"指摘{n}件 — 要リテイク{h}・要修正{m}・確認推奨{l} · {s}秒", summaryNone:"指摘なし · {s}秒", lowconf:" · 低信頼度{n}件",
-    frame:"{n} / {t} コマ", noFrame:"コマなし", drawing:"{layer}_{d}", flags:"指摘", flagCount:"{n}件", skipped:"未検査レイヤー",
-    high:"要リテイク", medium:"要修正", low:"確認推奨", lowbox:"低信頼度（{n}）", noflags:"合格", noflagsBody:"表示基準以上の指摘はありません。", demoPass:"合格のカットを見る", demoFlagged:"指摘のあるカットに戻る",
-    correct:"正しい", falseAlarm:"誤検出", frameShort:"{n}コマ", frameNone:"—",
-    hint:"<kbd>↑</kbd><kbd>↓</kbd> または <kbd>←</kbd><kbd>→</kbd> で次の指摘 · <kbd>Shift</kbd>+矢印で次のコマ",
-    hintPlain:"矢印キー: 次/前の指摘。Shift+矢印: 次/前のコマ。",
-    fixedDone:"{f}件を修正し、{u}件は人の確認用に残しました。", fixedTo:"保存先: {out}", checkFixed:"修正コピーを検査する", undo:"元に戻す / Undo", undone:"修正を元に戻しました。新しいフォルダ: {out}",
+    reportTitle:"Full report", noCut:"Open a cut first.", thumbs:"Frames", noFrames:"This cut has no frames.",
+    tourStep:"Step {n} of {t}", next:"Next", back:"Back", done:"Done", skip:"Skip the guide",
+    t1h:"The result, at a glance", t1:"Green Pass means nothing to fix. Red Needs fixing shows how many problems there are. This demo cut has one of every kind.",
+    t2h:"Every problem, in plain words", t2:"Each one says what is wrong, where, how sure Passato is, and what to do. Click a problem to open its details and jump to the frame.",
+    t3h:"The red box is the spot", t3:"The numbered red box marks the problem on the frame, matching the number in the list. Click a box to select its problem.",
+    t4h:"Move between frames", t4:"Frames that contain a problem have a red dot. Click any frame, or use the arrow keys.",
+    t5h:"Fix what can be fixed safely", t5:"Fix removes dust, and fills a missed cell only when it is certain, in a new folder, never touching the original. Everything else is left for a person. Each fix can be taken back with Undo.",
+    t6h:"Save the report", t6:"The full report has a close-up of every problem and can be saved as a PDF.",
+    t7h:"See a passing cut", t7:"Switch to the clean cut to see what 合格 looks like.",
+    tFinal:"That is the whole tour. Click a problem, or drop your own cut folder on the window." },
+  ja: { open:"開く…", check:"再検査", checkBtn:"検査", fix:"修正", report:"レポート全体", save:"レポートを保存", close:"閉じる", lang:"English", guide:"ガイド",
+    pickTitle:"パスを指定して開く", go:"移動", up:"上へ", checkHere:"このフォルダを検査", cutTag:"カット", noFolders:"フォルダがありません", here:"現在のフォルダ: {p}",
+    emptyTitle:"カットが開かれていません", emptyBody:"カットのフォルダをこの画面にドロップするか、「開く…」を押してください。",
+    introTag:"Passatoは、仕上げ済みのセル画（線・色・影・ハイライト）を数秒で全フレーム検査し、塗り残しや色違いなどの仕上げのミスを見つけて知らせます。",
+    s1:"海外スタジオから仕上げが届く", s2:"Passatoが数秒で全フレーム検査", s3:"問題をクリックして確認・修正", s4:"合格",
+    startDemo:"デモを始める（ガイド付き）", dropMain:"カットのフォルダをここにドラッグ＆ドロップ", dropSub:"またはクリックしてフォルダを選ぶ（Passatoのカット、またはTGA / PSDのフォルダ）", byPath:"パスを入力して開く（このパソコン上の大きなデータ向け）", introClose:"カットに戻る",
+    dropVeil:"カットのフォルダをここにドロップ",
+    upTitle:"フォルダを読み込み中…", upDetail:"{d} / {n} ファイル", upDone:"カットを開いています…", checking:"全フレームを検査中…", fixing:"修正中…", loading:"読み込み中…", noFiles:"取り込めるものがありません。ファイルではなくフォルダをドロップしてください。",
+    pass:"合格", fail:"要修正（{n}件）", passSub:"確度60%以上の問題はありません。", failSub:"番号つきの問題を一つずつ確認してください。",
+    bannerSub:"全{t}コマを{s}秒で検査", lowconf:"確度が低く非表示の指摘が{n}件あります",
+    chipHigh:"要リテイク {n}", chipMedium:"要修正 {n}", chipLow:"確認推奨 {n}",
+    frame:"{n} / {t} コマ", noFrame:"コマなし", drawing:"{layer}_{d}", flags:"問題", flagCount:"{n}件", skipped:"未検査レイヤー",
+    high:"要リテイク", medium:"要修正", low:"確認推奨", lowbox:"低信頼度（{n}）", noflags:"合格", noflagsBody:"表示基準以上の問題はありません。", demoPass:"合格のカットを見る", demoFlagged:"問題のあるカットに戻る",
+    lblWhat:"何が", lblWhere:"どこ", lblSure:"確かさ", lblTodo:"対処",
+    sureHigh:"高い", sureMid:"やや高い", sureLow:"目で確認", layerWord:"{l}層", drawingWord:"原画{d}", frameWord:"{n}コマ", framesWord:"{n}コマ", wholeDrawing:"絵全体",
+    correct:"正しい", falseAlarm:"誤検出", askVerdict:"この指摘は？", frameShort:"{n}コマ", frameNone:"—",
+    hint:"<kbd>↑</kbd><kbd>↓</kbd> で次の問題 · <kbd>Shift</kbd>+矢印で次のコマ",
+    hintPlain:"矢印キー: 次/前の問題。Shift+矢印: 次/前のコマ。",
+    fixedDone:"{f}件を自動で修正し、{u}件は人の確認用に残しました。", fixedTo:"元のフォルダの隣に新しいフォルダとして保存: {out}", checkFixed:"修正コピーを検査する", undo:"元に戻す / Undo", undone:"修正を元に戻しました。新しいフォルダ: {out}",
     before:"修正前", after:"修正後", compare:"修正前 / 修正後", hideCompare:"修正前 / 修正後を隠す", slider:"修正前と修正後",
-    reportTitle:"レポート全体", noCut:"先にカットを開いてください。", thumbs:"コマ", noFrames:"このカットにはコマがありません。" }
+    reportTitle:"レポート全体", noCut:"先にカットを開いてください。", thumbs:"コマ", noFrames:"このカットにはコマがありません。",
+    tourStep:"{n} / {t}", next:"次へ", back:"戻る", done:"完了", skip:"ガイドを終了",
+    t1h:"結果がひと目でわかる", t1:"緑の「合格」は直す箇所なし。赤の「要修正」は問題の件数です。このデモのカットには、全9種類の問題が1つずつ入っています。",
+    t2h:"問題は、やさしい言葉で", t2:"それぞれ「何が・どこが・どれくらい確かか・どう直すか」を書いています。クリックすると詳細が開き、そのコマへ移動します。",
+    t3h:"赤い枠が問題の場所", t3:"コマの上の番号つき赤枠が問題の場所で、リストの番号と対応しています。枠をクリックしても選べます。",
+    t4h:"コマを移動する", t4:"問題のあるコマには赤い点がつきます。好きなコマをクリックするか、矢印キーで移動できます。",
+    t5h:"安全に直せるものは自動で修正", t5:"「修正」はゴミの除去（と、確実な塗り残しの塗りつぶし）だけを自動で行い、新しいフォルダに保存します。元のファイルには触れません。それ以外は人が直します。「元に戻す」で1件ずつ取り消せます。",
+    t6h:"レポートを保存", t6:"レポート全体には問題ごとの拡大図がつき、PDFとして保存できます。",
+    t7h:"合格のカットも見てみる", t7:"きれいなカットに切り替えると、「合格」がどう表示されるかわかります。",
+    tFinal:"ガイドは以上です。問題をクリックしてみるか、ご自分のカットのフォルダをこの画面にドロップしてください。" }
 };
 const SEVERITIES = ["high", "medium", "low"];
+/* what each check found, in plain words, and what to do about it (nothing here is a measurement; the numbers come from the check) */
+const CODES = {
+  ja: {
+    WRONG_COLOR: { what:"塗った色が、色指定とずれています。", todo:"色指定（パレット）の色で塗り直してください。" },
+    MISSED_PAINT: { what:"線で囲まれた範囲に、色が塗られていません。", todo:"その範囲を塗ってください。「修正」で自動で塗れる場合があります。" },
+    DUST: { what:"絵と関係のない小さな点（ゴミ）が残っています。", todo:"消してください。「修正」で自動で消せます。" },
+    LINE_GAP: { what:"線が途切れていて、色が漏れるおそれがあります。", todo:"切れた線を描き足して閉じてください（自動修正はしません）。" },
+    WRONG_LAYER: { what:"本来と違うレイヤーに塗られています。", todo:"正しいレイヤーへ移してください。" },
+    FRAME_ORDER: { what:"タイムシートと動画番号が合っていません。", todo:"タイムシートと動画番号を見比べて、番号か並びを直してください。" },
+    REGISTRATION: { what:"前後の動画から、位置がずれています。", todo:"前後の動画に合わせて位置を直してください。" },
+    FLICKER: { what:"同じカットの中で、色が急に変わっています。", todo:"前後の動画と同じ色にそろえてください。" },
+    TRACE_LEFT: { what:"色トレスの線（赤・青・緑）が残っています。", todo:"色トレス線を消すか、正しい線の色に直してください。" }
+  },
+  en: {
+    WRONG_COLOR: { what:"A painted colour differs from the colour model.", todo:"Repaint it with the colour from the colour model." },
+    MISSED_PAINT: { what:"An area enclosed by lines has no paint.", todo:"Paint it. Fix can fill it automatically in some cases." },
+    DUST: { what:"A small stray speck (dust) is left on the drawing.", todo:"Remove it. Fix can remove it automatically." },
+    LINE_GAP: { what:"A line is broken, so paint could leak through.", todo:"Draw the missing piece to close the line (this is never fixed automatically)." },
+    WRONG_LAYER: { what:"It is painted on a different layer than it should be.", todo:"Move it to the correct layer." },
+    FRAME_ORDER: { what:"The drawings do not match the timing sheet.", todo:"Compare the timing sheet with the drawing numbers and fix the number or the order." },
+    REGISTRATION: { what:"The drawing is shifted from its neighbours.", todo:"Move it back into register with the drawings around it." },
+    FLICKER: { what:"A colour changes suddenly inside the same cut.", todo:"Match it to the colour in the drawings around it." },
+    TRACE_LEFT: { what:"A coloured trace line (red, blue or green) is still there.", todo:"Erase it, or change it to the proper line colour." }
+  }
+};
+const TOUR = [
+  { sel:"#banner", n:1, order:["below"] }, { sel:"#flist", n:2, order:["left", "below"] }, { sel:"#wrap", n:3, order:["inside"] },
+  { sel:"#strip", n:4, order:["above"] }, { sel:"#fix", n:5, order:["below"] }, { sel:"#report", n:6, order:["below"] }, { sel:"#demoalt", n:7, order:["below"] },
+];
 const $ = (id) => document.getElementById(id);
-let lang = "en";
+let lang = "ja";
 try { const s = localStorage.getItem("passato-lang"); if (s === "ja" || s === "en") lang = s; } catch (e) { /* storage may be blocked */ }
-if (DEMO) lang = "ja";  // the demo always opens in Japanese, whatever this browser remembers
-const S = { here: null, path: null, cut: null, flags: [], frame: 1, sel: -1, fixed: null, compare: true, showLow: false, busy: "", html: null, summary: null, pickerOpen: false, error: "" };
+const S = { here: null, path: null, cut: null, flags: [], frame: 1, sel: -1, fixed: null, compare: true, showLow: false, busy: "", html: null, summary: null, pickerOpen: false, introOpen: true, tour: -1, error: "", prog: null };
 const imgCache = new Map(), thumbs = new Map();
 let frameToken = 0, thumbQueue = [], thumbActive = 0;
 
@@ -249,6 +397,12 @@ function h(tag, props, ...kids) {
   for (const kid of kids) if (kid != null) e.append(kid.nodeType ? kid : document.createTextNode(String(kid)));
   return e;
 }
+function svg(tag, attrs, ...kids) {
+  const e = document.createElementNS("http:" + "//www.w3.org/2000/svg", tag)  /* a namespace name, not a request */;
+  for (const k in (attrs || {})) e.setAttribute(k, attrs[k]);
+  for (const kid of kids) if (kid) e.append(kid);
+  return e;
+}
 function clear(el) { el.replaceChildren(); return el; }
 
 async function api(method, url, body) {
@@ -260,8 +414,64 @@ async function api(method, url, body) {
   if (!r.ok) throw new Error((data && typeof data.detail === "string" && data.detail) || r.statusText);
   return data;
 }
+function say(text) { const el = $("summary"); el.className = "summary"; el.textContent = text || ""; }
 
-/* ---------------------------------------------------------------- picking a cut */
+/* ---------------------------------------------------------------- progress card */
+function showProgress(title, detail, value) {
+  S.prog = { title, detail, value };
+  renderProgress();
+}
+function hideProgress() { S.prog = null; renderProgress(); }
+function renderProgress() {
+  const p = S.prog;
+  $("prog").hidden = !p;
+  if (!p) return;
+  $("progtitle").textContent = p.title; $("progdet").textContent = p.detail || "";
+  $("progbar").className = "bar" + (p.value == null ? " ind" : "");
+  $("progfill").style.width = p.value == null ? "" : Math.round(p.value * 100) + "%";
+}
+
+/* ---------------------------------------------------------------- intro */
+const ICONS = {
+  1: () => svg("svg", { viewBox: "0 0 84 56", "aria-hidden": "true" },
+    svg("rect", { x: 14, y: 20, width: 40, height: 28, fill: "none", stroke: "#17140f", "stroke-width": 2 }),
+    svg("path", { d: "M14 20 L34 6 L54 20", fill: "none", stroke: "#17140f", "stroke-width": 2 }),
+    svg("path", { d: "M58 30 H78 M72 24 L78 30 L72 36", fill: "none", stroke: "#d9381e", "stroke-width": 3 })),
+  2: () => svg("svg", { viewBox: "0 0 84 56", "aria-hidden": "true" },
+    svg("rect", { x: 8, y: 14, width: 18, height: 26, fill: "none", stroke: "#17140f", "stroke-width": 2 }),
+    svg("rect", { x: 33, y: 14, width: 18, height: 26, fill: "none", stroke: "#17140f", "stroke-width": 2 }),
+    svg("rect", { x: 58, y: 14, width: 18, height: 26, fill: "none", stroke: "#17140f", "stroke-width": 2 }),
+    svg("circle", { cx: 42, cy: 28, r: 12, fill: "rgba(244,241,234,.9)", stroke: "#d9381e", "stroke-width": 3 }),
+    svg("path", { d: "M51 37 L62 49", stroke: "#d9381e", "stroke-width": 4 })),
+  3: () => svg("svg", { viewBox: "0 0 84 56", "aria-hidden": "true" },
+    svg("rect", { x: 10, y: 8, width: 64, height: 40, fill: "none", stroke: "#17140f", "stroke-width": 2 }),
+    svg("rect", { x: 30, y: 20, width: 18, height: 14, fill: "none", stroke: "#d9381e", "stroke-width": 3 }),
+    svg("path", { d: "M44 28 L44 50 L50 44 L55 54 L59 52 L54 42 L62 42 Z", fill: "#17140f" })),
+  4: () => svg("svg", { viewBox: "0 0 84 56", "aria-hidden": "true" },
+    svg("rect", { x: 20, y: 6, width: 44, height: 44, fill: "none", stroke: "#2b7a4b", "stroke-width": 4 }),
+    svg("path", { d: "M30 28 L40 38 L56 18", fill: "none", stroke: "#2b7a4b", "stroke-width": 5 })),
+};
+function renderIntro() {
+  const box = clear($("intro"));
+  box.hidden = !S.introOpen;
+  if (!S.introOpen) return;
+  const steps = [h("div", { class: "st" }, ICONS[1](), h("span", { class: "n", text: "1" }), h("span", { class: "tx", text: t("s1") }))];
+  for (let i = 2; i <= 4; i++) steps.push(h("div", { class: "ar", "aria-hidden": "true", text: "→" }), h("div", { class: "st" + (i === 4 ? " last" : "") }, ICONS[i](), h("span", { class: "n", text: String(i) }), h("span", { class: "tx", text: t("s" + i) })));
+  const drop = h("div", { class: "drop", id: "dropzone", role: "button", tabindex: "0", onclick: () => $("pickfolder").click(),
+    onkeydown: (ev) => { if (ev.key === "Enter" || ev.key === " ") { ev.preventDefault(); $("pickfolder").click(); } } },
+    h("b", { text: t("dropMain") }), h("small", { text: t("dropSub") }));
+  const entry = h("div", { class: "entry" });
+  if (DEMO) entry.append(h("div", { class: "demo" }, h("button", { type: "button", class: "primary big", id: "startdemo", text: t("startDemo"), onclick: startDemo })));
+  entry.append(drop);
+  box.append(
+    h("div", { class: "ibar" }, h("span", { class: "wordmark" }, "Passato", h("i", { text: "." })),
+      h("span", { class: "tools" }, S.cut ? h("button", { type: "button", id: "introclose", text: t("introClose"), onclick: () => { S.introOpen = false; renderAll(); } }) : null,
+        h("button", { type: "button", id: "introlang", lang: lang === "ja" ? "en" : "ja", text: t("lang"), onclick: () => setLang(lang === "en" ? "ja" : "en") }))),
+    h("div", { class: "body" }, h("h1", null, "Passato", h("i", { text: "." })), h("p", { class: "tag", text: t("introTag") }), h("div", { class: "story" }, ...steps), entry, S.error ? h("p", { class: "err", role: "alert", text: S.error }) : null,
+      h("button", { type: "button", class: "linkbtn", text: t("byPath"), onclick: () => { S.pickerOpen = true; renderPicker(); if (!S.here) browse(S.path ? S.path.replace(/[\\/][^\\/]*$/, "") : null); } })));
+}
+
+/* ---------------------------------------------------------------- picking a cut by path */
 async function browse(path) {
   try { S.here = await api("GET", "/api/browse" + (path ? "?path=" + encodeURIComponent(path) : "")); }
   catch (e) { S.error = e.message; renderTop(); return; }
@@ -279,7 +489,7 @@ function renderPicker() {
     const li = h("li", null, name);
     if (e.is_cut) {
       name.addEventListener("click", () => openCut(e.path));
-      li.append(h("span", { class: "tag-cut", text: t("cutTag") }), h("button", { type: "button", text: t("check"), onclick: () => openCut(e.path) }));
+      li.append(h("span", { class: "tag-cut", text: t("cutTag") }), h("button", { type: "button", text: t("checkBtn"), onclick: () => openCut(e.path) }));
     } else name.addEventListener("click", () => browse(e.path));
     list.append(li);
   }
@@ -288,56 +498,152 @@ function renderPicker() {
     h("div", { class: "row" },
       h("button", { type: "button", text: t("up"), disabled: !here.parent, onclick: () => here.parent && browse(here.parent) }),
       here.is_cut ? h("button", { type: "button", class: "primary", text: t("checkHere"), onclick: () => openCut(here.path) }) : null,
-      S.cut ? h("button", { type: "button", text: t("close"), onclick: () => { S.pickerOpen = false; renderAll(); } }) : null),
+      h("button", { type: "button", text: t("close"), onclick: () => { S.pickerOpen = false; renderPicker(); } })),
     list);
 }
 
+/* ---------------------------------------------------------------- dropping and choosing a folder */
+async function collectEntries(entries) {
+  const out = [];
+  async function walk(entry, prefix) {
+    if (entry.name.startsWith(".")) return;
+    if (entry.isFile) {
+      const file = await new Promise((res, rej) => entry.file(res, rej));
+      out.push({ file, path: prefix + entry.name });
+    } else if (entry.isDirectory) {
+      const reader = entry.createReader();
+      for (;;) {
+        const batch = await new Promise((res, rej) => reader.readEntries(res, rej));
+        if (!batch.length) break;
+        for (const e of batch) await walk(e, prefix + entry.name + "/");
+      }
+    }
+  }
+  for (const e of entries) await walk(e, "");
+  return out;
+}
+async function uploadAndOpen(files) {
+  if (!files.length) { S.error = t("noFiles"); renderTop(); return; }
+  S.introOpen = false; S.pickerOpen = false; S.error = ""; renderAll();
+  const total = files.reduce((a, f) => a + f.file.size, 0) || 1;
+  let sent = 0, done = 0, failed = null;
+  showProgress(t("upTitle"), t("upDetail", { d: 0, n: files.length }), 0);
+  try {
+    const { id } = await api("POST", "/api/upload-start", {});
+    let next = 0;
+    const worker = async () => {
+      while (next < files.length && !failed) {
+        const f = files[next++];
+        const r = await fetch("/api/upload/" + id + "?path=" + encodeURIComponent(f.path), { method: "PUT", headers: { "X-AnimeCheck-Token": TOKEN, "Content-Type": "application/octet-stream" }, body: f.file });
+        if (!r.ok) { let d = null; try { d = await r.json(); } catch (e) { /* not JSON */ } failed = new Error((d && d.detail) || r.statusText); return; }
+        sent += f.file.size; done++;
+        showProgress(t("upTitle"), t("upDetail", { d: done, n: files.length }), sent / total);
+      }
+    };
+    await Promise.all([worker(), worker(), worker(), worker()]);
+    if (failed) throw failed;
+    showProgress(t("upDone"), "", null);
+    const fin = await api("POST", "/api/upload-finish", { id });
+    hideProgress();
+    await openCut(fin.path);
+  } catch (e) { hideProgress(); S.error = e.message; S.introOpen = !S.cut; renderAll(); }
+}
+async function handleDrop(dt) {
+  const entries = [];
+  for (const item of dt.items || []) { const e = item.webkitGetAsEntry && item.webkitGetAsEntry(); if (e) entries.push(e); }
+  uploadAndOpen(entries.length ? await collectEntries(entries) : [...(dt.files || [])].map((f) => ({ file: f, path: f.name })));
+}
+let dragDepth = 0;
+function hasFiles(ev) { return ev.dataTransfer && [...(ev.dataTransfer.types || [])].includes("Files"); }
+window.addEventListener("dragenter", (ev) => { if (!hasFiles(ev)) return; ev.preventDefault(); dragDepth++; $("veil").textContent = t("dropVeil"); $("veil").hidden = false; });
+window.addEventListener("dragover", (ev) => { if (hasFiles(ev)) ev.preventDefault(); });
+window.addEventListener("dragleave", (ev) => { if (!hasFiles(ev)) return; dragDepth = Math.max(0, dragDepth - 1); if (!dragDepth) $("veil").hidden = true; });
+window.addEventListener("drop", (ev) => { if (!hasFiles(ev)) return; ev.preventDefault(); dragDepth = 0; $("veil").hidden = true; handleDrop(ev.dataTransfer); });
+$("pickfolder").addEventListener("change", (ev) => {
+  const files = [...ev.target.files].filter((f) => !f.webkitRelativePath.split("/").some((p) => p.startsWith("."))).map((f) => ({ file: f, path: f.webkitRelativePath || f.name }));
+  ev.target.value = "";
+  uploadAndOpen(files);
+});
+
 /* ---------------------------------------------------------------- opening and checking a cut */
 async function openCut(path) {
-  S.pickerOpen = false; S.path = path; S.fixed = null; S.busy = "checking"; S.error = ""; renderAll();
+  S.pickerOpen = false; S.introOpen = false; S.path = path; S.fixed = null; S.busy = "checking"; S.error = ""; renderAll();
+  showProgress(t("checking"), "", null);
   try {
     const d = await api("POST", "/api/check", { path });
     imgCache.clear(); thumbs.clear(); thumbQueue = [];
     S.cut = d; S.flags = d.flags; S.html = d.html; S.summary = d.summary; S.frame = d.frames[0] || 1; S.sel = -1; S.showLow = false;
-    S.busy = "";
+    S.busy = ""; hideProgress();
     buildStrip(); renderAll();
-    // open on the first flag that has a box to look at, else the first flag: the viewer is never empty when there is something to show
+    // open on the first problem that has a box to look at, else the first one: the viewer is never empty when there is something to show
     let first = S.flags.findIndex((f) => !f.low && f.bbox && f.frames.length);
     if (first < 0) first = S.flags.findIndex((f) => !f.low);
     if (first >= 0) selectFlag(first); else showFrame(S.frame);
-  } catch (e) { S.busy = ""; S.cut = null; S.flags = []; S.html = null; S.summary = null; S.error = e.message; renderAll(); }
+  } catch (e) { S.busy = ""; hideProgress(); S.cut = null; S.flags = []; S.html = null; S.summary = null; S.error = e.message; S.introOpen = true; renderAll(); }
 }
 
-/* ---------------------------------------------------------------- top bar and language */
+/* ---------------------------------------------------------------- top bar, banner and language */
 function renderTop() {
   $("open").textContent = t("open"); $("check").textContent = t("check"); $("fix").textContent = t("fix");
-  $("report").textContent = t("report"); $("lang").textContent = t("lang"); $("save").textContent = t("save"); $("mclose").textContent = t("close");
-  $("open").hidden = !!DEMO;
-  $("demoalt").hidden = !(DEMO && DEMO_ALT); $("demoalt").textContent = t(S.path === DEMO ? "demoPass" : "demoFlagged"); $("demoalt").disabled = !!S.busy;
-  $("check").className = "primary"; $("check").disabled = !S.path || !!S.busy; $("fix").disabled = !S.cut || !!S.busy; $("report").disabled = !S.html;
+  $("report").textContent = t("report"); $("lang").textContent = t("lang"); $("save").textContent = t("save"); $("mclose").textContent = t("close"); $("guide").textContent = t("guide");
+  $("demoalt").hidden = !(DEMO && DEMO_ALT && S.cut); $("demoalt").textContent = t(S.path === DEMO ? "demoPass" : "demoFlagged"); $("demoalt").disabled = !!S.busy;
+  $("check").hidden = !S.cut; $("fix").hidden = !S.cut; $("report").hidden = !S.cut; $("guide").hidden = !(DEMO && S.cut);
+  $("check").disabled = !S.path || !!S.busy; $("fix").disabled = !S.cut || !!S.busy; $("report").disabled = !S.html;
   $("cutname").textContent = S.cut ? S.cut.cut_name : "";
   const el = $("summary"); el.className = "summary" + (S.error ? " error" : "");
-  clear(el);
-  if (S.error) el.textContent = S.error;
-  else if (S.busy) el.textContent = t(S.busy);
-  else if (S.summary) {
-    const s = S.summary;
-    let text = s.total ? t("summary", { n: s.total, h: s.high, m: s.medium, l: s.low, s: s.seconds }) : t("summaryNone", { s: s.seconds });
-    if (s.low_confidence) text += t("lowconf", { n: s.low_confidence });
-    el.textContent = text;
-  }
+  el.textContent = S.error || "";
   document.documentElement.lang = lang;
+}
+function renderBanner() {
+  const b = clear($("banner"));
+  if (!S.cut || !S.summary || S.busy) { b.hidden = true; return; }
+  const sm = S.summary, ok = sm.total === 0;
+  b.hidden = false; b.className = "banner " + (ok ? "pass" : "fail");
+  b.append(h("div", { class: "stamp", "aria-hidden": "true", text: ok ? "✓" : "!" }),
+    h("div", { class: "verdict", text: ok ? t("pass") : t("fail", { n: sm.total }) }),
+    h("div", { class: "sub" }, h("b", { text: t("bannerSub", { t: S.cut.frames.length, s: sm.seconds }) }),
+      h("span", { text: (ok ? t("passSub") : t("failSub")) + (sm.low_confidence ? "  " + t("lowconf", { n: sm.low_confidence }) : "") })));
+  if (!ok) {
+    const chips = h("div", { class: "chips" });
+    for (const [sev, key] of [["high", "chipHigh"], ["medium", "chipMedium"], ["low", "chipLow"]]) if (sm[sev]) chips.append(h("span", { class: "chip " + sev, text: t(key, { n: sm[sev] }) }));
+    b.append(chips);
+  }
 }
 function setLang(next) {
   lang = next;
   try { localStorage.setItem("passato-lang", lang); } catch (e) { /* storage may be blocked */ }
-  renderAll(); renderPicker();
+  renderAll();
+  if (S.tour >= 0) renderTour();
 }
 
-/* ---------------------------------------------------------------- flags */
+/* ---------------------------------------------------------------- problems */
 function frameLabel(f) {
   if (!f.frames.length) return t("frameNone");
   return t("frameShort", { n: f.frames.length > 1 ? f.frames[0] + "–" + f.frames[f.frames.length - 1] : f.frames[0] });
+}
+function whereText(f) {
+  const parts = [t("layerWord", { l: f.layer }), t("drawingWord", { d: f.drawing })];
+  if (f.frames.length) parts.push(t(f.frames.length > 1 ? "framesWord" : "frameWord", { n: f.frames.length > 1 ? f.frames[0] + "–" + f.frames[f.frames.length - 1] : f.frames[0] }));
+  let pos = "";
+  if (f.bbox && S.cut) {
+    const cx = (f.bbox[0] + f.bbox[2] / 2) / S.cut.width, cy = (f.bbox[1] + f.bbox[3] / 2) / S.cut.height;
+    const col = cx < 0.34 ? 0 : cx < 0.66 ? 1 : 2, row = cy < 0.34 ? 0 : cy < 0.66 ? 1 : 2;
+    if (lang === "ja") {
+      const v = ["上", "中央", "下"][row], hz = ["左", "中央", "右"][col];
+      pos = v === "中央" && hz === "中央" ? "画面の中央" : v === "中央" ? "画面の" + hz + "寄り" : hz === "中央" ? "画面の" + v + "寄り" : "画面の" + hz + v;
+    } else {
+      const v = ["upper", "middle", "lower"][row], hz = ["left", "centre", "right"][col];
+      pos = v === "middle" && hz === "centre" ? "centre of the frame" : v === "middle" ? hz + " of the frame" : hz === "centre" ? v + " part of the frame" : v + " " + hz + " of the frame";
+    }
+  } else pos = t("wholeDrawing");
+  parts.push(pos);
+  return parts.join(" · ");
+}
+function sureNode(f) {
+  const pct = Math.round(f.confidence * 100), on = Math.max(1, Math.min(4, Math.round(f.confidence * 4)));
+  const meter = h("span", { class: "meter", "aria-hidden": "true" });
+  for (let i = 0; i < 4; i++) meter.append(h("i", { class: i < on ? "on" : "" }));
+  return h("span", { class: "sure" }, meter, h("span", { text: t(f.confidence >= 0.9 ? "sureHigh" : f.confidence >= 0.75 ? "sureMid" : "sureLow") + "（" + pct + "%）" }));
 }
 function renderFlags() {
   const list = clear($("flist")), shown = S.flags.filter((f) => !f.low), low = S.flags.filter((f) => f.low);
@@ -375,7 +681,7 @@ function renderFlags() {
   const cur = list.querySelector(".f.sel"); if (cur) cur.scrollIntoView({ block: "nearest" });
 }
 function flagRow(f) {
-  const idx = S.flags.indexOf(f);
+  const idx = S.flags.indexOf(f), sel = idx === S.sel, code = CODES[lang][f.code] || { what: "", todo: "" };
   const msg = lang === "ja" ? f.message_ja : f.message_en;
   const btn = (verdict, bad) => {
     const on = f.verdict === verdict;
@@ -384,10 +690,16 @@ function flagRow(f) {
     if (lang === "en") b.append(h("span", { class: "sub", text: verdict === "correct" ? T.en.correct : T.en.falseAlarm }));
     return b;
   };
-  return h("div", { class: "f" + (idx === S.sel ? " sel" : ""), "data-i": String(idx), tabindex: "-1", onclick: () => selectFlag(idx) },
-    h("div", { class: "l1" }, h("span", { class: "ja", text: f.code_ja }), h("span", { class: "en", text: f.code_en }), h("span", { class: "fr", text: frameLabel(f) })),
-    h("div", { class: "msg", text: msg }),
-    h("div", { class: "fb" }, btn("correct", false), btn("false_alarm", true)));
+  const row = h("div", { class: "f" + (sel ? " sel" : ""), "data-i": String(idx), tabindex: "-1", onclick: () => selectFlag(idx) },
+    h("div", { class: "l1" }, h("span", { class: "num", text: String(idx + 1) }), h("span", { class: "ja", text: lang === "ja" ? f.code_ja : f.code_en }), h("span", { class: "en", text: lang === "ja" ? f.code_en : f.code_ja }), h("span", { class: "fr", text: frameLabel(f) })));
+  if (!sel) { row.append(h("div", { class: "brief", text: whereText(f) })); return row; }
+  row.append(h("dl", { class: "detail" },
+    h("dt", { text: t("lblWhat") }), h("dd", null, code.what, h("span", { class: "tech", text: msg })),
+    h("dt", { text: t("lblWhere") }), h("dd", { text: whereText(f) }),
+    h("dt", { text: t("lblSure") }), h("dd", null, sureNode(f)),
+    h("dt", { text: t("lblTodo") }), h("dd", { text: code.todo })),
+  h("div", { class: "fb" }, h("span", { class: "q", text: t("askVerdict") }), btn("correct", false), btn("false_alarm", true)));
+  return row;
 }
 async function setVerdict(f, verdict) {
   try {
@@ -424,7 +736,7 @@ async function frameImage(path, n, size) {
 function fitCanvas() {
   if (!S.cut) return;
   const wrap = $("wrap"), r = S.cut.width / S.cut.height;
-  const aw = wrap.clientWidth - 40, ah = wrap.clientHeight - 40;
+  const aw = wrap.clientWidth - 32, ah = wrap.clientHeight - 32;
   if (aw <= 0 || ah <= 0) return;
   const w = Math.min(aw, ah * r), c = $("canvas");
   c.style.width = Math.floor(w) + "px"; c.style.height = Math.floor(w / r) + "px";
@@ -443,13 +755,13 @@ async function showFrame(n, pulse) {
     const img = $("frameimg"); img.src = main.image; img.alt = t("frame", { n, t: S.cut.frames.length });
     renderBoxes(!(fixedHere && S.compare), pulse);
     renderCompare(after ? { before: main.image, after: after.image } : null);
+    if (S.tour >= 0) positionTour();
   } catch (e) { if (mine === frameToken) { S.error = e.message; renderTop(); } }
 }
 function renderVbar() {
   $("vtitle").textContent = S.cut ? t("frame", { n: S.frame, t: S.cut.frames.length }) : "";
-  const row = S.cut ? (S.cut.frames.includes(S.frame) ? "" : "") : "";
   const f = S.sel >= 0 ? S.flags[S.sel] : null;
-  $("vmeta").textContent = f ? t("drawing", { layer: f.layer, d: f.drawing }) + "  ·  " + (lang === "ja" ? f.code_ja : f.code_en) : row;
+  $("vmeta").textContent = f ? "#" + (S.sel + 1) + "  " + (lang === "ja" ? f.code_ja : f.code_en) + "  ·  " + t("drawing", { layer: f.layer, d: f.drawing }) : "";
   const fixedHere = S.fixed && S.fixed.frames.includes(S.frame);
   const b = $("cmpbtn"); b.hidden = !fixedHere; b.textContent = S.compare ? t("hideCompare") : t("compare");
 }
@@ -459,7 +771,8 @@ function renderBoxes(visible, pulse) {
   S.flags.forEach((f, i) => {
     if (!f.bbox || !f.frames.includes(S.frame) || (f.low && i !== S.sel)) return;
     const [x, y, w, hh] = f.bbox, W = S.cut.width, H = S.cut.height;
-    const e = h("div", { class: "box" + (i === S.sel ? " sel" : ""), title: (lang === "ja" ? f.code_ja : f.code_en), onclick: () => selectFlag(i) });
+    const e = h("div", { class: "box" + (i === S.sel ? " sel" : ""), title: (lang === "ja" ? f.code_ja : f.code_en), onclick: () => selectFlag(i) },
+      h("span", { class: "badge" + (y / H < 0.06 ? " below" : ""), text: String(i + 1) }));
     e.style.left = (x / W * 100) + "%"; e.style.top = (y / H * 100) + "%";
     e.style.width = Math.max(w / W * 100, .6) + "%"; e.style.height = Math.max(hh / H * 100, .9) + "%";
     box.append(e);
@@ -479,10 +792,8 @@ function renderCompare(pair) {
 }
 function renderEmpty() {
   const e = clear($("empty"));
-  e.hidden = !!S.cut && !S.busy;
-  if (S.busy) e.append(h("div", { class: "loading", text: t(S.busy) }));
-  else if (!S.cut) e.append(h("h2", { text: t("emptyTitle") }), h("div", { text: t("emptyBody") }));
-  if (!S.cut) $("canvas").hidden = true;
+  e.hidden = !!S.cut;
+  if (!S.cut) { e.append(h("h2", { text: t("emptyTitle") }), h("div", { text: t("emptyBody") })); $("canvas").hidden = true; }
 }
 
 /* ---------------------------------------------------------------- filmstrip */
@@ -496,7 +807,7 @@ function buildStrip() {
     const th = h("div", { class: "th" });
     const cell = h("button", { type: "button", class: "cell", "data-n": String(n), "aria-label": t("frame", { n, t: S.cut.frames.length }), onclick: () => { S.sel = -1; renderFlags(); showFrame(n); } },
       th, h("div", { class: "n", text: String(n) }));
-    if (flagged.has(n)) cell.append(h("span", { class: "dot", title: "flags" }));
+    if (flagged.has(n)) cell.append(h("span", { class: "dot", title: "!" }));
     strip.append(cell); thumbQueue.push(n);
   }
   pumpThumbs(); markStrip();
@@ -517,32 +828,32 @@ function markStrip() {
   const cur = $("strip").querySelector(".cell.cur"); if (cur) cur.scrollIntoView({ block: "nearest", inline: "center" });
 }
 
-/* ---------------------------------------------------------------- fix, report, keys */
+/* ---------------------------------------------------------------- fix, report */
 async function runFix() {
   if (!S.cut) return;
-  S.busy = "fixing"; S.error = ""; renderTop(); renderEmpty();
+  S.busy = "fixing"; S.error = ""; renderTop(); showProgress(t("fixing"), "", null);
   try {
     const d = await api("POST", "/api/fix", { path: S.path });
     S.fixed = { out: d.out, frames: d.fixed_frames || [], fixes: d.fixes, unfixed: d.unfixed, list: d.fixed || [] };
-    S.compare = true; S.busy = ""; renderAll();
+    S.compare = true; S.busy = ""; hideProgress(); renderAll();
     const first = S.fixed.frames[0];
     if (first) { S.sel = -1; renderFlags(); showFrame(first); }
-  } catch (e) { S.busy = ""; S.error = e.message; renderAll(); }
+  } catch (e) { S.busy = ""; hideProgress(); S.error = e.message; renderAll(); }
 }
 async function undoFix(id) {
   if (!S.fixed || S.busy) return;
-  S.busy = "fixing"; S.error = ""; renderTop(); renderEmpty();
+  S.busy = "fixing"; S.error = ""; renderTop(); showProgress(t("fixing"), "", null);
   try {
     const d = await api("POST", "/api/undo-fix", { path: S.fixed.out, fix: id });
     S.fixed = { out: d.out, frames: d.fixed_frames || [], fixes: d.fixes, unfixed: d.unfixed, list: d.fixed || [], note: t("undone", { out: d.out }) };
-    S.busy = ""; renderAll(); showFrame(S.frame);
-  } catch (e) { S.busy = ""; S.error = e.message; renderAll(); }
+    S.busy = ""; hideProgress(); renderAll(); showFrame(S.frame);
+  } catch (e) { S.busy = ""; hideProgress(); S.error = e.message; renderAll(); }
 }
 function renderFix() {
   const box = clear($("fixbox"));
   box.hidden = !S.fixed;
   if (!S.fixed) return;
-  box.append(h("p", { text: t("fixedDone", { f: S.fixed.fixes, u: S.fixed.unfixed }) }), h("p", { text: t("fixedTo", { out: S.fixed.out }) }));
+  box.append(h("p", { text: t("fixedDone", { f: S.fixed.fixes, u: S.fixed.unfixed }) }), h("p", { text: t("fixedTo", { out: S.fixed.out.split(/[\\/]/).pop() }) }));
   if (S.fixed.note) box.append(h("p", { text: S.fixed.note }));
   const ul = h("ul", { class: "fixlist" });
   for (const x of S.fixed.list || []) {
@@ -561,10 +872,57 @@ function saveReport() {
 function openReport() { if (!S.html) return; $("mtitle").textContent = t("reportTitle"); $("rframe").srcdoc = S.html; $("modal").classList.add("open"); }
 function closeReport() { $("modal").classList.remove("open"); $("rframe").srcdoc = ""; }
 
+/* ---------------------------------------------------------------- guided walkthrough */
+async function startDemo() {
+  S.introOpen = false; renderAll();
+  if (!S.cut || S.path !== DEMO) await openCut(DEMO);
+  startTour();
+}
+function tourSteps() { return TOUR.filter((s) => { const el = document.querySelector(s.sel); return el && !el.hidden && el.getBoundingClientRect().width > 0; }); }
+function startTour() { S.tour = 0; renderTour(); }
+function endTour() { S.tour = -1; $("tour").hidden = true; }
+function renderTour() {
+  const steps = tourSteps();
+  if (S.tour < 0 || !steps.length) { endTour(); return; }
+  if (S.tour >= steps.length) { endTour(); return; }
+  $("tour").hidden = false;
+  const step = steps[S.tour], last = S.tour === steps.length - 1;
+  const tip = clear($("tip"));
+  tip.append(h("div", { class: "st", text: t("tourStep", { n: S.tour + 1, t: steps.length }) }), h("h3", { text: t("t" + step.n + "h") }),
+    h("p", { text: t("t" + step.n) + (last ? " " + t("tFinal") : "") }),
+    h("div", { class: "row" },
+      h("button", { type: "button", id: "tourback", text: t("back"), disabled: S.tour === 0, onclick: () => { S.tour--; renderTour(); } }),
+      h("button", { type: "button", id: "tournext", class: "primary", text: last ? t("done") : t("next"), onclick: () => { if (last) endTour(); else { S.tour++; renderTour(); } } }),
+      h("button", { type: "button", id: "tourskip", class: "linkbtn sp", text: t("skip"), onclick: endTour })));
+  positionTour();
+}
+function positionTour() {
+  const steps = tourSteps();
+  if (S.tour < 0 || S.tour >= steps.length) return;
+  const step = steps[S.tour], el = document.querySelector(step.sel), r = el.getBoundingClientRect(), pad = 4;
+  const hole = $("hole");
+  hole.style.left = (r.left - pad) + "px"; hole.style.top = (r.top - pad) + "px"; hole.style.width = (r.width + 2 * pad) + "px"; hole.style.height = (r.height + 2 * pad) + "px";
+  const tip = $("tip"), tw = 340, th = tip.offsetHeight, vw = window.innerWidth, vh = window.innerHeight, gap = 16;
+  let left, top;
+  for (const place of step.order.concat(["below", "above", "inside"])) {
+    if (place === "below" && r.bottom + gap + th < vh - 8) { top = r.bottom + gap; left = Math.min(Math.max(8, r.left), vw - tw - 8); break; }
+    if (place === "above" && r.top - gap - th > 8) { top = r.top - gap - th; left = Math.min(Math.max(8, r.left), vw - tw - 8); break; }
+    if (place === "left" && r.left - gap - tw > 8) { left = r.left - gap - tw; top = Math.min(Math.max(8, r.top + 8), vh - th - 8); break; }
+    if (place === "inside") { left = Math.min(Math.max(8, r.left + 24), vw - tw - 8); top = Math.min(Math.max(8, r.bottom - th - 24), vh - th - 8); break; }
+  }
+  tip.style.left = left + "px"; tip.style.top = top + "px";
+}
+
+/* ---------------------------------------------------------------- keys and wiring */
 document.addEventListener("keydown", (ev) => {
-  if (ev.key === "Escape") { closeReport(); if (S.cut) { S.pickerOpen = false; renderAll(); } return; }
+  if (ev.key === "Escape") {
+    if (S.tour >= 0) { endTour(); return; }
+    if (S.pickerOpen) { S.pickerOpen = false; renderPicker(); return; }
+    closeReport(); if (S.cut && S.introOpen) { S.introOpen = false; renderAll(); } return;
+  }
   const tag = ev.target && ev.target.tagName;
-  if (tag === "INPUT" || tag === "TEXTAREA" || ev.ctrlKey || ev.metaKey || ev.altKey || $("modal").classList.contains("open") || S.pickerOpen) return;
+  if (S.tour >= 0 && (ev.key === "ArrowRight" || ev.key === "ArrowLeft")) { ev.preventDefault(); $(ev.key === "ArrowRight" ? "tournext" : "tourback").click(); return; }
+  if (tag === "INPUT" || tag === "TEXTAREA" || ev.ctrlKey || ev.metaKey || ev.altKey || $("modal").classList.contains("open") || S.pickerOpen || S.introOpen || S.tour >= 0) return;
   const next = ev.key === "ArrowDown" || ev.key === "ArrowRight", prev = ev.key === "ArrowUp" || ev.key === "ArrowLeft";
   if (!next && !prev && ev.key !== "Home" && ev.key !== "End") return;
   ev.preventDefault();
@@ -576,9 +934,10 @@ document.addEventListener("keydown", (ev) => {
   else if (ev.key === "End") { for (let k = S.flags.length - 1; k >= 0; k--) if (!S.flags[k].low) { selectFlag(k); break; } }
   else stepFlag(next ? 1 : -1);
 });
-window.addEventListener("resize", fitCanvas);
+window.addEventListener("resize", () => { fitCanvas(); if (S.tour >= 0) positionTour(); });
 $("lang").addEventListener("click", () => setLang(lang === "en" ? "ja" : "en"));
-$("open").addEventListener("click", () => { S.pickerOpen = true; renderPicker(); renderEmpty(); if (!S.here) browse(S.path ? S.path.replace(/[\\/][^\\/]*$/, "") : null); });
+$("open").addEventListener("click", () => { S.introOpen = true; renderIntro(); });
+$("guide").addEventListener("click", startTour);
 $("check").addEventListener("click", () => S.path && openCut(S.path));
 $("fix").addEventListener("click", runFix);
 $("demoalt").addEventListener("click", () => openCut(S.path === DEMO ? DEMO_ALT : DEMO));
@@ -588,16 +947,17 @@ $("mclose").addEventListener("click", closeReport);
 $("cmpbtn").addEventListener("click", () => { S.compare = !S.compare; showFrame(S.frame); });
 $("modal").addEventListener("click", (ev) => { if (ev.target === $("modal")) closeReport(); });
 
-function renderAll() { renderTop(); renderFlags(); renderVbar(); renderEmpty(); renderFix(); renderPicker(); fitCanvas(); }
+function renderAll() { renderTop(); renderBanner(); renderFlags(); renderVbar(); renderEmpty(); renderFix(); renderPicker(); renderIntro(); renderProgress(); fitCanvas(); }
 renderAll();
 if (DEMO) {
   // The demo server (and the Passato app that started it) stops when this page is closed; a reload pings again within seconds.
   const tell = (what, keepalive) => { try { fetch("/api/" + what, { method: "POST", headers: { "X-AnimeCheck-Token": TOKEN, "Content-Type": "application/json" }, body: "{}", keepalive }).catch(() => {}); } catch (e) { /* server already gone */ } };
   window.addEventListener("pageshow", () => tell("ping", false));
   window.addEventListener("pagehide", () => tell("bye", true));
-  openCut(DEMO);
 }
-else { S.pickerOpen = true; browse(); }
+/* #cut opens the demo cut with no intro and no guide (a reload while editing the page); #guide opens it with the guide running */
+if (DEMO && location.hash === "#cut") openCut(DEMO);
+else if (DEMO && location.hash === "#guide") startDemo();
 </script>
 </body>
 </html>

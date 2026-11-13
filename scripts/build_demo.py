@@ -4,7 +4,7 @@
     python scripts/build_demo.py --check    rebuild into a temp folder and say whether it matches demo/ byte for byte
     python scripts/build_demo.py --search   (only when the generator or a check changed) find new seeds and print them
 
-demo/cut_pass     a clean cut: 1920x1080, 8 drawings, gradients and anti-aliased lines. Zero flags at or above 0.6 (合格).
+demo/cut_pass     a clean cut: 1920x1080, 8 drawings of a cel-style girl (the ``cel`` preset) with anti-aliased lines and a bouncing ball. Zero flags at or above 0.6 (合格).
 demo/cut_flagged  the same cut with exactly one clear example of each of the nine kinds of mistake (truth.json lists them).
 
 1920x1080: the resolution the checks' size limits are written for. Everything is synthetic, local, and about 2 MB. Needs nothing
@@ -34,31 +34,63 @@ from animecheck.checks.runner import run_all  # noqa: E402
 from animecheck.checks.trace_lines import TraceLinesCheck  # noqa: E402
 from animecheck.checks.wrong_layer import WrongLayerCheck  # noqa: E402
 from animecheck.config import REPORT_MIN_CONFIDENCE  # noqa: E402
+from animecheck.fixes.apply import fix_cut  # noqa: E402
 from animecheck.io.cut_folder import load_cut  # noqa: E402
 from animecheck.synthetic.generate import GenerateParams, generate_cut  # noqa: E402
 from animecheck.synthetic.inject import CODES, inject_errors  # noqa: E402
 from animecheck.synthetic.truth import Truth, write_truth  # noqa: E402
 
 DEMO_DIR = ROOT / "demo"
-GENERATE = dict(seed=11, width=1920, height=1080, drawings=8, presets=["gradients", "aa_lines"])
+GENERATE = dict(seed=11, width=1920, height=1080, drawings=8, presets=["cel", "aa_lines"])
 # One injection per kind, in this order, each with its own seed (found by --search). Order matters: later ones see earlier damage.
 STEPS: list[tuple[str, int]] = [
     ("FLICKER", 1),
     ("REGISTRATION", 3),
     ("FRAME_ORDER", 2),
     ("WRONG_COLOR", 2),
-    ("MISSED_PAINT", 3),
+    ("MISSED_PAINT", 4),
     ("WRONG_LAYER", 2),
-    ("LINE_GAP", 2),
+    ("LINE_GAP", 1),
     ("TRACE_LEFT", 1),
-    ("DUST", 3),
+    ("DUST", 6),
 ]
 CHECKS = {
     "WRONG_COLOR": PaletteCheck, "MISSED_PAINT": MissedPaintCheck, "DUST": DustCheck, "LINE_GAP": LineGapCheck,
     "WRONG_LAYER": WrongLayerCheck, "FRAME_ORDER": FrameOrderCheck, "REGISTRATION": RegistrationCheck,
     "FLICKER": FlickerCheck, "TRACE_LEFT": TraceLinesCheck,
 }
-MIN_CONFIDENCE = 0.85  # every demo flag must be a clear one
+MIN_CONFIDENCE = 0.85  # every demo flag must be a clear one...
+MIN_CONFIDENCE_BY_CODE = {"MISSED_PAINT": 0.75}  # ...except an unpainted patch inside one region (0.75): the cel's skin is one connected colour, so a whole region is never a single enclosed cell
+
+
+MAX_BOX_AREA = 90_000  # px: a demo mistake is a spot, not a whole face
+MIN_SEPARATION = 40  # px: two mistakes on the same drawing never touch, so each box can be read on its own
+FIXABLE = ("DUST",)  # the demo's Fix button must have something to do. (A missed patch is only filled at 0.95 or more, i.e. a whole enclosed cell; the cel's connected skin never gives one, so it is left for a person, as in real use.)
+
+
+def _apart(a, b) -> bool:  # type: ignore[no-untyped-def]
+    ax, ay, aw, ah = a
+    bx, by, bw, bh = b
+    m = MIN_SEPARATION
+    return ax + aw + m < bx or bx + bw + m < ax or ay + ah + m < by or by + bh + m < ay
+
+
+def _tidy(mine, everything, cand: Path, code: str) -> bool:  # type: ignore[no-untyped-def]
+    """True when the new flag is small, clear of the other flags on its drawing, and (for the fixable kinds) really gets fixed."""
+    if mine.bbox is not None:
+        if mine.bbox[2] * mine.bbox[3] > MAX_BOX_AREA:
+            return False
+        for other in everything:
+            if other.code != mine.code and other.bbox is not None and (other.layer, other.drawing) == (mine.layer, mine.drawing) and not _apart(mine.bbox, other.bbox):
+                return False
+    if code in FIXABLE:
+        tmp = Path(tempfile.mkdtemp(prefix="demo-fix-"))
+        try:
+            log = fix_cut(cand, tmp / "out")
+            return any(x.code == code for x in log.fixes)
+        finally:
+            shutil.rmtree(tmp, ignore_errors=True)
+    return True
 
 
 def shown(flags):  # type: ignore[no-untyped-def]
@@ -117,11 +149,11 @@ def search() -> list[tuple[str, int]]:
                     shutil.rmtree(cand, ignore_errors=True)
                     continue
                 mine = [f for f in shown(CHECKS[code]().run(load_cut(cand))) if f.code == code]
-                if len(mine) == 1 and mine[0].confidence >= MIN_CONFIDENCE:
+                if len(mine) == 1 and mine[0].confidence >= MIN_CONFIDENCE_BY_CODE.get(code, MIN_CONFIDENCE):
                     everything = run_all(load_cut(cand)).flags
                     codes = [c for c, _ in STEPS[: i + 1]]
                     got = sorted(f.code for f in everything)  # every flag at any confidence: a demo cut has no strays
-                    if got == sorted(codes) and all(f.confidence >= MIN_CONFIDENCE for f in everything):
+                    if got == sorted(codes) and all(f.confidence >= MIN_CONFIDENCE_BY_CODE.get(f.code, MIN_CONFIDENCE) for f in everything) and _tidy(mine[0], everything, cand, code):
                         print(f"  {code}: seed {seed}", flush=True)
                         chosen.append((code, seed))
                         cur = cand

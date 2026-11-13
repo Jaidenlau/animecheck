@@ -8,15 +8,19 @@ checking reads a cut and never writes, and fixing writes a new sibling folder an
 
 from __future__ import annotations
 
-import importlib
-import os
-import secrets
+import atexit
 import base64
+import importlib
 import io
 import json
+import os
+import re
+import secrets
+import shutil
+import tempfile
 import threading
 import time
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 from typing import Literal
 
 from fastapi import Depends, FastAPI, Header, HTTPException, Request
@@ -48,6 +52,14 @@ CSP = (
     "connect-src 'self'; base-uri 'none'; form-action 'none'"
 )
 
+
+# Dropped folders are uploaded (copied) file by file into a throwaway folder: the page can never read a path on this computer,
+# so a drop cannot reach anything the person did not drop. Limits keep a wrong drop (a whole disk) from filling the disk.
+UPLOAD_MAX_FILE_BYTES = 400 * 1024 * 1024
+UPLOAD_MAX_TOTAL_BYTES = 6 * 1024 * 1024 * 1024
+UPLOAD_MAX_FILES = 20000
+UPLOAD_EXTENSIONS = {".png", ".json", ".csv", ".xdts", ".tga", ".psd", ".tif", ".tiff", ".txt"}
+_UPLOAD_ID = re.compile(r"^[A-Za-z0-9_-]{8,40}$")
 
 FRAME_FULL_PX = 1600  # longest side of the picture sent for the viewer
 FRAME_THUMB_PX = 200  # ...and for a filmstrip cell
@@ -148,6 +160,23 @@ def _fix_payload(out: Path, log, sheet) -> dict:  # type: ignore[no-untyped-def]
     }
 
 
+def _bilingual(ja: str, en: str) -> str:
+    return f"{ja} / {en}"
+
+
+def _safe_upload_path(raw: str) -> PurePosixPath | None:
+    """The relative path of one uploaded file, or None to skip it (hidden files). Raises 400 for anything that could leave the folder."""
+    text = raw.replace("\\", "/")
+    if not text or len(text) > 400 or text.startswith("/") or "\x00" in text:
+        raise HTTPException(400, _bilingual("ファイルの場所が正しくありません", "invalid file path"))
+    path = PurePosixPath(text)
+    if any(part in ("", ".", "..") for part in path.parts) or re.match(r"^[A-Za-z]:", path.parts[0]):
+        raise HTTPException(400, _bilingual("ファイルの場所が正しくありません", "invalid file path"))
+    if any(part.startswith(".") for part in path.parts) or path.suffix.lower() not in UPLOAD_EXTENSIONS:
+        return None
+    return path
+
+
 CLOSE_GRACE_SECONDS = 6.0  # how long a closed demo page may stay closed before ``serve --demo`` stops (a reload is back within this)
 
 
@@ -164,6 +193,8 @@ def create_app(
     app = FastAPI(title="AnimeCheck", docs_url=None, redoc_url=None, openapi_url=None)
     app.state.token = token or secrets.token_urlsafe(24)
     app.state.notes = NoteStore(Path(notes_path) if notes_path else notes_mod.NOTES_FILE) if notes else None  # dev-only; see web/notes.py
+    app.state.uploads = {}  # upload id -> {"dir": Path, "bytes": int, "files": int}; the folders live under one temp root removed at exit
+    app.state.upload_root = None
     app.state.bye_at = None  # monotonic time the demo page said it was closing; a ping (reload) clears it. See ``demo_closed``
     start = Path(start_dir or os.getcwd()).expanduser().resolve()
     demo_path = str(Path(demo).expanduser().resolve()) if demo else ""  # --demo: open straight into this cut, no folder picker
@@ -234,6 +265,86 @@ def create_app(
         """Live reload: changes when any UI file changes (notes mode only)."""
         notes_store()
         return {"version": notes_mod.ui_version(watch)}
+
+    def upload_root() -> Path:
+        if app.state.upload_root is None:
+            root = Path(tempfile.mkdtemp(prefix="passato-upload-"))
+            app.state.upload_root = root
+            atexit.register(shutil.rmtree, root, True)
+        return app.state.upload_root
+
+    def upload_dir(uid: str) -> dict:
+        info = app.state.uploads.get(uid) if _UPLOAD_ID.match(uid) else None
+        if info is None:
+            raise HTTPException(404, _bilingual("アップロードが見つかりません。もう一度ドロップしてください", "unknown upload; drop the folder again"))
+        return info
+
+    @app.post("/api/upload-start", dependencies=[Depends(need_token)])
+    def upload_start() -> dict:
+        uid = secrets.token_urlsafe(12)
+        folder = upload_root() / uid
+        folder.mkdir()
+        app.state.uploads[uid] = {"dir": folder, "bytes": 0, "files": 0}
+        return {"id": uid}
+
+    @app.put("/api/upload/{uid}", dependencies=[Depends(need_token)])
+    async def upload_file(uid: str, path: str, request: Request) -> dict:
+        info = upload_dir(uid)
+        rel = _safe_upload_path(path)
+        if rel is None:
+            return {"skipped": True}
+        if int(request.headers.get("content-length") or 0) > UPLOAD_MAX_FILE_BYTES:
+            raise HTTPException(413, _bilingual("ファイルが大きすぎます", "file too large"))
+        data = await request.body()
+        if len(data) > UPLOAD_MAX_FILE_BYTES:
+            raise HTTPException(413, _bilingual("ファイルが大きすぎます", "file too large"))
+        if info["files"] >= UPLOAD_MAX_FILES or info["bytes"] + len(data) > UPLOAD_MAX_TOTAL_BYTES:
+            raise HTTPException(413, _bilingual("フォルダが大きすぎます（カットのフォルダだけをドロップしてください）", "folder too large (drop just the cut folder)"))
+        target = info["dir"].joinpath(*rel.parts)
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_bytes(data)
+        info["bytes"] += len(data)
+        info["files"] += 1
+        return {"ok": True}
+
+    @app.post("/api/upload-finish", dependencies=[Depends(need_token)])
+    def upload_finish(body: dict) -> dict:
+        """Find the cut in what was dropped (a v0 cut, or a folder of TGAs / PSDs that has what the converter needs) and return its path."""
+        info = upload_dir(str(body.get("id", "")))
+        root: Path = info["dir"]
+        if not info["files"]:
+            raise HTTPException(400, _bilingual("取り込めるファイルがありません（PNG・TGA・PSD などのフォルダをドロップしてください）", "no usable files were dropped"))
+        cuts = sorted((c.parent for c in root.rglob("cut.json")), key=lambda p: len(p.parts))
+        if cuts:
+            if len(cuts) > 1 and len(cuts[0].parts) == len(cuts[1].parts):
+                raise HTTPException(400, _bilingual("カットのフォルダが複数あります。1カットずつドロップしてください", "several cut folders were dropped; drop one cut at a time"))
+            return {"path": str(cuts[0]), "converted": False}
+        top = next((c for c in sorted(root.iterdir()) if c.is_dir()), root)
+        try:
+            if any(top.rglob("*.tga")):
+                from animecheck.io.adapters import tga
+
+                out = root / f"{top.name}_cut"
+                tga.convert_tga_folder(top, out)
+                return {"path": str(out), "converted": True}
+            if any(top.rglob("*.psd")):
+                from animecheck.io.adapters.psd import load_profile
+                from animecheck.io.importer import import_delivery
+                from animecheck.schemas import Palette
+
+                profile_path, palette_path = top / "studio_profile.json", top / "palette.json"
+                if not profile_path.is_file() or not palette_path.is_file():
+                    raise HTTPException(400, _bilingual("PSDのフォルダには studio_profile.json と palette.json が必要です", "a PSD folder needs studio_profile.json and palette.json"))
+                out = root / f"{top.name}_cut"
+                import_delivery(top, out, profile=load_profile(profile_path), palette=Palette(**json.loads(palette_path.read_text(encoding="utf-8"))))
+                return {"path": str(out), "converted": True}
+        except HTTPException:
+            raise
+        except ImportError as e:
+            raise HTTPException(400, _bilingual("PSDの取り込みには追加パッケージが必要です", "importing PSDs needs the optional psd package")) from e
+        except (ValueError, OSError) as e:  # TgaError, PsdImportError, DeliveryError and bad JSON are all ValueErrors
+            raise HTTPException(400, str(e)) from e
+        raise HTTPException(400, _bilingual("カットのフォルダではありません（cut.json、または TGA / PSD のフォルダが必要です）", "not a cut folder (it needs cut.json, or TGA / PSD files)"))
 
     @app.post("/api/ping", dependencies=[Depends(need_token)])
     def ping() -> dict:
