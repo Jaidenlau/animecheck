@@ -330,8 +330,8 @@ UI_LABELS: dict[str, dict[str, str]] = {
 
 # Palette colour kinds (normal / shadow / highlight) as shown on swatches.
 KIND_LABELS: dict[str, dict[str, str]] = {
-    "ja": {"normal": "通常", "shadow": "影", "highlight": "ハイライト"},
-    "en": {"normal": "normal", "shadow": "shadow", "highlight": "highlight"},
+    "ja": {"normal": "通常", "shadow": "影", "shadow2": "影2", "highlight": "ハイライト"},
+    "en": {"normal": "normal", "shadow": "shadow", "shadow2": "shadow 2", "highlight": "highlight"},
 }
 NOT_IN_PALETTE: tuple[str, str] = ("パレットにない色", "not a palette colour")
 # Close-ups are built for the first flags in report order; a report with thousands of flags would otherwise be enormous.

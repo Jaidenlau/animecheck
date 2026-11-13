@@ -4,7 +4,7 @@
     python scripts/build_demo.py --check    rebuild into a temp folder and say whether it matches demo/ byte for byte
     python scripts/build_demo.py --search   (only when the generator or a check changed) find new seeds and print them
 
-demo/cut_pass     a clean cut: 1920x1080, 8 drawings of a cel-style girl (the ``cel`` preset) with anti-aliased lines and a bouncing ball. Zero flags at or above 0.6 (合格).
+demo/cut_pass     a clean cut: 1920x1080, 16 frames of one production-preset character (two shadow levels, highlights, coloured lines). Zero flags at or above 0.6 (合格).
 demo/cut_flagged  the same cut with exactly one clear example of each of the nine kinds of mistake (truth.json lists them).
 
 1920x1080: the resolution the checks' size limits are written for. Everything is synthetic, local, and about 2 MB. Needs nothing
@@ -41,18 +41,18 @@ from animecheck.synthetic.inject import CODES, inject_errors  # noqa: E402
 from animecheck.synthetic.truth import Truth, write_truth  # noqa: E402
 
 DEMO_DIR = ROOT / "demo"
-GENERATE = dict(seed=11, width=1920, height=1080, drawings=8, presets=["cel", "aa_lines"])
+GENERATE = dict(seed=4, width=1920, height=1080, frames=16, characters=1, presets=["production"])
 # One injection per kind, in this order, each with its own seed (found by --search). Order matters: later ones see earlier damage.
 STEPS: list[tuple[str, int]] = [
-    ("FLICKER", 1),
-    ("REGISTRATION", 3),
-    ("FRAME_ORDER", 2),
+    ("FLICKER", 2),
+    ("REGISTRATION", 19),
+    ("FRAME_ORDER", 8),
     ("WRONG_COLOR", 2),
-    ("MISSED_PAINT", 4),
+    ("MISSED_PAINT", 1),
     ("WRONG_LAYER", 2),
-    ("LINE_GAP", 1),
+    ("LINE_GAP", 5),
     ("TRACE_LEFT", 1),
-    ("DUST", 6),
+    ("DUST", 7),
 ]
 CHECKS = {
     "WRONG_COLOR": PaletteCheck, "MISSED_PAINT": MissedPaintCheck, "DUST": DustCheck, "LINE_GAP": LineGapCheck,
@@ -78,10 +78,10 @@ def _apart(a, b) -> bool:  # type: ignore[no-untyped-def]
 def _tidy(mine, everything, cand: Path, code: str) -> bool:  # type: ignore[no-untyped-def]
     """True when the new flag is small, clear of the other flags on its drawing, and (for the fixable kinds) really gets fixed."""
     if mine.bbox is not None:
-        if mine.bbox[2] * mine.bbox[3] > MAX_BOX_AREA:
+        if mine.bbox[2] * mine.bbox[3] > MAX_BOX_AREA and mine.code != "REGISTRATION":  # a whole-drawing shift has a figure-sized box
             return False
         for other in everything:
-            if other.code != mine.code and other.bbox is not None and (other.layer, other.drawing) == (mine.layer, mine.drawing) and not _apart(mine.bbox, other.bbox):
+            if other.code != mine.code and "REGISTRATION" not in (other.code, mine.code) and other.bbox is not None and (other.layer, other.drawing) == (mine.layer, mine.drawing) and not _apart(mine.bbox, other.bbox):
                 return False
     if code in FIXABLE:
         tmp = Path(tempfile.mkdtemp(prefix="demo-fix-"))

@@ -63,6 +63,7 @@ _UPLOAD_ID = re.compile(r"^[A-Za-z0-9_-]{8,40}$")
 
 FRAME_FULL_PX = 1600  # longest side of the picture sent for the viewer
 FRAME_THUMB_PX = 200  # ...and for a filmstrip cell
+FRAME_PLAY_PX = 960  # ...and while the flipbook plays (lighter, so a whole cut is cached in a moment)
 _SEVERITY_RANK = {"high": 0, "medium": 1, "low": 2}
 
 
@@ -92,7 +93,7 @@ class FrameBody(BaseModel):
 
     path: str
     frame: int = Field(ge=1, le=1_000_000)
-    size: Literal["full", "thumb"] = "full"
+    size: Literal["full", "thumb", "play"] = "full"
 
 
 class UndoBody(BaseModel):
@@ -391,6 +392,7 @@ def create_app(
             "width": cut.meta.width,
             "height": cut.meta.height,
             "frames": cut.timesheet.frames,
+            "frame_keys": ["|".join(f"{la}:{cut.timesheet.rows[n].get(la)}" for la in cut.meta.layers) for n in cut.timesheet.frames],  # same key = same picture (a hold)
             "flags": [_flag_json(f, saved) for f in sorted(report.flags, key=_flag_order)],
             "skipped_layers": [s.model_dump() for s in report.skipped_layers],
             "html": render_html(cut, report, feedback=True, verdicts=saved),
@@ -414,9 +416,9 @@ def create_app(
             raise HTTPException(400, str(e)) from e
         if body.frame not in cut.timesheet.rows:
             raise HTTPException(404, f"frame {body.frame} is not on the timesheet")
-        img = render_frame(cut, body.frame, max_side=FRAME_THUMB_PX if body.size == "thumb" else FRAME_FULL_PX)
+        img = render_frame(cut, body.frame, max_side={"thumb": FRAME_THUMB_PX, "play": FRAME_PLAY_PX}.get(body.size, FRAME_FULL_PX))
         buf = io.BytesIO()
-        img.save(buf, format="PNG", optimize=body.size == "thumb")
+        img.save(buf, format="PNG", optimize=body.size == "thumb", compress_level=1 if body.size == "play" else 6)
         return {"frame": body.frame, "width": img.width, "height": img.height,
                 "image": "data:image/png;base64," + base64.b64encode(buf.getvalue()).decode("ascii")}
 

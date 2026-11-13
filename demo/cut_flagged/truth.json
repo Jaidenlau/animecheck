@@ -4,57 +4,42 @@
     {
       "code": "FLICKER",
       "layer": "A",
-      "drawing": "0002",
+      "drawing": "0006",
       "bbox": [
-        857,
-        195,
-        1031,
-        323
+        923,
+        159,
+        1014,
+        191
       ],
-      "part": "skin",
-      "note": "skin shows eye colour on this drawing only",
+      "part": "a_hair_front",
+      "note": "a_hair_front shows a_clip colour on this drawing only",
       "plane": "paint",
       "frames": [
-        3,
-        4
+        13,
+        14
       ]
     },
     {
       "code": "REGISTRATION",
-      "layer": "B",
-      "drawing": "0003",
+      "layer": "A",
+      "drawing": "0005",
       "bbox": [
-        763,
-        710,
-        879,
-        827
+        826,
+        26,
+        1129,
+        972
       ],
-      "note": "all layers shifted by (7, 6) px",
+      "note": "all layers shifted by (-1, -6) px",
       "frames": [
-        7,
-        8,
-        9
+        11,
+        12
       ]
     },
     {
       "code": "FRAME_ORDER",
       "layer": "A",
-      "drawing": "0009",
-      "note": "A_0009 exists but is not on the sheet (offset copy of 0003)"
-    },
-    {
-      "code": "WRONG_COLOR",
-      "layer": "B",
       "drawing": "0001",
-      "bbox": [
-        178,
-        820,
-        283,
-        924
-      ],
-      "part": "ball",
-      "note": "recoloured to off-palette colour, dE 7.2",
-      "plane": "paint",
+      "note": "A_0001 referenced on the sheet but file deleted",
       "frames": [
         1,
         2,
@@ -62,74 +47,89 @@
       ]
     },
     {
-      "code": "MISSED_PAINT",
-      "layer": "B",
-      "drawing": "0004",
+      "code": "WRONG_COLOR",
+      "layer": "A",
+      "drawing": "0005",
       "bbox": [
-        1082,
-        717,
-        1129,
-        764
+        886,
+        333,
+        906,
+        398
       ],
-      "part": "ball",
-      "note": "1789 px blob of ball left unpainted",
+      "part": "a_blazer",
+      "note": "recoloured to off-palette colour, dE 8.3",
       "plane": "paint",
       "frames": [
-        10,
         11,
         12
       ]
     },
     {
-      "code": "WRONG_LAYER",
-      "layer": "B",
-      "drawing": "0002",
+      "code": "MISSED_PAINT",
+      "layer": "A",
+      "drawing": "0006",
       "bbox": [
-        475,
-        595,
-        578,
-        697
+        979,
+        235,
+        1004,
+        260
+      ],
+      "part": "a_skin_face",
+      "note": "517 px blob of a_skin_face left unpainted",
+      "plane": "paint",
+      "frames": [
+        13,
+        14
+      ]
+    },
+    {
+      "code": "WRONG_LAYER",
+      "layer": "A",
+      "drawing": "0007",
+      "bbox": [
+        981,
+        788,
+        1026,
+        928
       ],
       "note": "shadow blob moved onto the paint layer",
       "plane": "paint",
       "frames": [
-        4,
-        5,
-        6
+        15,
+        16
       ]
     },
     {
       "code": "LINE_GAP",
       "layer": "A",
-      "drawing": "0002",
+      "drawing": "0003",
       "bbox": [
-        1127,
-        487,
-        1134,
-        494
+        944,
+        752,
+        951,
+        763
       ],
-      "note": "7 px gap, paint leaked through",
+      "note": "10 px gap, paint leaked through",
       "plane": "line",
       "frames": [
-        3,
-        4
+        7
       ]
     },
     {
       "code": "TRACE_LEFT",
       "layer": "A",
-      "drawing": "0002",
+      "drawing": "0006",
       "bbox": [
-        884,
-        363,
-        901,
-        373
+        956,
+        584,
+        963,
+        611
       ],
       "note": "red trace line segment",
       "plane": "line",
       "frames": [
-        3,
-        4
+        13,
+        14
       ]
     },
     {
@@ -137,23 +137,23 @@
       "layer": "A",
       "drawing": "0007",
       "bbox": [
-        1606,
-        677,
-        1615,
-        686
+        531,
+        840,
+        535,
+        844
       ],
       "note": "1 speck on line layer",
       "plane": "line",
       "frames": [
-        13,
-        14
+        15,
+        16
       ],
       "boxes": [
         [
-          1606,
-          677,
-          1615,
-          686
+          531,
+          840,
+          535,
+          844
         ]
       ]
     }

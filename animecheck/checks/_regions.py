@@ -250,7 +250,7 @@ def smooth_share(paint_rgba: np.ndarray, region: Region, near: np.ndarray | None
 
 def make_known_colour(palette: Palette, tol: float):  # type: ignore[no-untyped-def]
     """A lookup: is this colour one of the colour model's (any part, any kind) or the line colour, within ``tol``? Cached per colour."""
-    refs = _lab([e.rgb for e in palette_entries(palette, ("normal", "shadow", "highlight"))] + [palette.line_color])
+    refs = _lab([e.rgb for e in palette_entries(palette, ("normal", "shadow", "shadow2", "highlight"))] + [palette.line_color])
     seen: dict[RGB, bool] = {}
 
     def known(color: RGB) -> bool:

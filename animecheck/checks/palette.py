@@ -16,14 +16,14 @@ class PaletteCheck(Check):
         pal = cut.palette
         tol = pal.tolerance_delta_e
         # Membership in the whole palette, on any layer. Layer placement is 7.5's job (SPEC 7.1).
-        entries = rg.palette_entries(pal, ("normal", "shadow", "highlight"))
+        entries = rg.palette_entries(pal, ("normal", "shadow", "shadow2", "highlight"))
         if not entries:
             return flags
         nearest = rg.make_nearest(entries)
         pairs = rg.ramp_pairs(pal)
         known = rg.make_known_colour(pal, tol)
         on_ramp: dict[tuple[int, int, int], bool] = {}  # per colour: does it lie on a blend between two palette colours
-        kinds = ("paint", "shadow", "highlight")
+        kinds = ("paint", "shadow", "shadow2", "highlight")
         by_kind: dict[str, list[Flag]] = {k: [] for k in kinds}
         # One pass over the drawings: a drawing's line layer is read and dilated once for its paint, shadow and highlight
         # images. The flags are still reported paint first, then shadow, then highlight, each in drawing order.

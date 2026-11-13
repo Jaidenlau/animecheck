@@ -71,7 +71,7 @@ LABELS_C: dict[int, str] = {1: "scarf"}
 LABELS_COLLAR = 6  # extra region on layer A under close_colors
 
 PRESETS: tuple[str, ...] = (
-    "hair_strands", "finger_slits", "thin_lines", "thick_lines", "line_mix", "close_colors", "mixed_holds", "overlap_abc", "gradients", "aa_lines", "resized", "cel",
+    "hair_strands", "finger_slits", "thin_lines", "thick_lines", "line_mix", "close_colors", "mixed_holds", "overlap_abc", "gradients", "aa_lines", "resized", "cel", "production",
 )
 HARD_PRESETS: tuple[str, ...] = (
     "hair_strands", "finger_slits", "line_mix", "close_colors", "mixed_holds", "overlap_abc",
@@ -116,6 +116,8 @@ class GenerateParams(BaseModel):
     cut_id: str = "001"
     presets: list[str] = Field(default_factory=list, description="difficulty presets; see the module docstring")
     declare_gradients: bool = Field(True, description="with the gradients preset: list the blended colour pairs in palette.json")
+    frames: int | None = Field(None, ge=2, description="production preset only: frames of the cut (default 24, 36 or 48 by seed)")
+    characters: int | None = Field(None, ge=1, le=3, description="production preset only: characters in the cut (default 1 to 3 by seed)")
 
     @field_validator("presets")
     @classmethod
@@ -646,6 +648,10 @@ def _hold_lists(p: GenerateParams, features: frozenset[str]) -> dict[str, list[i
 def generate_cut(out_dir: str | Path, params: GenerateParams | None = None) -> Path:
     """Write a clean cut folder to ``out_dir`` (must not already contain files)."""
     p = params or GenerateParams()
+    if "production" in p.presets:
+        from animecheck.synthetic.production import generate_production
+
+        return generate_production(out_dir, p.seed, p.width, p.height, p.cut_id, p.frames, p.characters)
     out = Path(out_dir)
     if out.exists() and any(out.iterdir()):
         raise FileExistsError(f"{out} already exists and is not empty; refusing to overwrite")
@@ -726,6 +732,9 @@ def generate_cut(out_dir: str | Path, params: GenerateParams | None = None) -> P
     )
     (out / "cut.json").write_text(json.dumps(meta.model_dump()), encoding="utf-8")
     palette_json = palette.model_dump(mode="json")
+    for part_json in palette_json["parts"]:
+        if part_json.get("shadow2") is None:
+            part_json.pop("shadow2", None)  # no second shadow level: the file is what it was before the key existed
     if not palette_json["gradients"]:
         del palette_json["gradients"]  # no declared pairs: the file is what it was before the key existed
     (out / "palette.json").write_text(json.dumps(palette_json, ensure_ascii=False, indent=2), encoding="utf-8")

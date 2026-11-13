@@ -18,7 +18,7 @@ from PIL import Image
 from animecheck.layers import skipped_cel_layers
 from animecheck.schemas import Cut, CutMeta, Palette, TimeSheet
 
-KINDS = ("line", "paint", "shadow", "highlight", "key")
+KINDS = ("line", "paint", "shadow", "shadow2", "highlight", "key")
 _NAME = re.compile(r"^([A-Za-z])_(\d{4})\.png$")
 
 

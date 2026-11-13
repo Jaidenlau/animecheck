@@ -523,3 +523,29 @@ def test_the_page_has_the_intro_story_the_guide_the_banner_and_the_drop_zone() -
     block = PAGE.split("const CODES = {")[1].split("const TOUR")[0]
     ja, en = block.split("  en: {")
     assert all(c in ja and c in en for c in codes), "every check explains itself in both languages"
+
+
+# ---------------------------------------------------------------- the flipbook player (Step 20)
+
+def test_check_names_each_frames_drawings_so_the_onion_skin_can_skip_holds(srv) -> None:  # type: ignore[no-untyped-def]
+    status, data, _ = call(srv, "POST", "/api/check", {"path": str(srv.root / "cut_001")})
+    assert status == 200 and len(data["frame_keys"]) == len(data["frames"])
+    assert len(set(data["frame_keys"])) < len(data["frames"]), "a cut with holds repeats a key"
+
+
+def test_the_play_size_is_a_lighter_picture_than_the_full_one(srv) -> None:  # type: ignore[no-untyped-def]
+    path = str(srv.root / "cut_001")
+    _, full, _ = call(srv, "POST", "/api/frame", {"path": path, "frame": 1, "size": "full"})
+    status, play, _ = call(srv, "POST", "/api/frame", {"path": path, "frame": 1, "size": "play"})
+    assert status == 200 and play["width"] <= 960 and play["width"] <= full["width"]  # the test cut is smaller than 960 px, so the sizes are equal here
+    assert call(srv, "POST", "/api/frame", {"path": path, "frame": 1, "size": "huge"})[0] == 422
+
+
+def test_the_page_has_the_player_the_timeline_and_the_keys() -> None:
+    for text in ("id=\"player\"", "id=\"tl\"", "id=\"ponion\"", "const SPEEDS = [8, 12, 24];", "jumpToProblem", "--sev-high", "--sev-med", "--sev-low", "stepFrame(right ? 1 : -1)", "setPlaying(!S.playing)"):
+        assert text in PAGE, text
+    for text in ("▶ 再生", "オニオンスキン", "コマ送り", "問題のあるコマに印がつきます"):
+        assert text in PAGE, text
+    for text in ("▶ Play", "Onion skin", "Timeline: a marker on every frame that has a problem"):
+        assert text in PAGE, text
+    assert "t8h:" in PAGE and PAGE.count("t8h:") == 2

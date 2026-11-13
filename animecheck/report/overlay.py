@@ -7,7 +7,7 @@ from PIL import Image, ImageDraw
 from animecheck.schemas import Cut
 
 MAGENTA = (255, 0, 255)
-_LAYER_ORDER = ("paint", "shadow", "highlight", "line")  # line art on top
+_LAYER_ORDER = ("paint", "shadow", "shadow2", "highlight", "line")  # line art on top
 _BOX_PAD = 2
 _BOX_WIDTH = 2
 

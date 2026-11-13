@@ -1,180 +1,803 @@
 {
-  "character": "Hero A",
+  "character": "ユイ",
   "parts": [
     {
-      "name": "skin",
-      "name_ja": "肌",
+      "name": "a_hair_back",
+      "name_ja": "ユイ・後ろ髪",
       "normal": [
-        255,
-        220,
-        190
+        62,
+        38,
+        56
       ],
       "shadow": [
-        230,
-        180,
-        150
-      ],
-      "highlight": null
-    },
-    {
-      "name": "hair",
-      "name_ja": "髪",
-      "normal": [
-        40,
-        40,
-        60
-      ],
-      "shadow": [
-        20,
-        20,
-        35
+        50,
+        27,
+        45
       ],
       "highlight": [
-        90,
-        90,
-        120
+        220,
+        173,
+        212
+      ],
+      "shadow2": [
+        37,
+        18,
+        34
       ]
     },
     {
-      "name": "shirt",
-      "name_ja": "シャツ",
+      "name": "a_hair_front",
+      "name_ja": "ユイ・前髪",
       "normal": [
-        200,
-        40,
-        40
+        64,
+        39,
+        58
       ],
       "shadow": [
-        140,
-        20,
-        20
+        51,
+        28,
+        47
       ],
-      "highlight": null
+      "highlight": [
+        220,
+        173,
+        213
+      ],
+      "shadow2": [
+        38,
+        18,
+        36
+      ]
     },
     {
-      "name": "ball",
-      "name_ja": "ボール",
+      "name": "a_hair_side",
+      "name_ja": "ユイ・横髪",
       "normal": [
-        235,
-        190,
-        50
-      ],
-      "shadow": [
-        190,
-        140,
-        30
-      ],
-      "highlight": null
-    },
-    {
-      "name": "skirt",
-      "name_ja": "スカート",
-      "normal": [
-        60,
-        80,
-        150
-      ],
-      "shadow": [
-        40,
-        55,
-        110
-      ],
-      "highlight": null
-    },
-    {
-      "name": "eye",
-      "name_ja": "瞳",
-      "normal": [
-        70,
-        140,
-        170
-      ],
-      "shadow": [
-        50,
-        105,
-        135
-      ],
-      "highlight": null
-    },
-    {
-      "name": "glint",
-      "name_ja": "ハイライト（瞳）",
-      "normal": [
-        255,
-        255,
-        255
-      ],
-      "shadow": [
-        235,
-        235,
-        245
-      ],
-      "highlight": null
-    },
-    {
-      "name": "mouth",
-      "name_ja": "口",
-      "normal": [
-        190,
-        80,
-        90
-      ],
-      "shadow": [
-        150,
-        55,
-        70
-      ],
-      "highlight": null
-    },
-    {
-      "name": "ribbon",
-      "name_ja": "リボン",
-      "normal": [
-        210,
-        60,
-        90
-      ],
-      "shadow": [
-        160,
-        40,
-        70
-      ],
-      "highlight": null
-    },
-    {
-      "name": "shoe",
-      "name_ja": "靴",
-      "normal": [
-        110,
-        70,
+        66,
+        41,
         60
       ],
       "shadow": [
-        80,
-        50,
-        45
+        53,
+        29,
+        48
       ],
-      "highlight": null
+      "highlight": [
+        220,
+        175,
+        214
+      ],
+      "shadow2": [
+        40,
+        19,
+        37
+      ]
     },
     {
-      "name": "hair_shine",
-      "name_ja": "髪のハイライト",
+      "name": "a_ahoge",
+      "name_ja": "ユイ・アホ毛",
+      "normal": [
+        71,
+        44,
+        64
+      ],
+      "shadow": [
+        57,
+        31,
+        51
+      ],
+      "highlight": [
+        222,
+        175,
+        214
+      ],
+      "shadow2": [
+        43,
+        21,
+        39
+      ]
+    },
+    {
+      "name": "a_clip",
+      "name_ja": "ユイ・髪留め",
+      "normal": [
+        242,
+        213,
+        109
+      ],
+      "shadow": [
+        194,
+        178,
+        71
+      ],
+      "highlight": [
+        255,
+        231,
+        178
+      ],
+      "shadow2": [
+        145,
+        144,
+        42
+      ]
+    },
+    {
+      "name": "a_skin_face",
+      "name_ja": "ユイ・肌（顔）",
+      "normal": [
+        255,
+        224,
+        200
+      ],
+      "shadow": [
+        204,
+        168,
+        148
+      ],
+      "highlight": [
+        255,
+        235,
+        225
+      ],
+      "shadow2": [
+        153,
+        115,
+        103
+      ]
+    },
+    {
+      "name": "a_skin_body",
+      "name_ja": "ユイ・肌（体）",
+      "normal": [
+        251,
+        220,
+        197
+      ],
+      "shadow": [
+        201,
+        165,
+        146
+      ],
+      "highlight": [
+        255,
+        235,
+        225
+      ],
+      "shadow2": [
+        151,
+        113,
+        101
+      ]
+    },
+    {
+      "name": "a_skin_leg",
+      "name_ja": "ユイ・肌（脚）",
+      "normal": [
+        247,
+        217,
+        194
+      ],
+      "shadow": [
+        198,
+        163,
+        144
+      ],
+      "highlight": [
+        255,
+        235,
+        225
+      ],
+      "shadow2": [
+        148,
+        112,
+        100
+      ]
+    },
+    {
+      "name": "a_blush",
+      "name_ja": "ユイ・頬紅",
+      "normal": [
+        247,
+        163,
+        166
+      ],
+      "shadow": [
+        198,
+        117,
+        125
+      ],
+      "highlight": [
+        255,
+        207,
+        213
+      ],
+      "shadow2": [
+        148,
+        78,
+        92
+      ]
+    },
+    {
+      "name": "a_eye_white",
+      "name_ja": "ユイ・白目",
+      "normal": [
+        252,
+        250,
+        250
+      ],
+      "shadow": [
+        202,
+        192,
+        192
+      ],
+      "highlight": [
+        255,
+        254,
+        254
+      ],
+      "shadow2": [
+        151,
+        138,
+        140
+      ]
+    },
+    {
+      "name": "a_iris",
+      "name_ja": "ユイ・瞳",
+      "normal": [
+        70,
+        130,
+        190
+      ],
+      "shadow": [
+        42,
+        96,
+        152
+      ],
+      "highlight": [
+        164,
+        216,
+        252
+      ],
+      "shadow2": [
+        22,
+        67,
+        114
+      ]
+    },
+    {
+      "name": "a_pupil",
+      "name_ja": "ユイ・瞳孔",
+      "normal": [
+        24,
+        24,
+        40
+      ],
+      "shadow": [
+        17,
+        17,
+        32
+      ],
+      "highlight": [
+        167,
+        171,
+        214
+      ],
+      "shadow2": [
+        11,
+        11,
+        24
+      ]
+    },
+    {
+      "name": "a_lash",
+      "name_ja": "ユイ・まつ毛",
+      "normal": [
+        27,
+        17,
+        25
+      ],
+      "shadow": [
+        22,
+        12,
+        20
+      ],
+      "highlight": [
+        211,
+        168,
+        206
+      ],
+      "shadow2": [
+        16,
+        8,
+        15
+      ]
+    },
+    {
+      "name": "a_brow",
+      "name_ja": "ユイ・眉",
+      "normal": [
+        52,
+        32,
+        47
+      ],
+      "shadow": [
+        42,
+        23,
+        38
+      ],
+      "highlight": [
+        217,
+        171,
+        210
+      ],
+      "shadow2": [
+        31,
+        15,
+        29
+      ]
+    },
+    {
+      "name": "a_mouth",
+      "name_ja": "ユイ・口",
+      "normal": [
+        199,
+        90,
+        96
+      ],
+      "shadow": [
+        159,
+        59,
+        71
+      ],
+      "highlight": [
+        254,
+        177,
+        188
+      ],
+      "shadow2": [
+        119,
+        35,
+        53
+      ]
+    },
+    {
+      "name": "a_lip",
+      "name_ja": "ユイ・唇",
+      "normal": [
+        235,
+        141,
+        146
+      ],
+      "shadow": [
+        188,
+        99,
+        110
+      ],
+      "highlight": [
+        255,
+        199,
+        207
+      ],
+      "shadow2": [
+        141,
+        65,
+        81
+      ]
+    },
+    {
+      "name": "a_shirt",
+      "name_ja": "ユイ・シャツ",
+      "normal": [
+        246,
+        246,
+        250
+      ],
+      "shadow": [
+        189,
+        189,
+        200
+      ],
+      "highlight": [
+        253,
+        253,
+        255
+      ],
+      "shadow2": [
+        135,
+        136,
+        150
+      ]
+    },
+    {
+      "name": "a_blazer",
+      "name_ja": "ユイ・ブレザー",
+      "normal": [
+        38,
+        52,
+        104
+      ],
+      "shadow": [
+        23,
+        36,
+        83
+      ],
+      "highlight": [
+        150,
+        174,
+        230
+      ],
+      "shadow2": [
+        12,
+        23,
+        62
+      ]
+    },
+    {
+      "name": "a_lapel",
+      "name_ja": "ユイ・ブレザー（襟）",
+      "normal": [
+        46,
+        63,
+        126
+      ],
+      "shadow": [
+        28,
+        43,
+        101
+      ],
+      "highlight": [
+        153,
+        178,
+        236
+      ],
+      "shadow2": [
+        14,
+        28,
+        76
+      ]
+    },
+    {
+      "name": "a_tie",
+      "name_ja": "ユイ・ネクタイ",
+      "normal": [
+        200,
+        48,
+        72
+      ],
+      "shadow": [
+        160,
+        22,
+        53
+      ],
+      "highlight": [
+        254,
+        148,
+        174
+      ],
+      "shadow2": [
+        120,
+        6,
+        41
+      ]
+    },
+    {
+      "name": "a_tie_stripe",
+      "name_ja": "ユイ・ネクタイ（柄）",
+      "normal": [
+        140,
+        33,
+        50
+      ],
+      "shadow": [
+        112,
+        15,
+        37
+      ],
+      "highlight": [
+        239,
+        139,
+        164
+      ],
+      "shadow2": [
+        84,
+        3,
+        28
+      ]
+    },
+    {
+      "name": "a_button",
+      "name_ja": "ユイ・ボタン",
+      "normal": [
+        214,
+        178,
+        70
+      ],
+      "shadow": [
+        171,
+        150,
+        40
+      ],
+      "highlight": [
+        255,
+        223,
+        161
+      ],
+      "shadow2": [
+        128,
+        124,
+        19
+      ]
+    },
+    {
+      "name": "a_pocket",
+      "name_ja": "ユイ・ポケット",
+      "normal": [
+        41,
+        57,
+        114
+      ],
+      "shadow": [
+        24,
+        39,
+        91
+      ],
+      "highlight": [
+        151,
+        176,
+        233
+      ],
+      "shadow2": [
+        13,
+        25,
+        68
+      ]
+    },
+    {
+      "name": "a_skirt",
+      "name_ja": "ユイ・スカート",
+      "normal": [
+        60,
+        72,
+        128
+      ],
+      "shadow": [
+        40,
+        51,
+        102
+      ],
+      "highlight": [
+        167,
+        185,
+        236
+      ],
+      "shadow2": [
+        24,
+        33,
+        77
+      ]
+    },
+    {
+      "name": "a_skirt_stripe",
+      "name_ja": "ユイ・スカート（線）",
+      "normal": [
+        232,
+        226,
+        210
+      ],
+      "shadow": [
+        186,
+        181,
+        159
+      ],
+      "highlight": [
+        255,
+        250,
+        242
+      ],
+      "shadow2": [
+        139,
+        138,
+        113
+      ]
+    },
+    {
+      "name": "a_waist",
+      "name_ja": "ユイ・ウエスト",
+      "normal": [
+        49,
+        59,
+        104
+      ],
+      "shadow": [
+        32,
+        42,
+        83
+      ],
+      "highlight": [
+        163,
+        181,
+        230
+      ],
+      "shadow2": [
+        19,
+        28,
+        62
+      ]
+    },
+    {
+      "name": "a_sock",
+      "name_ja": "ユイ・ソックス",
+      "normal": [
+        40,
+        44,
+        66
+      ],
+      "shadow": [
+        28,
+        32,
+        53
+      ],
+      "highlight": [
+        173,
+        184,
+        220
+      ],
+      "shadow2": [
+        18,
+        22,
+        40
+      ]
+    },
+    {
+      "name": "a_shoe",
+      "name_ja": "ユイ・靴",
+      "normal": [
+        96,
+        62,
+        52
+      ],
+      "shadow": [
+        77,
+        42,
+        36
+      ],
+      "highlight": [
+        228,
+        178,
+        171
+      ],
+      "shadow2": [
+        58,
+        24,
+        23
+      ]
+    },
+    {
+      "name": "a_sole",
+      "name_ja": "ユイ・靴底",
+      "normal": [
+        236,
+        232,
+        226
+      ],
+      "shadow": [
+        189,
+        181,
+        173
+      ],
+      "highlight": [
+        255,
+        252,
+        249
+      ],
+      "shadow2": [
+        142,
+        131,
+        123
+      ]
+    },
+    {
+      "name": "a_strap",
+      "name_ja": "ユイ・バッグ紐",
       "normal": [
         150,
-        110,
-        135
+        112,
+        70
       ],
       "shadow": [
         120,
-        85,
-        110
+        79,
+        46
       ],
-      "highlight": null
+      "highlight": [
+        242,
+        201,
+        171
+      ],
+      "shadow2": [
+        90,
+        48,
+        28
+      ]
+    },
+    {
+      "name": "a_bag",
+      "name_ja": "ユイ・バッグ",
+      "normal": [
+        178,
+        132,
+        82
+      ],
+      "shadow": [
+        142,
+        92,
+        54
+      ],
+      "highlight": [
+        249,
+        207,
+        175
+      ],
+      "shadow2": [
+        107,
+        56,
+        32
+      ]
+    },
+    {
+      "name": "a_frame",
+      "name_ja": "ユイ・眼鏡",
+      "normal": [
+        36,
+        36,
+        44
+      ],
+      "shadow": [
+        27,
+        27,
+        35
+      ],
+      "highlight": [
+        194,
+        195,
+        215
+      ],
+      "shadow2": [
+        19,
+        19,
+        26
+      ]
+    },
+    {
+      "name": "a_watch",
+      "name_ja": "ユイ・腕時計",
+      "normal": [
+        190,
+        190,
+        200
+      ],
+      "shadow": [
+        145,
+        145,
+        160
+      ],
+      "highlight": [
+        247,
+        248,
+        254
+      ],
+      "shadow2": [
+        104,
+        104,
+        120
+      ]
     }
   ],
   "line_color": [
-    20,
-    15,
-    15
+    28,
+    22,
+    24
   ],
   "trace_colors": {
     "red": [

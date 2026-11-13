@@ -1,1 +1,1 @@
-{"cut_id": "demo-flagged", "width": 1920, "height": 1080, "fps": 24, "layers": ["A", "B"], "shadow_on_paint_layer": false, "layer_names": {}, "skip_layers": null, "skipped_layers": [], "transparent_dir": "transparent"}
+{"cut_id": "demo-flagged", "width": 1920, "height": 1080, "fps": 24, "layers": ["A"], "shadow_on_paint_layer": false, "layer_names": {}, "skip_layers": null, "skipped_layers": [], "transparent_dir": "transparent"}

@@ -36,8 +36,9 @@ class PalettePart(BaseModel):
     normal: RGB
     shadow: RGB | None = None
     highlight: RGB | None = None
+    shadow2: RGB | None = None  # the second, deeper shadow level (影2); its own layer, 影1 is ``shadow``
 
-    @field_validator("normal", "shadow", "highlight")
+    @field_validator("normal", "shadow", "highlight", "shadow2")
     @classmethod
     def _rgb_range(cls, v: RGB | None) -> RGB | None:
         return _check_rgb(v)
@@ -66,6 +67,8 @@ class Palette(BaseModel):
                 out[f"{part.name}_shadow"] = part.shadow
             if part.highlight is not None:
                 out[f"{part.name}_highlight"] = part.highlight
+            if part.shadow2 is not None:
+                out[f"{part.name}_shadow2"] = part.shadow2
         return out
 
     @model_validator(mode="after")

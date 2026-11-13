@@ -31,7 +31,7 @@ MIN_WINDOW = 40  # the crop window is never smaller than this (source px), so a 
 MAX_WINDOW = 120  # ...nor larger, so a close-up is at most MAX_WINDOW * SCALE = 480 px wide
 MAX_WHOLE_SIDE = 480  # a flag with no box shows the whole drawing, shrunk (nearest) to at most this
 
-_EXPECTED_RE = re.compile(r"^(?P<name>\S+) (?P<kind>normal|shadow|highlight) RGB\((?P<r>\d+), (?P<g>\d+), (?P<b>\d+)\)")
+_EXPECTED_RE = re.compile(r"^(?P<name>\S+) (?P<kind>normal|shadow2|shadow|highlight) RGB\((?P<r>\d+), (?P<g>\d+), (?P<b>\d+)\)")
 _RGB_RE = re.compile(r"RGB\((?P<r>\d+), (?P<g>\d+), (?P<b>\d+)\)")
 
 Pair = tuple[str, str]  # (Japanese, English)
@@ -126,7 +126,7 @@ def other_drawing(cut: Cut, flag: Flag) -> tuple[str, Literal["previous", "next"
 def _colour_name(palette: Palette, rgb: RGB) -> Pair | None:
     """The palette name of an exact colour as ("肌 通常", "skin normal"); None when it is not a palette colour."""
     for part in palette.parts:
-        for kind, value in (("normal", part.normal), ("shadow", part.shadow), ("highlight", part.highlight)):
+        for kind, value in (("normal", part.normal), ("shadow", part.shadow), ("shadow2", part.shadow2), ("highlight", part.highlight)):
             if value is not None and tuple(value) == tuple(rgb):
                 return f"{part.name_ja} {config.KIND_LABELS['ja'][kind]}", f"{part.name} {config.KIND_LABELS['en'][kind]}"
     return None

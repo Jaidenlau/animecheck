@@ -248,3 +248,58 @@ six drawings, read as findings, not a score. No check was changed in this step.
 
 What is not covered: TLV versions below 13, frames with a letter suffix (`1a`), style types other than a plain colour (refused only when the
 style is used), and the TLV's own timing (a TLV has none, so the timesheet is one frame per drawing number).
+
+## Production preset: anime-level synthetic cels (Step 19)
+
+`generate --preset production` (`synthetic/production.py`): one to three characters (a layer each), 16 to 48 frames on mixed holds, 1920x1080
+or 3840x2160. 33 named colour-model parts per character (99 for three; each with normal, 影 and 影2 and ハイライト colours, so about 130
+named colours per character), **two shadow levels as separate layers** (`shadow`, `shadow2`: a new optional plane and `PalettePart.shadow2`;
+files without it are byte-identical), a highlight layer, coloured line art (near-black outline, inner lines in the dark version of the
+part's colour, free strokes for hair strands and folds), many hair locks, accessories (clip, glasses, bag, watch), a walk-in-place cycle with
+hair and skirt lag, blinks and talking. The demo is built from it (one character, 16 frames, about 1.5 MB per cut).
+
+How it honestly compares with real TV-anime cels (screenshots in `docs/ui/`, close-up in the session notes): the ingredients are right, the
+drawing is not. It has the big eyes with glints, blush, lashes, separate hair locks with shine bands, two-tone shadows and coloured lines that a
+real cel has, but the pose is a stiff front view, the neck is a tube, the mouth is a smudge at 1080p, line weight is uniform, there is no
+perspective or foreshortening, and the folds are a few strokes. It reads as stylised stock art at thumbnail size and not as a key
+animator's cel. It is a harder test for the checks than the plain presets (many small regions, tiny highlight shapes, soft AA edges), not a
+substitute for real cels.
+
+Clean-cut test (10 seeds, 1920x1080, 1 to 3 characters, 24 to 48 frames, 33 to 99 parts): **0 flags at 0.6 or above, 0 below**. Two false
+alarms were found on the way and are not check bugs: a nose mark of 8x7 px is flagged as DUST (0.9), as a real nose tick that small would be
+(the generator now draws it 16 px long; DUST cannot tell a tick from a speck), and 12-frame cuts (a whole motion cycle in five drawings) raised
+REGISTRATION on the large jumps, so the generator now refuses fewer than 16 frames. **One real false alarm remains at 3840x2160: a two-character
+24-frame cut raises REGISTRATION at 0.85 (a 4 px residual on B_0009);** the check's 3 px floor is not scaled with frame size (Step 22).
+
+Injected eval (9 cuts that could take 18 errors each; two per code per cut):
+
+| code | injected | found | recall | precision |
+|---|---|---|---|---|
+| WRONG_COLOR | 18 | 18 | 1.00 | 1.00 |
+| MISSED_PAINT | 18 | 17 | 0.94 | 0.59 |
+| DUST | 18 | 18 | 1.00 | 1.00 |
+| LINE_GAP | 18 | 10 | **0.56** | 1.00 |
+| WRONG_LAYER | 18 | 17 | 0.94 | 1.00 |
+| FRAME_ORDER | 18 | 18 | 1.00 | 1.00 |
+| REGISTRATION | 18 | 8 | **0.44** | 1.00 |
+| FLICKER | 18 | 17 | 0.94 | 0.74 |
+| TRACE_LEFT | 18 | 18 | 1.00 | 1.00 |
+
+The 13 MISSED_PAINT and 6 FLICKER "false alarms" are extra flags the other injected errors cause in the same cut (a shifted drawing leaves
+unpainted slivers; a recoloured region also reads as a colour jump on its neighbours), not flags on clean art. REGISTRATION recall is low
+because a walking character legitimately moves several pixels per drawing, which the check must not call a shift; LINE_GAP recall is low as on
+every soft-line cel. No check was changed in this step.
+
+## Flipbook player (Step 20)
+
+Play / pause (Space), frame steps (left and right arrows), 8 / 12 / 24 fps, onion skin (the nearest earlier and later drawings that differ from
+this one, in red and blue, tinted in the browser so the white paper stays transparent), and a timeline with a marker on every frame that has a
+problem, coloured by its most serious problem (red 要リテイク, orange 要修正, blue 確認推奨; a number when there are several). A marker jumps to the
+frame and opens that problem. Arrow keys changed: left and right now step frames, up and down step problems (Shift is no longer needed).
+Playback fetches a lighter 960 px picture of every frame first (a "loading n/N" label on the button), so it runs from memory; it has no
+sound and plays at the chosen rate, not at the cut's own timing. A very long cut (hundreds of frames) would hold all its frames in the page.
+
+## Morevna sources (Step 21): blocked
+
+`morevnaproject.org` could not be reached from the shell (the TLS handshake stalls) or from the web-fetch agent (connection reset). Nothing was
+downloaded and nothing is claimed about its formats or licence. Step 21 stays open until the host is reachable.

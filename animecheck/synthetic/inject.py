@@ -223,7 +223,7 @@ class _Injector:
 
     def _off_colour(self, orig: tuple[int, int, int]) -> tuple[tuple[int, int, int], float]:
         lab = rgb2lab(np.array([[orig]], np.float64) / 255.0)[0, 0]
-        palette_cols = [c for p in self.palette.parts for c in (p.normal, p.shadow, p.highlight) if c is not None]
+        palette_cols = [c for p in self.palette.parts for c in (p.normal, p.shadow, p.shadow2, p.highlight) if c is not None]
         for _ in range(1000):
             vec = self.rng.normal(size=3)
             vec /= np.linalg.norm(vec)

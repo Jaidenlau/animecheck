@@ -21,9 +21,9 @@ DEMO = ROOT / "demo"
 
 # The one flag of each kind the flagged demo cut must produce, and nothing else (code, layer, drawing).
 EXPECTED = {
-    ("WRONG_COLOR", "B", "0001"), ("MISSED_PAINT", "B", "0004"), ("DUST", "A", "0007"), ("FRAME_ORDER", "A", "0009"),
-    ("FLICKER", "A", "0002"), ("WRONG_LAYER", "B", "0002"), ("TRACE_LEFT", "A", "0002"), ("LINE_GAP", "A", "0002"),
-    ("REGISTRATION", "B", "0003"),
+    ("WRONG_COLOR", "A", "0005"), ("MISSED_PAINT", "A", "0006"), ("DUST", "A", "0007"), ("FRAME_ORDER", "A", "0001"),
+    ("FLICKER", "A", "0006"), ("WRONG_LAYER", "A", "0007"), ("TRACE_LEFT", "A", "0006"), ("LINE_GAP", "A", "0003"),
+    ("REGISTRATION", "A", "0005"),
 }
 
 
@@ -71,10 +71,12 @@ def test_the_flagged_demo_cut_has_exactly_one_clear_flag_of_each_kind(reports) -
     assert sorted(e.code for e in truth.errors) == sorted(f.code for f in flags)
 
 
-def test_the_demo_is_a_cel_style_character_with_anti_aliased_lines() -> None:
+def test_the_demo_is_a_production_preset_character_with_two_shadow_levels_and_highlights() -> None:
     palette = json.loads((DEMO / "cut_pass" / "palette.json").read_text(encoding="utf-8"))
     names = {p["name"] for p in palette["parts"]}
-    assert {"skin", "hair", "hair_shine", "eye", "glint", "mouth", "skirt", "ribbon", "shoe"} <= names, "the cel preset's parts"
+    assert {"a_skin_face", "a_hair_back", "a_iris", "a_skirt", "a_blazer", "a_shoe"} <= names and len(names) >= 30
+    for plane in ("line", "paint", "shadow", "shadow2", "highlight"):
+        assert (DEMO / "cut_pass" / plane / "A_0001.png").is_file(), plane
     from PIL import Image
     import numpy as np
 
@@ -116,7 +118,7 @@ def test_a_closed_demo_page_stops_the_server_but_a_reload_does_not() -> None:
 def test_the_demo_mistakes_are_apart_and_fix_has_dust_to_remove(tmp_path: Path) -> None:
     from animecheck.fixes.apply import fix_cut
 
-    flags = [f for f in load_report_flags() if f.bbox]
+    flags = [f for f in load_report_flags() if f.bbox and f.code != "REGISTRATION"]  # a whole-drawing shift has a figure-sized box
     for i, a in enumerate(flags):
         for b in flags[i + 1:]:
             if (a.layer, a.drawing) == (b.layer, b.drawing):
