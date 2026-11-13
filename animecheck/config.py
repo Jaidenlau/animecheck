@@ -145,6 +145,15 @@ MISSED_SOFT_PLATEAU_PX: int = 16  # alpha within this of 128 is plain art's one 
 MISSED_SOFT_RAMP_SHARE: float = 0.4  # share of the line pixels around the sliver that must lie on a ramp
 MISSED_FULL_CONFIDENCE: float = 0.95
 # SPEC 7.2 step 5, without a transparent-region mask: judge an unpainted pocket by the parts that border it.
+DUST_ELONGATED_RATIO: float = 3.0  # a mark this much longer than wide is a short piece of line, not a speck (an injected speck is compact)
+DUST_PERSISTENT_MIN_DRAWINGS: int = 2  # a speck that has a twin within DUST_PERSISTENT_RADIUS_RATIO x frame height on this many OTHER drawings is how the cel is drawn
+DUST_PERSISTENT_RADIUS_RATIO: float = 0.04
+DUST_PERSISTENT_CONFIDENCE: float = 0.5  # below the display threshold: still counted as low confidence, never shown
+MISSED_LINE_BOUNDED_SHARE: float = 0.5  # a PARTLY unpainted cell whose unpainted patch is edged by line between this share...
+MISSED_LINE_BOUNDED_MAX_CELL_SHARE: float = 0.99  # ...and the patch is not (nearly) the whole of its cell (that is a cell left unpainted)
+MISSED_LINE_BOUNDED_MAX_AREA_RATIO: float = 0.015  # ...and not larger than this share of the frame (an opening is small; a missed region is not)
+MISSED_LINE_BOUNDED_MAX_SHARE: float = 0.95  # ...and this one is an opening in the silhouette that leaks past a missing piece of outline, not a hole in paint (a wholly unpainted cell is edged by line all round)
+MISSED_PERSISTENT_RADIUS_RATIO: float = 0.04  # the opening may have moved this far (x frame height) with the figure and still be the same one
 MISSED_PERSISTENT_MIN_DRAWINGS: int = 2  # an unpainted pocket that is also found on this many OTHER drawings of the layer is the cel's design
 MISSED_PERSISTENT_MIN_OVERLAP: float = 0.5  # ...when the boxes overlap by this share of the smaller one
 MISSED_POCKET_CONFIDENCE: float = 0.5  # two or more different parts: likely a background opening, below the display threshold
@@ -204,6 +213,7 @@ FRAME_ORDER_NOT_ASCENDING_CONFIDENCE: float = 0.6
 REG_BLUR_SIGMA_PX: float = 2.0  # blur of the line alpha before phase correlation
 REG_MIN_RESPONSE: float = 0.2  # weaker correlation peaks are treated as "no estimate" (clean cuts give 0.7+)
 REG_MIN_DRAWINGS: int = 5  # a cubic through four neighbours needs at least five drawings
+REG_REFERENCE_HEIGHT_PX: int = 1080  # the pixel limits below are for 1080 p; taller frames scale them (a 4 px residual at 2160 p is half of what it is at 1080 p)
 REG_JUMP_MIN_PX: float = 3.0  # off the neighbours' trend by at least this much (SPEC: 3 px)
 REG_BACK_MAX_COS: float = -0.5  # the next drawing's residual must point back against the jump
 # ...and be at least this fraction of it. A real shift s echoes about 2s/3 on both sides. A step in

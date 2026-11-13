@@ -166,16 +166,17 @@ class RegistrationCheck(Check):
             xs = [float(int(d)) for d in seq]
             res = [cubic_residual(xs, p, k) for k in range(n)]
             inner = np.abs(np.array([r for r in res if r is not None]))
-            judged = np.percentile(inner, 25, axis=0) <= config.REG_SMOOTH_P25_PX  # per axis: x, y
+            scale = max(1.0, cut.meta.height / config.REG_REFERENCE_HEIGHT_PX)  # taller frames move more pixels for the same motion
+            judged = np.percentile(inner, 25, axis=0) <= config.REG_SMOOTH_P25_PX * scale  # per axis: x, y
             if not judged.any():
                 continue  # the layer's own motion is not smooth enough to see a 3 px blip in
             res = [None if r is None else r * judged for r in res]
-            for k, jump in self._blips(res, xs):
+            for k, jump in self._blips(res, xs, config.REG_JUMP_MIN_PX * scale):
                 flags.append(self._flag(cut, layer, seq[k], jump, judged))
         return flags
 
     @staticmethod
-    def _blips(res: list[np.ndarray | None], xs: list[float]) -> list[tuple[int, np.ndarray]]:
+    def _blips(res: list[np.ndarray | None], xs: list[float], min_px: float = config.REG_JUMP_MIN_PX) -> list[tuple[int, np.ndarray]]:
         """Drawings whose residual pattern is a single jump with the neighbours jumping back.
 
         Only drawings with two neighbours on each side are candidates, and only their residuals are
@@ -194,7 +195,7 @@ class RegistrationCheck(Check):
         out: list[tuple[int, np.ndarray]] = []
         for h, (size, explained) in fits.items():
             mag = float(np.linalg.norm(size))
-            if mag < config.REG_JUMP_MIN_PX or explained < config.REG_MIN_EXPLAINED:
+            if mag < min_px or explained < config.REG_MIN_EXPLAINED:
                 continue
             if any(float(np.linalg.norm(fits[o][0])) > mag for o in (h - 1, h + 1) if o in fits):
                 continue  # a neighbour fits the pattern better

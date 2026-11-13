@@ -4,6 +4,8 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
+import math
+
 import cv2
 import numpy as np
 from PIL import Image
@@ -25,6 +27,7 @@ class Blob:
     area: int
     whole: bool  # the blob is the entire enclosed area
     confidence: float
+    share: float = 1.0  # the blob's share of the enclosed area it lies in (1.0 when it is the whole of it)
 
 
 def transparent_mask(cut: Cut, layer: str, drawing: str, shape: tuple[int, int]) -> np.ndarray:
@@ -67,7 +70,7 @@ def _blobs(region: np.ndarray, enclosed: rg.Enclosed, covered: np.ndarray) -> li
         area = int(mask.sum())
         whole = area == enclosed.areas[area_id]
         conf = config.MISSED_FULL_CONFIDENCE if whole else config.MISSED_PARTIAL_CONFIDENCE
-        out.append((Blob(mask, (x, y, int(xs.max()) - x + 1, int(ys.max()) - y + 1), area, whole, conf), area_id))
+        out.append((Blob(mask, (x, y, int(xs.max()) - x + 1, int(ys.max()) - y + 1), area, whole, conf, area / max(1, int(enclosed.areas[area_id]))), area_id))
     return out
 
 
@@ -114,6 +117,12 @@ def find_blobs(line_rgba: np.ndarray, covered: np.ndarray) -> list[Blob]:
     return blobs
 
 
+def line_bounded_share(line_rgba: np.ndarray, blob: np.ndarray) -> float:
+    """The share of the pixels just outside the blob that are line: 1 for an opening between two outlines, 0 for a hole in paint."""
+    ring = cv2.dilate(blob.astype(np.uint8), np.ones((5, 5), np.uint8)).astype(bool) & ~blob
+    return float((line_rgba[..., 3][ring] >= 128).mean()) if ring.any() else 0.0
+
+
 def border_parts(cut: Cut, layer: str, drawing: str, blob: np.ndarray) -> set[str]:
     """Palette parts of the paint around an unpainted blob (SPEC 7.2 step 5): what the pocket is bordered by, across the line."""
     paint = rg.load(cut, "paint", layer, drawing)
@@ -123,7 +132,7 @@ def border_parts(cut: Cut, layer: str, drawing: str, blob: np.ndarray) -> set[st
     ring = cv2.dilate(blob.astype(np.uint8), np.ones((k, k), np.uint8)).astype(bool) & ~blob & (paint[..., 3] >= 255)
     if not ring.any():
         return set()
-    entries = rg.palette_entries(cut.palette, ("normal", "shadow", "highlight"))
+    entries = rg.palette_entries(cut.palette, ("normal", "shadow", "shadow2", "highlight"))
     colors, counts = np.unique(paint[ring][:, :3], axis=0, return_counts=True)
     by_part: dict[str, int] = {}
     for color, n in zip(colors, counts):
@@ -142,7 +151,18 @@ def _overlap_share(a: tuple[int, int, int, int], b: tuple[int, int, int, int]) -
     return max(w, 0) * max(h, 0) / max(1, min(a[2] * a[3], b[2] * b[3]))
 
 
-def _persistent(flags: list[Flag]) -> None:
+def _same_pocket(a: tuple[int, int, int, int], b: tuple[int, int, int, int], height: int) -> bool:
+    """The same opening on another drawing: the boxes overlap, or (the figure having moved) lie within a few percent of the frame
+    height of each other and have a similar size."""
+    if _overlap_share(a, b) >= config.MISSED_PERSISTENT_MIN_OVERLAP:
+        return True
+    ax, ay = a[0] + a[2] / 2, a[1] + a[3] / 2
+    bx, by = b[0] + b[2] / 2, b[1] + b[3] / 2
+    ratio = (a[2] * a[3]) / max(1, b[2] * b[3])
+    return math.hypot(ax - bx, ay - by) <= config.MISSED_PERSISTENT_RADIUS_RATIO * height and 0.5 <= ratio <= 2.0
+
+
+def _persistent(flags: list[Flag], height: int) -> None:
     """An unpainted pocket that is found at the same place on other drawings of the layer too is how the cel is drawn (a gap
     between an arm and the body, an opening in the silhouette), not one drawing's slip: its confidence goes below the display
     threshold. A missed fill is one drawing's mistake. Only boxes found on at least MISSED_PERSISTENT_MIN_DRAWINGS other drawings count."""
@@ -153,7 +173,7 @@ def _persistent(flags: list[Flag]) -> None:
         for f in same:
             if f.confidence == config.MISSED_SEALED_CONFIDENCE or f.bbox is None:
                 continue
-            others = {g.drawing for g in same if g.drawing != f.drawing and g.bbox is not None and _overlap_share(f.bbox, g.bbox) >= config.MISSED_PERSISTENT_MIN_OVERLAP}
+            others = {g.drawing for g in same if g.drawing != f.drawing and g.bbox is not None and _same_pocket(f.bbox, g.bbox, height)}
             if len(others) >= config.MISSED_PERSISTENT_MIN_DRAWINGS:
                 f.confidence = min(f.confidence, config.MISSED_POCKET_CONFIDENCE)
                 f.severity = "low"
@@ -173,7 +193,9 @@ class MissedPaintCheck(Check):
             masked = bool(cut.files.get("transparent"))  # the cut declares its transparent regions: that is authoritative
             for blob in find_blobs(line, painted_mask(cut, layer, drawing, line.shape[:2])):
                 confidence, question = blob.confidence, False
-                if not masked and confidence != config.MISSED_SEALED_CONFIDENCE:  # step 3 blobs keep their own confidence
+                if not masked and confidence != config.MISSED_SEALED_CONFIDENCE and not blob.whole and blob.share < config.MISSED_LINE_BOUNDED_MAX_CELL_SHARE and blob.area <= config.MISSED_LINE_BOUNDED_MAX_AREA_RATIO * line.shape[0] * line.shape[1] and config.MISSED_LINE_BOUNDED_SHARE <= line_bounded_share(line, blob.mask) < config.MISSED_LINE_BOUNDED_MAX_SHARE:
+                    confidence, question = config.MISSED_POCKET_CONFIDENCE, True  # a partly painted cell edged by outline: an opening in the silhouette
+                elif not masked and confidence != config.MISSED_SEALED_CONFIDENCE:  # step 3 blobs keep their own confidence
                     parts = border_parts(cut, layer, drawing, blob.mask)
                     if len(parts) == 1:
                         confidence = config.MISSED_FULL_CONFIDENCE  # a hole inside one part
@@ -197,5 +219,5 @@ class MissedPaintCheck(Check):
                     )
                 )
         if not cut.files.get("transparent"):  # declared transparent regions are authoritative: leave them alone
-            _persistent(flags)
+            _persistent(flags, cut.meta.height)
         return flags

@@ -303,3 +303,41 @@ sound and plays at the chosen rate, not at the cut's own timing. A very long cut
 
 `morevnaproject.org` could not be reached from the shell (the TLS handshake stalls) or from the web-fetch agent (connection reset). Nothing was
 downloaded and nothing is claimed about its formats or licence. Step 21 stays open until the host is reachable.
+
+## Accuracy on real cels (Step 22): causes, fixes, and the target that was not met
+
+Data: the 30 PaintBucket-Character cuts, the OpenToonz TLV painted cel, and the production preset (10 cuts at 1080p, 2 at 4K). A cut counts as
+"clean" when no check raises a flag at 0.6 or above. Every change below only lowers a confidence (never raises one or adds a flag), and
+`evalset50_v8` is **identical** before and after (every code's injected / found counts unchanged, 0 flags on the 50 clean cuts; the five
+`evalset_s6_*` sets and the 1080p production cuts stay at 0).
+
+| dataset | clean before | clean after | flags >= 0.6 before | after |
+|---|---|---|---|---|
+| PaintBucket-Character (30 cuts) | 4 (13%) | 7 (23%) | DUST 61, MISSED_PAINT 51, LINE_GAP 9 | DUST 25, MISSED_PAINT 19, LINE_GAP 9 |
+| OpenToonz TLV painted cel (1 cut) | 0 | 0 | LINE_GAP 1 | LINE_GAP 1 |
+| production preset, 1080p (10 cuts) | 10 | 10 | 0 | 0 |
+| production preset, 4K (2 cuts of 24 frames) | 1 | 2 | REGISTRATION 1 | 0 |
+| real cels together (PaintBucket + TLV) | 4 of 31 (13%) | 7 of 31 (23%) | 122 | 54 |
+
+**The 80% target is not met (23%).** What was fixed, in order of flags removed:
+
+1. **MISSED_PAINT, 32 flags: an opening in the silhouette that leaks past a missing piece of outline** (the gap between two hair tails and a
+   shoulder, between two legs, between fingers; the converted 3D art omits some outlines). The unpainted patch lies in a cell that is also
+   painted ("partly unpainted"), and it is edged 50 to 95% by outline. An injected missed patch is a disc inside paint (no outline around it) and
+   an injected unpainted region is edged 98 to 100% by outline and is nearly the whole of its cell, so the rule is: partly unpainted, edged
+   by line between 50 and 95%, under 99% of its cell, under 1.5% of the frame: confidence 0.5. A first version without the cell-share and size
+   limits cost 8 injected misses; the window above costs none.
+2. **DUST, 36 flags.** (a) A mark much longer than wide (3 times) is a short piece of line, not a speck (injected specks are round); (b) a speck
+   that has a twin within 4% of the frame height on two or more other drawings is part of the design that moves with the figure. A looser
+   version (one twin, 7%) removed more real-cel flags and cost 2 injected dust marks, so it was not kept.
+3. **REGISTRATION at 4K:** the 3 px floor and the smoothness limit were for 1080 p; they now scale with the frame height above 1080.
+   A 4 px residual on a legitimately moving 4K figure is no longer a shift. (Injected shifts at 1080 p are unaffected.)
+
+What is left, and why it stays: the remaining flags are mostly **correct reads of marks the check cannot tell from a mistake** without knowing
+the character: 25 compact marks (a button, a nose tick, a tiny glyph, a fold tick on a sleeve: real drawn details of 4 to 53 px that happen
+not to repeat near the same place on two other drawings), 19 openings that are edged by outline all round (indistinguishable from a cell
+nobody painted), and 10 LINE_GAP (2 to 11 px gaps between stroke ends that are open stroke ends in the drawing; the paint is closed there).
+Closing the gap to 80% would need either transparent-region masks (SPEC 4: with a mask the cell is declared, and these cuts have none),
+or a rule that lowers real-looking flags and also real injected ones, which the rules forbid. Cuts with a mask already pass (the production
+and synthetic sets). Camera dust that sits at one fixed pixel on every drawing is the one case the DUST recurrence rule could hide
+(real dust moves with nothing; the rule needs the twins to lie within 4% of each other, which includes an identical position).

@@ -55,6 +55,28 @@ def _is_soft(alpha: np.ndarray, stat: np.ndarray) -> bool:
     return n > 0 and int((present & (crop < config.DUST_SOFT_EDGE_MAX_ALPHA)).sum()) >= config.DUST_SOFT_SHARE * n
 
 
+def _confidence(stat: np.ndarray, base: float) -> float:
+    """A long thin mark (3 times longer than wide) is a short piece of line, not dust: below the display threshold."""
+    w, h = int(stat[cv2.CC_STAT_WIDTH]), int(stat[cv2.CC_STAT_HEIGHT])
+    return min(base, config.DUST_PERSISTENT_CONFIDENCE) if max(w, h) >= config.DUST_ELONGATED_RATIO * max(1, min(w, h)) else base
+
+
+def _persistent(flags: list[Flag], height: int) -> None:
+    """A speck that turns up near the same place on other drawings of the layer too is a small part of the design (a pupil mark, a
+    stitch, a fleck of shading that moves with the figure), not one drawing's dust: its confidence goes below the display threshold.
+    Dust is one drawing's accident. "Near" is a few percent of the frame height because the figure moves between drawings."""
+    radius = config.DUST_PERSISTENT_RADIUS_RATIO * height
+    by_layer: dict[str, list[Flag]] = {}
+    for f in flags:
+        by_layer.setdefault(f.layer, []).append(f)
+    for same in by_layer.values():
+        centres = [(g, (g.bbox[0] + g.bbox[2] / 2, g.bbox[1] + g.bbox[3] / 2)) for g in same if g.bbox is not None]
+        for f, (cx, cy) in centres:
+            twins = {g.drawing for g, (gx, gy) in centres if g.drawing != f.drawing and (gx - cx) ** 2 + (gy - cy) ** 2 <= radius * radius}
+            if len(twins) >= config.DUST_PERSISTENT_MIN_DRAWINGS:
+                f.confidence = min(f.confidence, config.DUST_PERSISTENT_CONFIDENCE)
+
+
 class DustCheck(Check):
     code = "DUST"
 
@@ -77,7 +99,7 @@ class DustCheck(Check):
             for i in range(1, n):
                 # a component lies inside its own bounding box, so the nearest-line distance is read there, not over the whole frame
                 if _is_speck(stats[i]) and _min_in_component(dist, labels, stats[i], i) > margin and not _is_soft(line[..., 3], stats[i]):
-                    flags.append(self._flag("line", layer, drawing, frames, stats[i], config.DUST_LINE_CONFIDENCE))
+                    flags.append(self._flag("line", layer, drawing, frames, stats[i], _confidence(stats[i], config.DUST_LINE_CONFIDENCE)))
 
             paint = rg.load(cut, "paint", layer, drawing)
             if paint is None:
@@ -94,7 +116,8 @@ class DustCheck(Check):
                 m = plabels[y : y + h, x : x + w] == i
                 if inside_any[y : y + h, x : x + w][m].any() or dist[y : y + h, x : x + w][m].min() <= margin:
                     continue
-                flags.append(self._flag("paint", layer, drawing, frames, pstats[i], config.DUST_PAINT_CONFIDENCE))
+                flags.append(self._flag("paint", layer, drawing, frames, pstats[i], _confidence(pstats[i], config.DUST_PAINT_CONFIDENCE)))
+        _persistent(flags, cut.meta.height)
         return flags
 
     @staticmethod
