@@ -23,10 +23,18 @@ def size_scale(height: int) -> float:
     return min(1.0, height / config.DUST_REFERENCE_HEIGHT_PX)
 
 
+def line_margin(height: int) -> float:
+    """How far a speck must keep from real line art: 12 px at 1080p, shrinking with the frame height down to 540 lines; the earlier 6 px under that."""
+    if height < config.DUST_MIN_HEIGHT_PX:
+        return config.DUST_SMALL_FRAME_MARGIN_PX
+    return config.DUST_LINE_MARGIN_PX * size_scale(height)
+
+
 def _is_speck(stat: np.ndarray, scale: float = 1.0) -> bool:
     """Small in area and compact: long thin marks are line art, not dust. Limits are the 1080p ones times ``scale`` (area: squared)."""
     return (
-        int(stat[cv2.CC_STAT_AREA]) < config.DUST_MAX_AREA_PX * scale * scale
+        int(stat[cv2.CC_STAT_AREA]) >= config.DUST_MIN_AREA_PX
+        and int(stat[cv2.CC_STAT_AREA]) < config.DUST_MAX_AREA_PX * scale * scale
         and max(int(stat[cv2.CC_STAT_WIDTH]), int(stat[cv2.CC_STAT_HEIGHT])) <= config.DUST_MAX_SIDE_PX * scale
     )
 
@@ -53,6 +61,7 @@ class DustCheck(Check):
     def run(self, cut: Cut) -> list[Flag]:
         flags: list[Flag] = []
         scale = size_scale(cut.meta.height)  # paint layer only: see config.DUST_REFERENCE_HEIGHT_PX
+        margin = line_margin(cut.meta.height)
         for layer, drawing in rg.iter_drawings(cut, "line"):
             line = rg.load(cut, "line", layer, drawing)
             assert line is not None
@@ -67,7 +76,7 @@ class DustCheck(Check):
 
             for i in range(1, n):
                 # a component lies inside its own bounding box, so the nearest-line distance is read there, not over the whole frame
-                if _is_speck(stats[i]) and _min_in_component(dist, labels, stats[i], i) > config.DUST_LINE_MARGIN_PX and not _is_soft(line[..., 3], stats[i]):
+                if _is_speck(stats[i]) and _min_in_component(dist, labels, stats[i], i) > margin and not _is_soft(line[..., 3], stats[i]):
                     flags.append(self._flag("line", layer, drawing, frames, stats[i], config.DUST_LINE_CONFIDENCE))
 
             paint = rg.load(cut, "paint", layer, drawing)
@@ -83,7 +92,7 @@ class DustCheck(Check):
                     continue
                 x, y, w, h = (int(v) for v in pstats[i][:4])
                 m = plabels[y : y + h, x : x + w] == i
-                if inside_any[y : y + h, x : x + w][m].any() or dist[y : y + h, x : x + w][m].min() <= config.DUST_LINE_MARGIN_PX:
+                if inside_any[y : y + h, x : x + w][m].any() or dist[y : y + h, x : x + w][m].min() <= margin:
                     continue
                 flags.append(self._flag("paint", layer, drawing, frames, pstats[i], config.DUST_PAINT_CONFIDENCE))
         return flags

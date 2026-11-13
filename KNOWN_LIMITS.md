@@ -71,7 +71,7 @@ generator's strand edges cannot teach; real cuts will show how often each really
   Precision 1.00 and 0 flags at or above 0.6 on clean cuts. The gap candidates are found on resized art; they stay at 0.4 because
   the blunt-ends rule (0.75, ends within 0.5 px of one line) never fires: soft lines make the skeleton ends wobble by 1.5 to 3.6 px.
   Loosening that limit is the same trade as above (it finds more gaps and flags the clean tip look-alikes). Not changed.
-* **Open tip, `resized` + `hair_strands`: a 0.9 false alarm, not fixed.** Seeds 1 and 6 at 1280x720 (drawing A_0004 of four; the
+* **Open tip, `resized` + `hair_strands`: a 0.9 false alarm, fixed for seed 1 (Step 13), not for seed 6.** Seeds 1 and 6 at 1280x720 (drawing A_0004 of four; the
   other three drawings are clean) each give one LINE_GAP at 0.9. A tapering strand tip sits next to a long outline; the resize
   merges the strand's two edges into one skeleton end and leaves a short skeleton spur on the outline, the two ends face each
   other, and the paint shows a break (consequence, 0.9). In plain art the two edges stay apart and the tip is recognised as open.
@@ -79,7 +79,7 @@ generator's strand edges cannot teach; real cuts will show how often each really
   out of line with the other end scores 0.4. It fixed seed 1 but not seed 6 (whose merged-edge ends measure as not tapering,
   ratios 1.3 and 1.6), and it turned two of the 52 injected gaps found on `evalset50_v8` into misses, so it was reverted.
   `resized` and `aa_lines` alone, and `aa_lines` + `hair_strands`, are clean. Two tests mark the two seeds as expected failures,
-  so a fix is noticed.
+  so a fix is noticed. (Step 13's "the paint on both sides of the line must differ" test removed seed 1's flag; seed 6 is still an expected failure.)
 
 Reason it stays: **needs real studio cels.** Real art is anti-aliased and resized in ways a 0.75x bilinear round trip only
 imitates; fix the tip look-alike and the blunt rule against real strokes, not against this generator.
@@ -96,3 +96,97 @@ What it costs: at 540p and 720p a paint-layer speck between the scaled limit and
 speck of 44 to 99 px, at 540p of 25 to 99 px), the same trade as the rest of the check (precision over recall). The injector still sizes
 its specks in pixels (2 to 10 px), so `eval` can only be read at 1080p. Frames under 540 lines keep the 1080p limits (test images, not a
 working resolution). All of it is tuned on synthetic art; real cels at 720p are still needed to confirm the highlight-sized limit.
+
+## Real-cel test: OpenToonz official sample (DWANGO, CC BY-NC 4.0; testing only, kept outside the repo)
+
+What the sample holds (`opentoonz_sample`, 87 MB): `dwanko/tga/` six aliased TGAs `A_0001`..`A_0006` (1738x1100, RGB, **four colours
+only**: black ink and pure blue and red colour-trace guide lines on white), i.e. the line cels *before* ink and paint; `A_colormodel.png`
+and `A_colormodel_night.png` (900x800 RGBA, the painted colour model with 13 flat swatches); `dwanko/scan/` six raw TIF scans (1756x1115
+grey) and `A.cln`; `dwanko/*.tlv` (`A_painted`, `A_erased`, `A_colormodel`, `A_converted`) which are the only **painted cels**, in
+OpenToonz's own TLV format; `BG/` seven TIF backgrounds (up to 5315x1240); two `.pli` vector files; three `.tnz` scenes. TLV was not
+read: it needs a TLV parser (no Python package is a project dependency for it), so the painted frames could not be tested. **So there
+are no readable painted cels in this sample, six frames of line art, and one painted colour model.**
+
+What was run (`~/Desktop/passato-data`, nothing committed): the TGAs and the scans became line-only cuts (paper made transparent, ink
+kept), the palette is the colour model's 13 swatches named by hand from its labels (`palette-from-image` asks questions, so it was filled
+in directly), and the colour model became a one-drawing painted cut with `from-frame`. Every check, 1738x1100: **0.15 to 0.16 s per
+drawing**.
+
+Flags at or above 0.6 on the unchanged cuts: `dwanko_lineart` 74 (TRACE_LEFT 54, DUST 8, FRAME_ORDER 6, LINE_GAP 6), `dwanko_scan` 7
+(FRAME_ORDER 6, LINE_GAP 1), `dwanko_model` 17 (all DUST). What they are:
+
+* **TRACE_LEFT 54: correct, not a false alarm.** The blue and red lines are the colour-trace guides of an unpainted cel; a finished cel
+  must not have them.
+* **FRAME_ORDER 6 per cut: a false alarm caused by a line-only cut.** "A_0001 referenced on frame 1 but not found (paint file)": the check
+  wants a paint file for every drawing even when the cut has no paint layer at all.
+* **LINE_GAP on the line cel (5 at 0.8, 1 at 0.7): a false alarm.** A colour-trace line crosses a black stroke, so the black stroke looks
+  cut in two (about 11 px apart) although the line is continuous in the drawing.
+* **DUST on the line cel (8, all 1 px at the top border rows) is probably real:** the source file has those specks on its border; not
+  verified by anyone who knows the cel.
+* **DUST on the colour model (17): not a cel.** The flagged marks are the letters of the sheet's "Dwanko" logo and labels, which the
+  conversion turned into line art. It says nothing about checking real cels.
+* **`dwanko_scan` LINE_GAP 1 (4 px gap at 0.8)** is on a raw scan; the scans are grey and noisy and the injector cannot place errors on them
+  ("too small"), so only the clean run is usable there.
+
+Injected errors (3 per frame, the codes a cut can take; the injector writes a paint layer, so the line-only cuts were given an empty one;
+5 seeds): WRONG_COLOR 3 of 3 found, DUST 35 of 35, TRACE_LEFT 32 of 32, **LINE_GAP 3 of 33 (recall 0.09)**, MISSED_PAINT 0 of 2 (the colour
+model has few enclosed regions). Precision, ignoring flags the clean cut already raised at the same place: 1.00 for WRONG_COLOR, DUST and
+LINE_GAP, 0.82 for TRACE_LEFT; as measured (those flags counted as false alarms) DUST is 0.55 and TRACE_LEFT 0.13. These are small
+numbers on one character; read them as findings, not as a score.
+
+## PaintBucket-Character (3D-rendered cel-like frames; non-commercial test data, kept outside the repo)
+
+What it is: the BasicPBC dataset's test split, 1024x1024 aliased cels with a real colour book per character (`gt` painted frames, `line`
+frames, `colorbook.yml`); 6 characters were readable from the first part of the download, 5 used (`from-pbc`). 30 cuts of 8 consecutive
+frames = 240 frames. Every check: **0.10 to 0.20 s per drawing**.
+
+Clean cuts (flags at or above 0.6; no change was made to any check for the first column):
+
+| check | before Step 13 | after Step 13 |
+|---|---|---|
+| DUST | 187 (25 cuts) | 61 |
+| MISSED_PAINT | 97 (21 cuts) | 51 |
+| LINE_GAP | 81 (23 cuts) | 9 |
+| everything else (WRONG_COLOR, FLICKER, ...) | 0 | 0 |
+| **total, cuts with no flag at all** | **365, 0 of 30** | **121, 4 of 30** |
+
+The palette checks, flicker, wrong layer and frame order raised nothing on a real colour book: no false alarm on colour.
+
+The causes, and what was done (each lowers confidence or skips; none raises it; `evalset50_v8` is identical before and after):
+
+* **DUST (187): fragments of thin broken lines.** The 3D renderer breaks 1 px lines into dashes and leaves 1 to 3 px marks at line tips.
+  The margin to real line art went from 6 to 12 px and a mark under 2 x 2 px is no longer dust (SPEC 7.3). Every injected speck is at
+  least 14.7 px from a line, so none is lost (`evalset50_v8`: 109 of 109 either way).
+* **LINE_GAP (81): the line colour baked into the paint layer** (the ink is a paint colour in `gt`) read as a second paint value, so a
+  gap in a dash looked like a paint leak; and **decorative strokes inside one region near a colour edge** read as a leak. Fixed by
+  ignoring baked line colour and requiring different paint on the two sides of a facing pair (SPEC 7.4). The sealed-gap route does
+  not get the second rule: with it, 4 of the 52 injected gaps on `evalset50_v8` were lost.
+* **MISSED_PAINT (97): openings that are part of the drawing** (the gap between an arm and the body is unpainted and enclosed by
+  ink on every drawing). One that is found on two other drawings at the same place goes below the display threshold (SPEC 7.2).
+
+What is left (121 flags, 4 clean cuts of 30; the rule "zero flags at or above 0.6 on every clean cut" is **not met on real cels**):
+
+* **DUST 61:** isolated small dark marks that are part of the art (a button, a pupil, a shading spot, line tips between strokes). They
+  look exactly like a speck. Not solvable by size or distance on this art without losing the injected specks.
+* **MISSED_PAINT 51:** unpainted openings that appear on fewer than three drawings of the clip, and partly unpainted areas bounded by
+  paint rather than ink. The only reliable answer is a transparent-region mask (SPEC 4), which a studio has and this dataset does not
+  ship; the check cannot tell such an opening from a missed fill without one.
+* **LINE_GAP 9:** dashes of thin lines with different paint on the two sides.
+
+Injected errors (3 per frame for WRONG_COLOR, MISSED_PAINT, DUST, LINE_GAP, TRACE_LEFT, 130 each except DUST 104; FRAME_ORDER,
+REGISTRATION, FLICKER 3 per cut = 30 each; precision as measured, i.e. flags the clean cut already raised count against it):
+
+| code | recall before | recall after | precision before | precision after |
+|---|---|---|---|---|
+| WRONG_COLOR | 0.92 | 0.92 | 1.00 | 1.00 |
+| MISSED_PAINT | 0.37 | 0.36 | 0.41 | 0.53 |
+| DUST | 1.00 | 1.00 | 0.72 | 0.88 |
+| LINE_GAP | 0.42 | 0.45 | 0.43 | 0.88 |
+| TRACE_LEFT | 1.00 | 1.00 | 1.00 | 1.00 |
+| FRAME_ORDER | n/a | 1.00 | n/a | 1.00 |
+| REGISTRATION | n/a | 0.00 | n/a | n/a |
+| FLICKER | n/a | 0.20 | n/a | 1.00 |
+
+MISSED_PAINT recall lost one injected error (48 to 47 of 130) to the persistence rule; `evalset50_v8` lost none. REGISTRATION found
+0 of 30 and FLICKER 6 of 30 on this art (the clips are 3D-rendered motion, smooth enough that a shifted or recoloured drawing does
+not stand out against its neighbours): the same limit as on the synthetic set, not better.

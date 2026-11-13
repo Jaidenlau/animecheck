@@ -4,7 +4,7 @@
     python scripts/build_mac_app.py --out DIR  writes DIR/Passato.app instead
 
 A plain .app bundle: Contents/Info.plist and Contents/MacOS/Passato, a shell script. No new dependency and nothing is compiled. The
-script runs ``animecheck serve --demo`` from THIS repo's .venv (the repo path is written into the script when it is built, so rebuild
+script runs ``animecheck serve --demo --notes`` (notes mode: the メモ button and live reload) from THIS repo's .venv (the repo path is written into the script when it is built, so rebuild
 after moving the repo), opens the browser on it, and stops the server when
 
   * the browser page is closed (the page tells the server; a reload does not count), or
@@ -46,7 +46,7 @@ fail() {
 
 PORT="${PASSATO_PORT:-$("$REPO/.venv/bin/python" -c 'import socket; s = socket.socket(); s.bind(("127.0.0.1", 0)); print(s.getsockname()[1])')}"
 cd "$REPO" || exit 1
-"$BIN" serve --demo --no-open --port "$PORT" >>"$LOG_DIR/passato-app.log" 2>&1 &
+"$BIN" serve --demo --no-open --notes --port "$PORT" >>"$LOG_DIR/passato-app.log" 2>&1 &
 SERVER=$!
 
 stop() {

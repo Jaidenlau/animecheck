@@ -135,6 +135,30 @@ def border_parts(cut: Cut, layer: str, drawing: str, blob: np.ndarray) -> set[st
     return parts
 
 
+def _overlap_share(a: tuple[int, int, int, int], b: tuple[int, int, int, int]) -> float:
+    """Overlap of two boxes (x, y, w, h) as a share of the smaller one."""
+    w = min(a[0] + a[2], b[0] + b[2]) - max(a[0], b[0])
+    h = min(a[1] + a[3], b[1] + b[3]) - max(a[1], b[1])
+    return max(w, 0) * max(h, 0) / max(1, min(a[2] * a[3], b[2] * b[3]))
+
+
+def _persistent(flags: list[Flag]) -> None:
+    """An unpainted pocket that is found at the same place on other drawings of the layer too is how the cel is drawn (a gap
+    between an arm and the body, an opening in the silhouette), not one drawing's slip: its confidence goes below the display
+    threshold. A missed fill is one drawing's mistake. Only boxes found on at least MISSED_PERSISTENT_MIN_DRAWINGS other drawings count."""
+    by_layer: dict[str, list[Flag]] = {}
+    for f in flags:
+        by_layer.setdefault(f.layer, []).append(f)
+    for same in by_layer.values():
+        for f in same:
+            if f.confidence == config.MISSED_SEALED_CONFIDENCE or f.bbox is None:
+                continue
+            others = {g.drawing for g in same if g.drawing != f.drawing and g.bbox is not None and _overlap_share(f.bbox, g.bbox) >= config.MISSED_PERSISTENT_MIN_OVERLAP}
+            if len(others) >= config.MISSED_PERSISTENT_MIN_DRAWINGS:
+                f.confidence = min(f.confidence, config.MISSED_POCKET_CONFIDENCE)
+                f.severity = "low"
+
+
 class MissedPaintCheck(Check):
     code = "MISSED_PAINT"
 
@@ -172,4 +196,6 @@ class MissedPaintCheck(Check):
                         found=f"{blob.area} px unpainted",
                     )
                 )
+        if not cut.files.get("transparent"):  # declared transparent regions are authoritative: leave them alone
+            _persistent(flags)
         return flags

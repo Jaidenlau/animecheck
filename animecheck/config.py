@@ -145,6 +145,8 @@ MISSED_SOFT_PLATEAU_PX: int = 16  # alpha within this of 128 is plain art's one 
 MISSED_SOFT_RAMP_SHARE: float = 0.4  # share of the line pixels around the sliver that must lie on a ramp
 MISSED_FULL_CONFIDENCE: float = 0.95
 # SPEC 7.2 step 5, without a transparent-region mask: judge an unpainted pocket by the parts that border it.
+MISSED_PERSISTENT_MIN_DRAWINGS: int = 2  # an unpainted pocket that is also found on this many OTHER drawings of the layer is the cel's design
+MISSED_PERSISTENT_MIN_OVERLAP: float = 0.5  # ...when the boxes overlap by this share of the smaller one
 MISSED_POCKET_CONFIDENCE: float = 0.5  # two or more different parts: likely a background opening, below the display threshold
 MISSED_BORDER_PX: int = 9  # how far around the blob to look for paint (a line is up to 6 px thick)
 MISSED_BORDER_MIN_PX: int = 5  # a part needs this many pixels around the blob to count as bordering it
@@ -172,7 +174,11 @@ DUST_MAX_AREA_PX: int = 100  # components below this are specks
 # Injected specks are at most 10 px wide, so 12 leaves recall untouched.
 DUST_MAX_SIDE_PX: int = 12
 DUST_REAL_LINE_MIN_PX: int = 100  # components above this are real line art
-DUST_LINE_MARGIN_PX: float = 6.0  # real art has small marks (eyelashes); keep clear of it
+DUST_LINE_MARGIN_PX: float = 12.0  # real art has small marks, broken-line fragments and eyelashes; keep clear of it. 6 px (the first
+# value) flagged 187 marks on 30 clean PaintBucket-Character cuts; 12 px leaves 74 of them while every speck injected on evalset50_v8 (at
+# least 14.7 px from any line) is still found.
+DUST_SMALL_FRAME_MARGIN_PX: float = 6.0  # the earlier margin, kept under DUST_MIN_HEIGHT_PX lines (test images); from 540 up the margin is 12 px x the size scale
+DUST_MIN_AREA_PX: int = 4  # a mark smaller than 2 x 2 px is the edge of aliased thin line art (the smallest injected speck is 2 x 2)
 DUST_LINE_CONFIDENCE: float = 0.9
 DUST_PAINT_CONFIDENCE: float = 0.85
 LINE_GAP_SOFT_MIN_ALPHA: int = 40  # a "gap" whose faint line alpha never drops below this along the bridge is a soft edge, not a break (nothing is reported)
@@ -399,6 +405,13 @@ LINE_GAP_RING_MIN_PX: int = 5  # a paint value needs this many ring pixels to co
 LINE_GAP_DISC_UNIFORM: float = 0.95  # share of the disc one paint value must hold for the paint to read as run together
 LINE_GAP_HOLE_DISC_SHARE: float = 0.3  # unpainted share of the disc ...
 LINE_GAP_HOLE_RING_SHARE: float = 0.1  # ... against the unpainted share of the ring, for "an unpainted region results"
+# Some paint layers have the line colour baked in under the strokes (a flattened export): next to a gap, those pixels are line, not
+# paint, so they must not count as a second paint value (which read as "paint leaked across the gap"). Per channel, against palette.line_color.
+LINE_GAP_BAKED_LINE_TOL: int = 6
+# A leak means the line separates two different paints and one ran across the gap. Where the paint on both sides of the stroke ends (this
+# many px off the line, at each end and in the middle) is the same colour everywhere, the line is a decoration inside one region (an
+# eyelid crease drawn in dashes) and a nearby colour edge is not a leak.
+LINE_GAP_SIDE_PX: float = 4.0
 # Open tips (hair strands, brush ends): the two edges of a tapering tip end side by side pointing the same way. An end with
 # such a partner within this distance is an intentional opening, not half of a break. Measured on the 50-cut evalset: no
 # injected gap has a partner, 34 of 63 false sealed flags on clean hair art did.

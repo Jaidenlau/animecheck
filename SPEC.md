@@ -256,13 +256,15 @@ False alarm guards: skip areas the palette marks as intentionally unpainted (fut
 
 **Soft edges.** On anti-aliased or resized art two strokes that nearly meet can have their soft edges grow together, closing a thin gap of background that plain art leaves open. An area enclosed with no closing (a) whose unpainted blob is a thin sliver (no point further than 3 px from the blob's edge, `MISSED_SOFT_SLIVER_MAX_HALF_WIDTH_PX`) and whose surrounding line edge is a ramp (at least 40% of the line pixels within 2 px have alpha other than a plain fringe's 128 ±16 and below 240) is not reported. Plain, hard-edged art never has that ramp, so a thin real sliver there is flagged as before. A wider blob is flagged on soft art too.
 
+Step 13 addition to 7.2: an unpainted blob that is found at the same place (boxes overlapping by half of the smaller one) on at least two OTHER drawings of the layer is how the cel is drawn (an opening between arm and body), not one drawing's slip: its confidence is lowered to the pocket value 0.5. Not applied to a cut that declares transparent regions. One drawing's missed fill is unaffected.
+
 ### 7.3 Dust check (ゴミ)
 
 Goal: stray specks that shouldn't be there.
 
 Method:
 
-1. On the line layer: connected components of the alpha mask. Any component with area under 100 px and no side longer than 12 px, whose distance to the nearest component larger than 100 px is more than 6 px, is dust. Confidence 0.9.
+1. On the line layer: connected components of the alpha mask. Any component with area from 4 px (a 2 x 2 mark; smaller ones are the aliased edge of thin line art) to under 100 px and no side longer than 12 px, whose distance to the nearest component larger than 100 px is more than 12 px, is dust. Confidence 0.9. (The distance was 6 px until Step 13: marks within 12 px of real line art are fragments of broken thin lines, tips and eyelashes. Every injected speck on `evalset50_v8` is at least 14.7 px from a line, so none is lost.)
 2. On the paint layer: opaque components with area under 100 px and no side longer than 12 px that are not inside any enclosed area from 7.2. Confidence 0.85.
 3. Severity medium.
 4. Soft marks are not dust: a speck whose pixels (looked at 4 px around it, alpha above 16) are mostly partly transparent (alpha below 240, at least half of them) is airbrush or a glow with a fading edge, not a speck. A hard-edged speck, whatever lies under it, is still dust. `DUST_SOFT_*` in `config.py`.
@@ -271,7 +273,7 @@ Method:
 
 Soft edges: the fringe of an anti-aliased or resized line is partial alpha below the line threshold and never forms a speck on its own; a soft mark is handled by step 4.
 
-Guards: don't flag anything within 6 px of a real line, since real line art has small intentional marks (eye highlights, eyelashes). The 12 px side limit keeps an isolated thin strand (a hair strand can be under 100 px in area) from being called dust. Tune on the synthetic clean cut until it produces zero dust flags. (The area limit was 12 px; it was raised to 100 because injected specks reach about 78 px.)
+Guards: don't flag anything within 12 px of a real line (6 px under 540 lines tall, and scaled with the frame height from 540 to 1080: item 5), since real line art has small intentional marks (eye highlights, eyelashes). The 12 px side limit keeps an isolated thin strand (a hair strand can be under 100 px in area) from being called dust. Tune on the synthetic clean cut until it produces zero dust flags. (The area limit was 12 px; it was raised to 100 because injected specks reach about 78 px.)
 
 ### 7.4 Line gap check (線切れ)
 
@@ -290,6 +292,8 @@ Guards: intentional open lines exist (hair strands, motion lines). Only flag whe
 6. **Blunt ends.** Measure each end's line width over its last 3 skeleton pixels against the width 6 to 12 pixels back (distance transform of the line mask). A ratio of 0.8 or more is blunt (a line cut cleanly: width kept right up to the end); less is tapering (a drawn tip). Two ends that are both blunt and collinear (each within 0.5 px of the line through the other) score 0.75: a display-level flag with no paint consequence, one line cut in two. Anything else, tapering ends or ends side by side, scores 0.4, below the display threshold. The 0.5 px limit comes from the evalset: injected gaps lie at 0 to 1 px, but the nearest look-alike in clean art, a strand edge cut by a tip opening, sits at 0.7. A looser limit finds more injected gaps and flags that clean cut. A cut with no paint layer for the drawing is judged on the line alone and keeps its confidence.
 
 7. **Soft bridge.** A candidate whose two ends are joined by line alpha that never drops below 40 along the straight line between them (`LINE_GAP_SOFT_MIN_ALPHA`) is a soft edge that fell under the 128 line threshold (anti-aliased or resized art), not a break, and is not reported (nor used by 7.2). A real break is clear (alpha 0) in its middle.
+
+Step 13 additions to 7.4 step 5 (paint consequence): (a) paint pixels of the palette's line colour are the line baked into a flattened paint layer, so they are left out of the disc and the ring (they are not a second paint value); (b) for a pair of facing stroke ends, a leak also needs different paint on the two sides of the line, read 4 px off the line at each end and in the middle; the same paint everywhere is a decorative stroke inside one region and a colour edge nearby is not a leak. (b) is not applied to a gap sealed between two enclosed areas.
 
 ### 7.5 Wrong layer check (レイヤー違い)
 
@@ -486,6 +490,18 @@ Done when: `tests/test_demo.py` passes (a fresh build equals the committed `demo
 **Step 11: DUST at 540p and 720p.**
 A clean cut made with the gradients and aa_lines presets raised 8 DUST flags at 0.85 at 960x540 and 1280x720 because the hair highlight, a painted region of 34 px at 540p and 73 px at 720p, was under the fixed 100 px paint-layer speck limit. The limit now scales with the frame height (7.3 step 5). Never flags more than before; a hard speck on the line layer (flat paint or over a gradient) and a small hard speck on the paint layer are still found at every size.
 Done when: `tests/test_dust_resolution.py` passes (zero DUST flags on clean cuts at 540p, 720p and 1080p with the gradients, aa_lines and resized presets; specks still found at all three), `evalset50_v8` recall is unchanged from before the change (same table), and the item is gone from KNOWN_LIMITS.md.
+
+**Step 12: scale test on cel-like data (PaintBucket-Character).**
+`animecheck from-pbc <character folder> --out DIR` (adapter `animecheck/io/adapters/pbc.py`) turns the dataset's `gt` frames, `line` frames and `colorbook.yml` into v0 cuts: the paint is `gt`, the line is the black ink only (the blue, green and red region guides are not finished line art), the palette is the colour book plus the dark line colours. The dataset is non-commercial test data, kept outside the repository, never committed.
+Done when: `tests/test_pbc.py` passes, and a run on 30 cuts (240 frames, 1024x1024) with every check, then the injected eval (3 errors per frame), is recorded in KNOWN_LIMITS.md (false alarms per check, recall and precision per code).
+
+**Step 13: fix false alarms on real cels.**
+Found on the OpenToonz and PaintBucket-Character cuts: DUST on fragments of broken thin lines and 1 to 3 px marks near line art; LINE_GAP read as a paint leak where the line colour is baked into the paint layer or where a decorative stroke sits near a colour edge; MISSED_PAINT on an opening that is the same on neighbouring drawings. The three rules are in 7.2, 7.3 and 7.4; each only lowers confidence or skips.
+Done when: `tests/test_real_cel_regressions.py` passes (hand-drawn tiny shapes, no real pixel), `evalset50_v8` is identical before and after (same table), and the before and after counts on the real cuts are in KNOWN_LIMITS.md. Zero flags at or above 0.6 on every real cel was NOT reached: see KNOWN_LIMITS.md for what is left.
+
+**Step 16: notes mode and live reload (developer only).**
+`animecheck serve --demo --notes` adds a floating 「メモ」 button: click it, click any element, type a note, save. A note stores the screen, the element's CSS selector and visible text, a PNG crop of that area (in `ui_notes/`, drawn in the browser from the page's own DOM, no library), the text and a timestamp, in `ui_notes.json` at the repo root (git-tracked: no studio data). Notes show as numbered pins and can be edited, deleted, marked done with a one-line reply. In notes mode the page reloads itself when any UI file changes. `animecheck notes` prints the open notes. The Mac app starts with `--notes`. Never on without the flag: no endpoint and no script exist otherwise.
+Done when: `tests/test_notes.py` passes (saving, editing, deleting, bad input refused, token required, page script only in notes mode, live-reload version changes with a UI file, the notes command, the Mac app flag).
 
 ---
 

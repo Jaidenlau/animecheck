@@ -175,7 +175,7 @@ def test_an_end_of_unknown_width_stays_low() -> None:
     assert gap_confidence(*_ends(None, 1.0), consequence=False) == 0.4
 
 
-@pytest.mark.parametrize("seed", [pytest.param(s, marks=pytest.mark.xfail(strict=True, reason="KNOWN_LIMITS.md: open strand tip on resized art")) for s in (1, 6)])
+@pytest.mark.parametrize("seed", [1, pytest.param(6, marks=pytest.mark.xfail(strict=True, reason="KNOWN_LIMITS.md: open strand tip on resized art"))])
 def test_resized_hair_strands_open_tip_is_not_a_line_gap(tmp_path, seed: int) -> None:  # type: ignore[no-untyped-def]
     from animecheck import config
     from animecheck.checks.runner import run_all

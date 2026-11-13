@@ -200,7 +200,33 @@ def _extent(paint: np.ndarray, value: tuple[int, ...], x: float, y: float, dx: f
     return limit
 
 
-def paint_consequence(paint: np.ndarray, a: tuple[float, float], b: tuple[float, float]) -> bool:
+def _separates_paints(paint: np.ndarray, a: tuple[float, float], b: tuple[float, float], baked: np.ndarray | None) -> bool:
+    """Does the line between ends ``a`` and ``b`` have different paint on its two sides? Looked at LINE_GAP_SIDE_PX off the line at
+    each end and in the middle. True when any of the three pairs differs; when no pair can be read (baked line, off the frame) the
+    answer is True, so an unreadable case keeps the earlier behaviour."""
+    h, w = paint.shape[:2]
+    dx, dy = b[0] - a[0], b[1] - a[1]
+    length = math.hypot(dx, dy)
+    if length == 0:
+        return True
+    nx, ny = -dy / length, dx / length
+    known = False
+    for px, py in (a, ((a[0] + b[0]) / 2, (a[1] + b[1]) / 2), b):
+        sides = []
+        for sign in (-1, 1):
+            x, y = int(round(px + sign * nx * config.LINE_GAP_SIDE_PX)), int(round(py + sign * ny * config.LINE_GAP_SIDE_PX))
+            if 0 <= x < w and 0 <= y < h and not (baked is not None and baked[y, x]):
+                sides.append(tuple(int(c) for c in paint[y, x]))
+        if len(sides) == 2:
+            known = True
+            if sides[0] != sides[1]:
+                return True
+    return not known
+
+
+def paint_consequence(
+    paint: np.ndarray, a: tuple[float, float], b: tuple[float, float], line_rgb: tuple[int, int, int] | None = None, require_separation: bool = False
+) -> bool:
     """SPEC 7.4 step 5: does the paint show the break between line ends ``a`` and ``b``?
 
     Looked at with a small disc at the middle of the gap and a ring beyond it.
@@ -210,6 +236,10 @@ def paint_consequence(paint: np.ndarray, a: tuple[float, float], b: tuple[float,
     A leak is paint, so a bare core (the background strip of a finger slit between two outlines) is not one.
     A leak happens in a real region: the core's paint must run at least ``LINE_GAP_REGION_MIN_PX`` across the line on one
     side. A hair-thin sliver of paint (a tapered tip, a strand between two outlines) has no boundary to leak across.
+    ``line_rgb`` is the palette's line colour: paint pixels of that colour are the line baked into a flattened paint layer, so they are
+    left out of every count (they are not a second paint value). ``require_separation`` (used for a pair of facing stroke ends, not for a
+    gap sealed between two enclosed areas, where two regions are the premise) adds: the paint on the two sides of the line must differ,
+    else the stroke is a decoration inside one region and a colour edge nearby is not a leak.
     """
     h, w = paint.shape[:2]
     dx, dy = b[0] - a[0], b[1] - a[1]
@@ -228,12 +258,21 @@ def paint_consequence(paint: np.ndarray, a: tuple[float, float], b: tuple[float,
     ring = (dist > length / 2 + config.LINE_GAP_RING_START_PX) & (dist <= length / 2 + config.LINE_GAP_RING_END_PX)
     if not disc.any() or not ring.any():
         return False
+    full_baked = None
+    if line_rgb is not None:
+        baked = (np.abs(win[..., :3].astype(int) - np.array(line_rgb)).max(axis=2) <= config.LINE_GAP_BAKED_LINE_TOL) & (win[..., 3] >= 128)
+        disc, ring = disc & ~baked, ring & ~baked
+        if not disc.any() or not ring.any():
+            return False
+        full_baked = (np.abs(paint[..., :3].astype(int) - np.array(line_rgb)).max(axis=2) <= config.LINE_GAP_BAKED_LINE_TOL) & (paint[..., 3] >= 128)
     disc_groups = _groups(win[disc])
     ring_groups = {k for k, n in _groups(win[ring]).items() if n >= config.LINE_GAP_RING_MIN_PX}
     if max(disc_groups.values()) / int(disc.sum()) >= config.LINE_GAP_DISC_UNIFORM and len(ring_groups) >= 2:
         core = max(disc_groups, key=lambda k: disc_groups[k])
         if core[3] < 128:
             return False  # one part's paint ran across, so the middle is paint; a bare strip between two outlines (a finger slit) is not
+        if require_separation and not _separates_paints(paint, a, b, full_baked):
+            return False  # the same paint on both sides of the line: a decoration inside one region, nothing leaked
         nx, ny = -dy / length, dx / length
         reach = max(_extent(paint, core, cx, cy, sign * nx, sign * ny, config.LINE_GAP_REGION_MIN_PX) for sign in (-1, 1))
         if reach >= config.LINE_GAP_REGION_MIN_PX:
@@ -271,7 +310,7 @@ class LineGapCheck(Check):
                     if pair is None:
                         conf = config.LINE_GAP_NO_CONSEQUENCE_CONFIDENCE
                     else:
-                        conf = gap_confidence(pair[0], pair[1], paint_consequence(paint, (pair[0].x, pair[0].y), (pair[1].x, pair[1].y)))
+                        conf = gap_confidence(pair[0], pair[1], paint_consequence(paint, (pair[0].x, pair[0].y), (pair[1].x, pair[1].y), cut.palette.line_color, conf == config.LINE_GAP_PAIR_CONFIDENCE))
                 flags.append(
                     Flag(
                         code="LINE_GAP", layer=layer, drawing=drawing, frames=frames, bbox=bbox,

@@ -301,6 +301,24 @@ def from_tga_cmd(
     typer.echo(f"Wrote {res.out}: {res.drawings} drawings, layers {','.join(res.layers)}, {res.frames} frames, {res.size[0]}x{res.size[1]}")
 
 
+@app.command("from-pbc")
+def from_pbc_cmd(
+    character: Annotated[Path, typer.Argument(help="One PaintBucket-Character folder (gt/, line/, colorbook.yml). Never modified.")],
+    out: Annotated[Path, typer.Option("--out", help="Folder that gets one cut per clip.")],
+    frames: Annotated[int, typer.Option("--frames", help="Consecutive frames per cut.")] = 8,
+    max_cuts: Annotated[Optional[int], typer.Option("--max-cuts", help="At most this many clips from the character.")] = None,
+) -> None:
+    """Convert a PaintBucket-Character folder (test data, non-commercial) into v0 cuts, one per clip of frames."""
+    from animecheck.io.adapters import pbc
+
+    try:
+        res = pbc.convert_character(character, out, frames_per_cut=frames, max_cuts=max_cuts)
+    except (pbc.PbcError, FileExistsError) as e:
+        typer.echo(str(e), err=True)
+        raise typer.Exit(1) from e
+    typer.echo(f"Wrote {len(res.cuts)} cuts ({res.frames} frames, {res.size[0]}x{res.size[1]}) to {out}")
+
+
 @app.command("fix")
 def fix_cmd(
     cut: Annotated[Path, typer.Argument(help="Cut folder to fix (never modified).")],
@@ -314,6 +332,22 @@ def fix_cmd(
         typer.echo(str(e), err=True)
         raise typer.Exit(1) from e
     typer.echo(f"{len(log.fixes)} fixes applied, {len(log.unfixed)} left as flags for a person. Wrote {out} (see fixes.json)")
+
+
+@app.command("notes")
+def notes_cmd(
+    all_: Annotated[bool, typer.Option("--all", help="Include notes already marked done.")] = False,
+    file: Annotated[Optional[Path], typer.Option("--file", help="Notes file; default ui_notes.json in the repo root.")] = None,
+) -> None:
+    """Print the open UI notes left in notes mode (ui_notes.json), one readable block each."""
+    from animecheck.web import notes as nm
+
+    store = nm.NoteStore(file or nm.NOTES_FILE)
+    try:
+        typer.echo(nm.format_notes(store.list(), include_done=all_))
+    except (ValueError, OSError) as e:
+        typer.echo(f"cannot read {store.path}: {e}", err=True)
+        raise typer.Exit(1) from e
 
 
 @app.command("undo-fix")
@@ -375,6 +409,7 @@ def serve_cmd(
     start: Annotated[Path, typer.Option("--start", help="Folder the picker opens in.")] = Path("."),
     open_browser: Annotated[bool, typer.Option("--open/--no-open", help="Open the page in your browser.")] = True,
     demo: Annotated[bool, typer.Option("--demo/--no-demo", help="Open the bundled demo (demo/ in the repo: a passing cut and a cut with one flag of each kind), in Japanese, the same every run.")] = False,
+    notes: Annotated[bool, typer.Option("--notes/--no-notes", help="Developer mode, never for studios: a メモ button to leave notes on any element (saved to ui_notes.json), and the page reloads itself when a UI file changes.")] = False,
     demo_cut: Annotated[Optional[Path], typer.Option("--demo-cut", help="Open straight into this cut, with no folder picker (for screen recordings).")] = None,
 ) -> None:
     """Start the local web UI. It listens on 127.0.0.1 only and never connects out."""
@@ -406,11 +441,11 @@ def serve_cmd(
     import webbrowser
 
     url = f"http://127.0.0.1:{port}/"
-    typer.echo(f"AnimeCheck web UI on {url} (this computer only). Press Ctrl+C to stop.")
+    typer.echo(f"AnimeCheck web UI on {url} (this computer only). Press Ctrl+C to stop." + (" Notes mode is ON (ui_notes.json)." if notes else ""))
     if open_browser:
         threading.Timer(0.8, webbrowser.open, [url]).start()
     try:
-        web = create_app(start_dir=start, demo=demo_cut, demo_alt=demo_alt)
+        web = create_app(start_dir=start, demo=demo_cut, demo_alt=demo_alt, notes=notes)
         server = uvicorn.Server(uvicorn.Config(web, host="127.0.0.1", port=port, log_level="warning"))
         if demo:  # a closed demo page ends the run (the Passato app has no other window to close)
             from animecheck.web.app import demo_closed

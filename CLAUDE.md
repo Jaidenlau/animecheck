@@ -22,3 +22,6 @@ Read SPEC.md before any task. It is the source of truth. If a task conflicts wit
 - Start each session by stating which Step of SPEC.md Section 12 we are on and listing the files you will touch.
 - Build one step at a time. Do not start the next step until the current one's "done when" passes.
 - When SPEC.md is wrong (a threshold, a format detail), say so and propose the change to SPEC.md first, then code.
+
+## UI notes
+- When asked to apply UI notes: read ui_notes.json, apply each note, mark each one done with a one-line reply of what changed, take before/after screenshots with playwright, and ask about any note that conflicts with SPEC.md.

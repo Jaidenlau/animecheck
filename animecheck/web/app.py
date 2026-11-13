@@ -8,6 +8,7 @@ checking reads a cut and never writes, and fixing writes a new sibling folder an
 
 from __future__ import annotations
 
+import importlib
 import os
 import secrets
 import base64
@@ -19,7 +20,7 @@ from pathlib import Path
 from typing import Literal
 
 from fastapi import Depends, FastAPI, Header, HTTPException, Request
-from fastapi.responses import HTMLResponse, JSONResponse
+from fastapi.responses import HTMLResponse, JSONResponse, Response
 from pydantic import BaseModel, Field
 
 from animecheck import applog, config
@@ -32,6 +33,10 @@ from animecheck.io.cut_folder import CutFormatError, load_cut
 from animecheck.report.html import render_html
 from animecheck.report.overlay import render_frame
 from animecheck.schemas import Code
+from animecheck.web import notes as notes_mod
+from animecheck.web import page as page_mod
+from animecheck.web.notes import NoteEdit, NoteError, NoteIn, NoteStore
+from animecheck.web.notes_ui import NOTES_SNIPPET
 from animecheck.web.page import PAGE
 
 ALLOWED_HOSTS = {"127.0.0.1", "localhost"}
@@ -153,10 +158,12 @@ def demo_closed(app: FastAPI, grace: float = CLOSE_GRACE_SECONDS) -> bool:
 
 
 def create_app(
-    token: str | None = None, start_dir: str | Path | None = None, demo: str | Path | None = None, demo_alt: str | Path | None = None
+    token: str | None = None, start_dir: str | Path | None = None, demo: str | Path | None = None, demo_alt: str | Path | None = None,
+    notes: bool = False, notes_path: str | Path | None = None, watch: list[Path] | None = None,
 ) -> FastAPI:
     app = FastAPI(title="AnimeCheck", docs_url=None, redoc_url=None, openapi_url=None)
     app.state.token = token or secrets.token_urlsafe(24)
+    app.state.notes = NoteStore(Path(notes_path) if notes_path else notes_mod.NOTES_FILE) if notes else None  # dev-only; see web/notes.py
     app.state.bye_at = None  # monotonic time the demo page said it was closing; a ping (reload) clears it. See ``demo_closed``
     start = Path(start_dir or os.getcwd()).expanduser().resolve()
     demo_path = str(Path(demo).expanduser().resolve()) if demo else ""  # --demo: open straight into this cut, no folder picker
@@ -185,7 +192,48 @@ def create_app(
     def index() -> str:
         demo_js = json.dumps(demo_path).replace("<", "\\u003c")  # a folder name must never be able to close the script tag
         alt_js = json.dumps(demo_alt_path).replace("<", "\\u003c")
-        return PAGE.replace("__TOKEN__", app.state.token).replace("__DEMO__", demo_js).replace("__DEMO_ALT__", alt_js)
+        page = PAGE
+        if app.state.notes is not None:  # notes mode: pick up edits to page.py without a restart, and add the notes script
+            importlib.reload(page_mod)
+            page = page_mod.PAGE.replace("</body>", NOTES_SNIPPET + "</body>")
+        return page.replace("__TOKEN__", app.state.token).replace("__DEMO__", demo_js).replace("__DEMO_ALT__", alt_js)
+
+    def notes_store() -> NoteStore:
+        if app.state.notes is None:
+            raise HTTPException(404, "notes mode is off (start with --notes)")
+        return app.state.notes
+
+    @app.get("/api/notes", dependencies=[Depends(need_token)])
+    def notes_list() -> dict:
+        return {"notes": [n.model_dump(mode="json") for n in notes_store().list()]}
+
+    @app.post("/api/notes", dependencies=[Depends(need_token)])
+    def notes_add(body: NoteIn) -> dict:
+        try:
+            return notes_store().add(body).model_dump(mode="json")
+        except NoteError as e:
+            raise HTTPException(400, str(e)) from e
+
+    @app.put("/api/notes/{nid}", dependencies=[Depends(need_token)])
+    def notes_edit(nid: int, body: NoteEdit) -> dict:
+        try:
+            return notes_store().update(nid, body).model_dump(mode="json")
+        except NoteError as e:
+            raise HTTPException(404, str(e)) from e
+
+    @app.delete("/api/notes/{nid}", dependencies=[Depends(need_token)])
+    def notes_delete(nid: int) -> Response:
+        try:
+            notes_store().delete(nid)
+        except NoteError as e:
+            raise HTTPException(404, str(e)) from e
+        return Response(status_code=204)
+
+    @app.get("/api/ui-version", dependencies=[Depends(need_token)])
+    def ui_version() -> dict:
+        """Live reload: changes when any UI file changes (notes mode only)."""
+        notes_store()
+        return {"version": notes_mod.ui_version(watch)}
 
     @app.post("/api/ping", dependencies=[Depends(need_token)])
     def ping() -> dict:
