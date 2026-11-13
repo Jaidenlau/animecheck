@@ -301,6 +301,27 @@ def from_tga_cmd(
     typer.echo(f"Wrote {res.out}: {res.drawings} drawings, layers {','.join(res.layers)}, {res.frames} frames, {res.size[0]}x{res.size[1]}")
 
 
+@app.command("from-tlv")
+def from_tlv_cmd(
+    src: Annotated[Path, typer.Argument(help="An OpenToonz level (.tlv). Its palette (.tpl) is read from the same place. Never modified.")],
+    out: Annotated[Path, typer.Option("--out", help="New cut folder (must not exist or be empty).")],
+    palette: Annotated[Optional[Path], typer.Option("--palette", help="The .tpl palette; default is the .tpl next to the TLV.")] = None,
+    layer: Annotated[str, typer.Option("--layer", help="Cel letter of the level.")] = "A",
+    fps: Annotated[int, typer.Option(help="Frames per second.")] = 24,
+) -> None:
+    """Convert an OpenToonz TLV (ink and paint style ids) and its TPL palette into a v0 cut folder, with the palette's real style names."""
+    from animecheck.io.adapters import tlv
+
+    try:
+        res = tlv.convert_tlv(src, out, palette=palette, layer=layer, fps=fps)
+    except tlv.TlvError as e:
+        typer.echo(str(e), err=True)
+        raise typer.Exit(1) from e
+    for n in res.notes:
+        typer.echo(f"  - {n}")
+    typer.echo(f"Wrote {res.out}: {res.drawings} drawings, layer {res.layers[0]}, {res.size[0]}x{res.size[1]}, colour model: {', '.join(res.parts) or 'none'}")
+
+
 @app.command("from-pbc")
 def from_pbc_cmd(
     character: Annotated[Path, typer.Argument(help="One PaintBucket-Character folder (gt/, line/, colorbook.yml). Never modified.")],

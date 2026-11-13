@@ -196,3 +196,55 @@ not stand out against its neighbours): the same limit as on the synthetic set, n
 - **Fix does not fill a missed patch on the demo art.** A missed patch is filled only at confidence 0.95 or more (a whole enclosed cell). The `cel` demo character's skin is one connected colour, so an unpainted patch inside it is reported at 0.75 and left for a person. The demo's Fix button removes the injected dust; the tour says that Fix repairs dust, and a missed cell only when it is certain.
 - **WRONG_LAYER only exists for cuts with a separate shadow layer.** The converted PaintBucket cuts keep shadows on the paint layer, so the check does not run on them. With a shadow layer made by moving the exact shadow-colour pixels, a clean real cut stays at zero flags; with an empty shadow layer and the converter's palette it raised WRONG_LAYER at 0.9 on every drawing (the palette's shadow colour was a colour that is really painted), which is why practice cut B was built the first way.
 - **Practice import is a test aid.** Ink colour decides the layer (white erases, dark is line, red / blue / green is trace, anything else is paint). A mark drawn in a colour near black counts as line; a drawing held for two frames takes the edits of both frames; edits to layers other than the first are not supported.
+
+## TLV: the OpenToonz sample's painted cels (Step 18; DWANGO, CC BY-NC 4.0, testing only, kept outside the repo)
+
+What now reads: `animecheck from-tlv <file.tlv> --out <cut>` (`io/adapters/tlv.py`, pure Python, no new dependency; the LZO1X unpacker is
+about 90 lines written from the public format). It reads TLV versions 13 to 15 and the `.tpl` palette next to it, maps ink ids to the
+**line** plane (the ink style's colour, alpha from the tone) and paint ids to the **paint** plane, and writes the palette's **real style
+names** (`body`, `clothes_dark`, `scarf`, ...) into `palette.json`: the first real 色指定 we have had. Checked against the sample's own TGAs:
+`A_converted.tlv` (1738x1100) flipped to top-down overlaps its TGA line art on 13,564 of 13,602 ink pixels (Toonz rasters run bottom to
+top; without the flip the overlap is 591). Decoding is fast (the whole level in well under a second).
+
+The sample's four levels (converted into `~/Desktop/passato-data/cuts_tlv/`, 6 drawings each):
+
+* `A_painted` (1237x807): **the real finished cel**, 12 paint styles. `A_colormodel`: frame 1 is the same painting and frames 2 to 6 are
+  unpainted line cels. `A_erased` and `A_converted`: unpainted line cels with blue and red colour-trace guide lines (no paint styles).
+* Colour-model facts from the TPL: 19 styles; the finished cel's ink uses **eight ink styles** (a black `solid_line` plus per-part coloured
+  lines: `mouth`, `tail_ear`, `eye`, `cheek`, `nose_hl`, `clothes_dark`, `clothes_back_d`), which is ordinary practice (coloured lines).
+  `palette.json` has one `line_color` (the most used ink), so the other line colours stay in the picture as they are. Shadows are just
+  more paint styles (`clothes_dark`), and Toonz has no shadow layer, so `shadow_on_paint_layer` is set and WRONG_LAYER does not run.
+  Three style names repeat in the palette (`color`, `_1 color`); a repeated name gets `#<id>` so the model stays unambiguous.
+
+Clean-cut test, flags at or above 0.6 (every check; 0.14 s per drawing on the painted cel, 0.26 to 0.45 on the line cels):
+
+| cut | drawings | flags >= 0.6 | which |
+|---|---|---|---|
+| `dwanko_painted` | 6 | **1** | LINE_GAP 1 (0.9, a 4x2 px gap at the sole of a foot outline); 5 more below 0.6 (MISSED_PAINT 2, LINE_GAP 3) |
+| `dwanko_colormodel` | 6 | 57 | TRACE_LEFT 44, MISSED_PAINT 13: frames 2 to 6 are unpainted line cels, so these are **correct** |
+| `dwanko_erased` | 6 | 67 | TRACE_LEFT 53, MISSED_PAINT 14: unpainted, **correct** |
+| `dwanko_converted` | 6 | 62 | TRACE_LEFT 53, MISSED_PAINT 9: unpainted, **correct** |
+
+So on the one finished real cel the rule "zero flags at or above 0.6" is **missed by one**: DUST, WRONG_COLOR, MISSED_PAINT, FLICKER,
+REGISTRATION and FRAME_ORDER raised nothing (the paint is exactly the palette's colours; nothing is dust). The worst five flags on it, with
+crops in `~/Desktop/passato-data/out_tlv/` (`worst1_*.png` ...): (1) the LINE_GAP above, a hand-drawn stroke that stops about 4 px short of
+the next one; the paint is closed there, so it is probably an open stroke end, not a mistake that matters (a likely false alarm, not
+confirmed by anyone who knows the cel); (2) and (3) MISSED_PAINT at 0.5, a white opening between the green trousers and the body: real
+background showing through, correctly kept below the display line; (4) and (5) LINE_GAP at 0.4, 3 to 4 px, below the line.
+
+Injected errors on `dwanko_painted` (3 per frame, 18 per seed, 5 seeds, 90 in all):
+
+| code | injected | found | recall | precision |
+|---|---|---|---|---|
+| WRONG_COLOR | 18 | 18 | 1.00 | 1.00 |
+| MISSED_PAINT | 17 | 14 | 0.82 | 1.00 |
+| DUST | 20 | 20 | 1.00 | 1.00 |
+| LINE_GAP | 18 | 5 | **0.28** | 1.00 |
+| TRACE_LEFT | 17 | 17 | 1.00 | 1.00 |
+
+Precision is baseline-aware (the one LINE_GAP the clean cut already raises is not counted again; as measured it would be 0.50 for LINE_GAP).
+LINE_GAP recall is low on a real cel with 3 to 4 px soft ink lines, the same weakness as on resized art. These are numbers for one character of
+six drawings, read as findings, not a score. No check was changed in this step.
+
+What is not covered: TLV versions below 13, frames with a letter suffix (`1a`), style types other than a plain colour (refused only when the
+style is used), and the TLV's own timing (a TLV has none, so the timesheet is one frame per drawing number).
