@@ -341,3 +341,31 @@ Closing the gap to 80% would need either transparent-region masks (SPEC 4: with 
 or a rule that lowers real-looking flags and also real injected ones, which the rules forbid. Cuts with a mask already pass (the production
 and synthetic sets). Camera dust that sits at one fixed pixel on every drawing is the one case the DUST recurrence rule could hide
 (real dust moves with nothing; the rule needs the twins to lie within 4% of each other, which includes an identical position).
+
+## LINE_GAP and REGISTRATION recall (Step 23): targets not met, and how close
+
+Targets: LINE_GAP recall 0.8 and REGISTRATION 0.6 on `evalset50_v8` and the production preset, with no new false alarm on a clean cut and no
+loosened precision rule. **Neither is met. No check was changed in this step**, because every route to the target loosens a rule that exists to
+keep real and synthetic clean cuts at zero flags. Measured (`evalset50_v8`, 50 broken cuts; production: 9 cuts, 18 errors each):
+
+| | evalset50_v8 | production |
+|---|---|---|
+| LINE_GAP recall | 52 of 111 = **0.47** | 10 of 18 = 0.56 |
+| REGISTRATION recall | 12 of 113 = **0.11** | 8 of 18 = 0.44 |
+
+**LINE_GAP.** Where the injected gap let paint leak through ("paint leaked through": the gap that matters to a cel) recall is **31 of 36 =
+0.86**; the 4 leaks that are missed are 3 to 9 px gaps in soft-line art. Where nothing leaks it is 21 of 75 = 0.28. A gap with no paint
+consequence is found by the detector (facing stroke ends) but held below the display line: 40 of the 111 injected gaps are detected at
+confidence under 0.6 and 19 are not detected at all (15 of those 19 are non-leaking gaps in anti-aliased art). Showing the 40 would give
+recall 0.83. It is not done because that detection is the one that fires on real cels as an **open stroke end** (10 flags on the PaintBucket
+and TLV cels, 2 to 11 px, the paint closed there), and the synthetic clean sets raise it too (3 low-confidence flags in 50 clean cuts: raising
+them would break the zero-flag rule). A broken line with no consequence and an artist's open stroke end are the same picture.
+
+**REGISTRATION.** Two limits, both by design. (1) **54% of the injected shifts cannot be judged**: the check (SPEC 7.8) judges only drawings
+with two neighbours on each side and needs five drawings, because a one-sided cubic cannot tell the shifted drawing from its neighbour; the
+first two, the last two and cuts of fewer than five drawings are out, and injection picks drawings uniformly. So 0.54 is the ceiling.
+(2) Among the judgeable ones recall is **12 of 61 = 20%**: the shift is estimated by phase correlation of the whole figure, and a figure with
+swinging arms and hair moves its parts independently, so a 3 to 12 px shift sits inside the 5 to 13 px noise of the estimate (clean cuts' own
+residuals reach that size). The explained-share (0.85) and the echo test stay as they are because they are what keeps clean art silent.
+What would raise it without a false alarm: a measurement that ignores the moving parts (registration pegs, or the background, which real
+cels have and these do not), not a change of threshold.
