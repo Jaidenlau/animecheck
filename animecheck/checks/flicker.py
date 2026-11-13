@@ -72,9 +72,12 @@ class FlickerCheck(Check):
                 paint, line = rg.load(cut, "paint", layer, d), rg.load(cut, "line", layer, d)
                 assert paint is not None
                 items = []
-                for region in rg.flat_regions(paint, line):
+                near = rg.line_margin(line) if line is not None else None
+                for region in rg.flat_regions(paint, line, near):
                     e, de = nearest(region.color)
                     if de < tol:
+                        if rg.is_edge_blend(paint, region, cut.palette.line_color, tol):
+                            continue  # a 1 to 3 px blend of the colours beside it (soft edge): not a part, so not judged
                         items.append((region, (e.part.name, e.kind)))
                 labelled.append(items)
             matches = [

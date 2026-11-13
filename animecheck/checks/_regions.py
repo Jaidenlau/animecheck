@@ -214,28 +214,54 @@ def on_blend(color: RGB, pairs: list[tuple[RGB, RGB, bool]], tol: float, include
     return False
 
 
-def smooth_share(paint_rgba: np.ndarray, region: Region, near: np.ndarray | None) -> tuple[int, float]:
-    """(touching paint pixels of another colour, share of them that differ from the region by a smooth step only).
-
-    A band of a gradient touches the next band, a step of ΔE ~1; a hard-edged patch touches colours that are ΔE 4 or more away.
-    Touching means the ring one pixel around the region, on opaque paint that is not within a line's margin.
-    """
+def touching_colours(paint_rgba: np.ndarray, region: Region, near: np.ndarray | None, reach: int = 1) -> tuple[np.ndarray, np.ndarray]:
+    """Colours of the paint touching a region (the ring ``reach`` pixels around it, opaque, outside the line margin when ``near``
+    is given), other than its own, and how many pixels of each: ((n, 3) uint8, (n,) counts)."""
     from animecheck import config
 
     h, w = paint_rgba.shape[:2]
     x, y, bw, bh = region.bbox
-    x0, y0, x1, y1 = max(x - 1, 0), max(y - 1, 0), min(x + bw + 1, w), min(y + bh + 1, h)
+    x0, y0, x1, y1 = max(x - reach, 0), max(y - reach, 0), min(x + bw + reach, w), min(y + bh + reach, h)
     mask = np.zeros((y1 - y0, x1 - x0), np.uint8)
     mask[y - y0 : y - y0 + bh, x - x0 : x - x0 + bw] = region.mask
-    ring = (cv2.dilate(mask, np.ones((3, 3), np.uint8)) > 0) & (mask == 0)
+    ring = (cv2.dilate(mask, np.ones((2 * reach + 1, 2 * reach + 1), np.uint8)) > 0) & (mask == 0)
     crop = paint_rgba[y0:y1, x0:x1]
     ring &= crop[..., 3] > config.PALETTE_ALPHA_MIN
     if near is not None:
         ring &= ~near[y0:y1, x0:x1]
     colours, counts = np.unique(crop[ring][:, :3], axis=0, return_counts=True)
     keep = ~np.all(colours == np.array(region.color), axis=1)
-    colours, counts = colours[keep], counts[keep]
+    return colours[keep], counts[keep]
+
+
+def smooth_share(paint_rgba: np.ndarray, region: Region, near: np.ndarray | None) -> tuple[int, float]:
+    """(touching paint pixels of another colour, share of them that differ from the region by a smooth step only).
+
+    A band of a gradient touches the next band, a step of ΔE ~1; a hard-edged patch touches colours that are ΔE 4 or more away.
+    """
+    from animecheck import config
+
+    colours, counts = touching_colours(paint_rgba, region, near)
     if len(colours) == 0:
         return 0, 0.0
     de = delta_e_matrix([region.color], [tuple(int(v) for v in c) for c in colours])[0]
     return int(counts.sum()), float(counts[de <= config.PALETTE_RAMP_STEP_DE].sum() / counts.sum())
+
+
+def is_edge_blend(paint_rgba: np.ndarray, region: Region, line_color: RGB, tol: float) -> bool:
+    """A 1 to 3 px band between two colours whose colour is the blend of them: the soft edge of an anti-aliased or resized cel.
+
+    The band is thin (``PALETTE_EDGE_BAND_MAX_PX``), and its colour lies on the straight blend between two colours within that
+    many pixels of it (the line margin does not hide them: beside a line the band is the soft edge, and the colour it blends into
+    may lie on the far side of the line), or between one such colour and the line colour. Within 1.5 tolerances of the blend.
+    """
+    from animecheck import config
+
+    if min(region.bbox[2], region.bbox[3]) > config.PALETTE_EDGE_BAND_MAX_PX:
+        return False
+    colours, counts = touching_colours(paint_rgba, region, None, config.PALETTE_EDGE_BAND_MAX_PX)
+    ends = [tuple(int(v) for v in c) for c, n in zip(colours, counts) if n >= config.PALETTE_EDGE_MIN_TOUCH_PX]
+    if not ends:
+        return False
+    pairs = [(a, b, False) for i, a in enumerate(ends) for b in ends[i + 1 :]] + [(a, line_color, False) for a in ends]
+    return on_blend(region.color, pairs, tol * config.PALETTE_EDGE_BLEND_FACTOR)

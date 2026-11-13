@@ -25,6 +25,11 @@ built, so a clean hard cut still has no errors by construction and must still pr
                     outside the outline. ``GenerateParams.declare_gradients`` (default on) writes the blended pairs to palette.json
                     as ``gradients``; off, a check has to recognise the ramps by their shape.
 
+* ``aa_lines``     (opt-in, not part of ``hard``) anti-aliased line art: line edges fade over 3 px instead of 1, the paint under that soft
+                    edge carries the blend of line colour into paint colour, and the paint's outer edge is soft too;
+* ``resized``      (opt-in, not part of ``hard``) the finished cut (line, paint, shadow, masks) scaled to 0.75x and back up with bilinear
+                    filtering, so every edge between two colours has a 1 to 2 px blend band.
+
 ``hard`` switches on hair_strands, finger_slits, line_mix, close_colors, mixed_holds and overlap_abc.
 Random choices for the presets come from their own generators, so a cut without presets is
 byte-for-byte what it was before presets existed.
@@ -65,12 +70,14 @@ LABELS_C: dict[int, str] = {1: "scarf"}
 LABELS_COLLAR = 6  # extra region on layer A under close_colors
 
 PRESETS: tuple[str, ...] = (
-    "hair_strands", "finger_slits", "thin_lines", "thick_lines", "line_mix", "close_colors", "mixed_holds", "overlap_abc", "gradients",
+    "hair_strands", "finger_slits", "thin_lines", "thick_lines", "line_mix", "close_colors", "mixed_holds", "overlap_abc", "gradients", "aa_lines", "resized",
 )
 HARD_PRESETS: tuple[str, ...] = (
     "hair_strands", "finger_slits", "line_mix", "close_colors", "mixed_holds", "overlap_abc",
 )
 THIN_PX, THICK_PX = 1, 6
+AA_SOFT_PX = 3.0  # aa_lines: line edges ramp over this many px (the plain art has a 1 px fringe)
+RESIZE_SCALE = 0.75  # resized: the cut is scaled by this and back up
 CLOSE_COLOR_DE = 3.0  # collar vs shirt, CIEDE2000
 POCKET_MIN_PX = 20  # enclosed background smaller than this is not worth a mask entry
 POCKET_GROW_PX = 2
@@ -401,23 +408,27 @@ def _one_sided(labels: np.ndarray, outer: bool | None) -> np.ndarray:
     return core
 
 
-def _alpha(core: np.ndarray, line_width: int) -> np.ndarray:
+def _alpha(core: np.ndarray, line_width: int, soft: float = 1.0) -> np.ndarray:
+    """Line alpha from the distance to the core. The edge ramps from opaque to clear over ``soft`` px around the same edge
+    position as before; 1.0 is the original one-pixel fringe (and gives exactly the old values)."""
     src = np.where(core, 0, 255).astype(np.uint8)
     dist = cv2.distanceTransform(src, cv2.DIST_L2, 5)
     half = line_width / 2 if line_width >= 3 else (line_width + 1) / 2  # 1 px: exactly the core pixels
-    return np.round(np.clip(half - dist, 0, 1) * 255).astype(np.uint8)
+    if soft == 1.0:
+        return np.round(np.clip(half - dist, 0, 1) * 255).astype(np.uint8)
+    return np.round(np.clip((half - 0.5 + soft / 2 - dist) / soft, 0, 1) * 255).astype(np.uint8)
 
 
-def _line_alpha(labels: np.ndarray, line_width: int, mix: bool = False) -> np.ndarray:
+def _line_alpha(labels: np.ndarray, line_width: int, mix: bool = False, soft: float = 1.0) -> np.ndarray:
     """Anti-aliased line art along every region boundary, ``line_width`` px wide.
 
     1 px lines are the single pixel row/column on one side of the boundary (diagonals come out 8-connected,
     as pencil lines do). ``mix``: 6 px along the outer contour, 1 px between painted regions.
     """
     if mix:
-        return np.maximum(_alpha(_boundary(labels, True), THICK_PX), _alpha(_one_sided(labels, False), THIN_PX))
+        return np.maximum(_alpha(_boundary(labels, True), THICK_PX, soft), _alpha(_one_sided(labels, False), THIN_PX, soft))
     core = _boundary(labels, None) if line_width >= 3 else _one_sided(labels, None)
-    return _alpha(core, line_width)
+    return _alpha(core, line_width, soft)
 
 
 def _clear_of(pts: list[tuple[float, float]], others: list[list[tuple[float, float]]], gap: float) -> bool:
@@ -425,7 +436,7 @@ def _clear_of(pts: list[tuple[float, float]], others: list[list[tuple[float, flo
     return all(math.hypot(x - a, y - b) >= gap for o in others for a, b in o for x, y in pts)
 
 
-def _tip_unders(extras: _Extras, width: int, mix: bool) -> list[np.ndarray]:
+def _tip_unders(extras: _Extras, width: int, mix: bool, soft: float = 1.0) -> list[np.ndarray]:
     """For each strand tip, the line layer with only that strand missing: the base art plus every other strand."""
     assert extras.base is not None
     unders = []
@@ -434,7 +445,7 @@ def _tip_unders(extras: _Extras, width: int, mix: bool) -> list[np.ndarray]:
         for j, solo in enumerate(extras.solos):
             if j != i:
                 labels[solo] = LABEL_HAIR
-        unders.append(_line_alpha(_clean_labels(labels), width, mix=mix))
+        unders.append(_line_alpha(_clean_labels(labels), width, mix=mix, soft=soft))
     return unders
 
 
@@ -559,6 +570,29 @@ def _paint_gradients(paint: np.ndarray, labels: np.ndarray, palette: Palette, k:
     paint[..., 3][free] = np.rint(255 * soft[free]).astype(np.uint8)
 
 
+def _soften_paint_edges(paint: np.ndarray, line_alpha: np.ndarray, line_rgb: np.ndarray) -> None:
+    """``aa_lines``, in place: where the line's soft edge lies over paint, the paint pixel carries that blend of line colour into
+    paint colour. The line's solid core and everything away from a line stay flat palette colours. The paint's own outer edge
+    fades out over about a pixel instead of ending hard."""
+    edge = (line_alpha > 0) & (line_alpha < 255) & (paint[..., 3] > 0)
+    a = line_alpha[edge, None].astype(np.float64) / 255.0
+    paint[..., :3][edge] = np.rint(paint[..., :3][edge] * (1 - a) + line_rgb * a).astype(np.uint8)
+    soft = cv2.GaussianBlur((paint[..., 3] > 0).astype(np.float32), (0, 0), 0.8)
+    paint[..., 3] = np.where(paint[..., 3] > 0, np.rint(255 * np.clip(soft * 1.25, 0, 1)), 0).astype(np.uint8)
+
+
+def _resize_back(path: Path, scale: float) -> None:
+    """``resized``: one image scaled by ``scale`` and back up to its size, both with bilinear filtering."""
+    with Image.open(path) as im:
+        im.load()
+        size, mode = im.size, im.mode
+        small = im.resize((max(round(size[0] * scale), 1), max(round(size[1] * scale), 1)), Image.Resampling.BILINEAR)
+        back = small.resize(size, Image.Resampling.BILINEAR)
+    if mode == "L":  # a transparent-region mask stays a mask: no grey edge
+        back = back.point(lambda v: 255 if v > 127 else 0)
+    back.save(path, compress_level=3)
+
+
 def _save(rgba: np.ndarray, path: Path) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
     Image.fromarray(rgba, "RGBA").save(path, compress_level=3)
@@ -637,9 +671,10 @@ def generate_cut(out_dir: str | Path, params: GenerateParams | None = None) -> P
                 raw = _scarf_labels(p, geo, i, count)
             labels = _clean_labels(raw)
 
-            alpha = _line_alpha(labels, width, mix="line_mix" in features)
+            soft = AA_SOFT_PX if "aa_lines" in features else 1.0
+            alpha = _line_alpha(labels, width, mix="line_mix" in features, soft=soft)
             if extras.tips and extras.base is not None:
-                _open_tips(alpha, _tip_unders(extras, width, "line_mix" in features), extras.tips, 6 * k + width)
+                _open_tips(alpha, _tip_unders(extras, width, "line_mix" in features, soft), extras.tips, 6 * k + width)
             _draw_strokes(alpha, extras.strokes, width)
             line = np.zeros((*labels.shape, 4), np.uint8)
             line[..., :3] = line_rgb
@@ -654,6 +689,8 @@ def generate_cut(out_dir: str | Path, params: GenerateParams | None = None) -> P
             paint = _colorize(labels, normal_lut)
             if layer == "A" and "gradients" in features:
                 _paint_gradients(paint, labels, palette, k)
+            if "aa_lines" in features:
+                _soften_paint_edges(paint, alpha, line_rgb)
             shadow = _colorize(_shadow_labels(labels, label_parts, shift), shadow_lut)
             if p.shadow_layer:
                 _save(shadow, out / "shadow" / name)
@@ -685,6 +722,10 @@ def generate_cut(out_dir: str | Path, params: GenerateParams | None = None) -> P
         w.writerow(["frame", *layers])
         for fr in range(frames):
             w.writerow([fr + 1, *[column[layer][fr] for layer in layers]])
+    if "resized" in features:
+        for plane in ("line", "paint", "shadow", "transparent"):
+            for path in sorted((out / plane).glob("*.png")) if (out / plane).is_dir() else []:
+                _resize_back(path, RESIZE_SCALE)
     write_truth(Truth(cut_id=p.cut_id, errors=[]), out / "truth.json")
     return out
 

@@ -71,6 +71,24 @@ def _blobs(region: np.ndarray, enclosed: rg.Enclosed, covered: np.ndarray) -> li
     return out
 
 
+def _is_soft_sliver(blob: Blob, line_rgba: np.ndarray) -> bool:
+    """A thin unpainted sliver whose surrounding line edge is soft: the gap between two strokes that anti-aliased or resized art
+    has closed at its ends (plain art leaves it open to the background). Plain, hard-edged art never matches."""
+    x, y, w, h = blob.bbox
+    pad = config.MISSED_SOFT_RING_PX
+    x0, y0 = max(x - pad, 0), max(y - pad, 0)
+    mask = blob.mask[y0 : y + h + pad, x0 : x + w + pad]
+    if cv2.distanceTransform(mask.astype(np.uint8), cv2.DIST_L2, 3).max() > config.MISSED_SOFT_SLIVER_MAX_HALF_WIDTH_PX:
+        return False
+    k = 2 * pad + 1
+    ring = cv2.dilate(mask.astype(np.uint8), np.ones((k, k), np.uint8)).astype(bool) & ~mask
+    alpha = line_rgba[y0 : y + h + pad, x0 : x + w + pad, 3][ring]
+    present = alpha > config.DUST_SOFT_MIN_ALPHA
+    # plain art's one pixel fringe is a single plateau (128); soft art has a ramp of other values
+    ramp = present & (alpha < config.DUST_SOFT_EDGE_MAX_ALPHA) & (np.abs(alpha.astype(int) - 128) > config.MISSED_SOFT_PLATEAU_PX)
+    return int(present.sum()) > 0 and int(ramp.sum()) >= config.MISSED_SOFT_RAMP_SHARE * int(present.sum())
+
+
 def find_blobs(line_rgba: np.ndarray, covered: np.ndarray) -> list[Blob]:
     """SPEC 7.2: unpainted blobs of at least 30 px inside enclosed areas.
 
@@ -81,7 +99,7 @@ def find_blobs(line_rgba: np.ndarray, covered: np.ndarray) -> list[Blob]:
     """
     strict = rg.enclosed_areas(line_rgba, close_px=0)
     sure = np.isin(strict.labels, strict.ids)
-    blobs = [b for b, _ in _blobs(sure, strict, covered)]
+    blobs = [b for b, _ in _blobs(sure, strict, covered) if not _is_soft_sliver(b, line_rgba)]
 
     closed = rg.enclosed_areas(line_rgba)
     sealed_only = np.isin(closed.labels, closed.ids) & ~sure

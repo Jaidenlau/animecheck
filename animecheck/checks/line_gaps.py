@@ -145,6 +145,9 @@ def analyse(line: np.ndarray) -> tuple[list[tuple[tuple[int, int, int, int], flo
     ends = _endpoints(skeletonize(mask), cv2.distanceTransform(mask.astype(np.uint8), cv2.DIST_L2, 3))
     found = LineGapCheck._facing_pairs(ends)
     found += [b for b in LineGapCheck._sealed(line, mask, ends) if not any(_overlaps(b[0], f[0]) for f in found)]
+    # A soft edge is not a break: where faint line alpha runs the whole way between the two ends (anti-aliased or resized art whose
+    # edge fell under the line threshold) nothing is reported, here or for 7.2, which trusts this detector.
+    found = [g for g in found if (pair := _gap_ends(ends, g[0])) is None or not _soft_bridge(line[..., 3], pair[0], pair[1])]
     return found, ends
 
 
@@ -237,6 +240,18 @@ def paint_consequence(paint: np.ndarray, a: tuple[float, float], b: tuple[float,
             return True
     unpainted = lambda m: float((win[m][:, 3] < 128).mean())  # noqa: E731
     return unpainted(disc) >= config.LINE_GAP_HOLE_DISC_SHARE and unpainted(ring) <= config.LINE_GAP_HOLE_RING_SHARE
+
+
+def _soft_bridge(alpha: np.ndarray, a: _End, b: _End) -> bool:
+    """True when faint line alpha runs the whole way between two stroke ends: the line is only soft there (anti-aliased or
+    resized art whose edge fell under the line threshold), not broken. A real break is clear: alpha 0 in its middle."""
+    n = int(max(abs(b.x - a.x), abs(b.y - a.y)))
+    if n < 2:
+        return False
+    near = cv2.dilate(alpha, np.ones((config.LINE_GAP_SOFT_DILATE_PX,) * 2, np.uint8))  # the bridge is a straight line between two skeleton points, the stroke may bend by a pixel
+    xs = np.rint(np.linspace(a.x, b.x, n + 1)[1:-1]).astype(int)
+    ys = np.rint(np.linspace(a.y, b.y, n + 1)[1:-1]).astype(int)
+    return bool(near[ys, xs].min() >= config.LINE_GAP_SOFT_MIN_ALPHA)
 
 
 class LineGapCheck(Check):

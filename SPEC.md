@@ -173,6 +173,8 @@ We need realistic test data tonight without waiting for a studio. `animecheck ge
 
 **Gradients and airbrush (opt-in).** The preset `gradients` (not part of `hard`, so every existing evalset is unchanged) paints smooth blends between two palette colours on layer A: a linear gradient across the shirt, a radial one on the head, airbrush spots (soft blush on the arms, a glow on the hair) and a small soft glow outside the outline. Region edges stay hard. With `declare_gradients` on (default) the blended pairs are written to `palette.json` as `gradients`; off, the checks must recognise the ramps by their shape. A clean cut with this preset must still produce zero flags at or above 0.6 from every check.
 
+**Smoothed edges (opt-in).** Two more presets, also outside `hard`: `aa_lines` (line edges fade over 3 px instead of 1; the paint under that soft edge carries the blend of line colour into paint colour; the paint's outer edge is soft) and `resized` (the finished cut, every plane and mask, scaled to 0.75x and back with bilinear filtering, so every edge between two colours has a 1 to 2 px blend band). Both must produce zero flags at or above 0.6 on a clean cut, like every other preset.
+
 Use Pillow's ImageDraw for shapes. Draw lines on their own transparent image; draw fills on another. Keep fills strictly inside lines by drawing fills first with the line shape eroded by half the line width, so clean cuts have no missed paint by construction.
 
 **Done when:** `animecheck check` on a clean generated cut produces zero flags at or above the 0.6 display threshold (`REPORT_MIN_CONFIDENCE`). Flags below it (such as the 0.5 transparent-or-missed question of 7.2 and the 0.4 gaps of 7.4) are allowed on clean art and counted separately. This is the most important test in the project. If clean data produces flags, the thresholds are wrong, and inspectors will hate the tool.
@@ -236,6 +238,8 @@ False alarm guards: ignore regions under 20 px (that's dust's job), ignore pixel
 
 **Gradients and airbrush.** Smooth blends are not wrong colours. A region that fails step 4 is skipped when both hold: (a) its colour lies on the straight blend between two palette colours, strictly between the ends, within one tolerance of the blend for any pair of palette colours, within 1.5 tolerances for a pair declared in `gradients`; and (b) it is a smooth band: of the paint it touches (opaque, outside the line margin) that has another colour, at least half differs from it by ΔE 2.5 or less, and at least 4 px touch. A hard-edged flat colour fails (b) (its neighbours are ΔE 4 or more away, or it touches no paint at all) and is flagged as before; so is a blend towards a colour that is not in the palette (fails a); so is a hard patch inside a gradient, while the gradient bands around it stay unflagged because most of what they touch is still smooth. Thresholds: `PALETTE_RAMP_*` in `config.py`.
 
+**Soft edges.** Anti-aliased lines and resized cels leave a band 1 to 3 px wide where a line's colour, or a neighbouring paint's colour, blends into the paint. A region that fails step 4 is also skipped when it is at most 3 px wide (`PALETTE_EDGE_BAND_MAX_PX`) and its colour lies within 1.5 tolerances of the straight blend between two colours found within 3 px of it (the line margin does not hide them: the colour it blends into may lie across the line), or between one such colour and `line_color`. A flat region wider than 3 px, or any colour off every blend, is flagged as before. 7.8 does not judge such a band either (it is not a part).
+
 ### 7.2 Missed paint check (塗り残し)
 
 Goal: find enclosed areas inside the lines that have no paint.
@@ -250,6 +254,8 @@ Method:
 
 False alarm guards: skip areas the palette marks as intentionally unpainted (future: `"transparent_parts"` in cut.json, e.g., glass). Skip blobs smaller than 30 px after erosion. A narrow slit with no line break is never flagged.
 
+**Soft edges.** On anti-aliased or resized art two strokes that nearly meet can have their soft edges grow together, closing a thin gap of background that plain art leaves open. An area enclosed with no closing (a) whose unpainted blob is a thin sliver (no point further than 3 px from the blob's edge, `MISSED_SOFT_SLIVER_MAX_HALF_WIDTH_PX`) and whose surrounding line edge is a ramp (at least 40% of the line pixels within 2 px have alpha other than a plain fringe's 128 ±16 and below 240) is not reported. Plain, hard-edged art never has that ramp, so a thin real sliver there is flagged as before. A wider blob is flagged on soft art too.
+
 ### 7.3 Dust check (ゴミ)
 
 Goal: stray specks that shouldn't be there.
@@ -260,6 +266,8 @@ Method:
 2. On the paint layer: opaque components with area under 100 px and no side longer than 12 px that are not inside any enclosed area from 7.2. Confidence 0.85.
 3. Severity medium.
 4. Soft marks are not dust: a speck whose pixels (looked at 4 px around it, alpha above 16) are mostly partly transparent (alpha below 240, at least half of them) is airbrush or a glow with a fading edge, not a speck. A hard-edged speck, whatever lies under it, is still dust. `DUST_SOFT_*` in `config.py`.
+
+Soft edges: the fringe of an anti-aliased or resized line is partial alpha below the line threshold and never forms a speck on its own; a soft mark is handled by step 4.
 
 Guards: don't flag anything within 6 px of a real line, since real line art has small intentional marks (eye highlights, eyelashes). The 12 px side limit keeps an isolated thin strand (a hair strand can be under 100 px in area) from being called dust. Tune on the synthetic clean cut until it produces zero dust flags. (The area limit was 12 px; it was raised to 100 because injected specks reach about 78 px.)
 
@@ -278,6 +286,8 @@ Guards: intentional open lines exist (hair strands, motion lines). Only flag whe
 
 5. **Paint consequence.** A tapered hair tip that stops 3 to 7 px short of a body line is normal drawing, and a break only matters when the paint shows it. Look at the paint layer around the gap, with a small disc (1.5 px radius) at the middle of the two stroke ends and a ring from 2 to 7 px beyond half the gap size. The gap scores 0.9 when the paint has a consequence: (a) paint leaks: the ring holds two or more different paint values (5 px or more each, transparent counts as one) while the disc holds just one, and that value runs at least 12 px across the line on one side (a leak happens in a real region, not in a hair-thin sliver of paint); or (b) an unpainted region results: at least 30% of the disc is unpainted while at most 10% of the ring is. A gap whose paint is correct on both sides is judged by its ends (step 6).
 6. **Blunt ends.** Measure each end's line width over its last 3 skeleton pixels against the width 6 to 12 pixels back (distance transform of the line mask). A ratio of 0.8 or more is blunt (a line cut cleanly: width kept right up to the end); less is tapering (a drawn tip). Two ends that are both blunt and collinear (each within 0.5 px of the line through the other) score 0.75: a display-level flag with no paint consequence, one line cut in two. Anything else, tapering ends or ends side by side, scores 0.4, below the display threshold. The 0.5 px limit comes from the evalset: injected gaps lie at 0 to 1 px, but the nearest look-alike in clean art, a strand edge cut by a tip opening, sits at 0.7. A looser limit finds more injected gaps and flags that clean cut. A cut with no paint layer for the drawing is judged on the line alone and keeps its confidence.
+
+7. **Soft bridge.** A candidate whose two ends are joined by line alpha that never drops below 40 along the straight line between them (`LINE_GAP_SOFT_MIN_ALPHA`) is a soft edge that fell under the 128 line threshold (anti-aliased or resized art), not a break, and is not reported (nor used by 7.2). A real break is clear (alpha 0) in its middle.
 
 ### 7.5 Wrong layer check (レイヤー違い)
 

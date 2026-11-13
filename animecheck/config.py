@@ -121,6 +121,9 @@ PALETTE_RAMP_SMOOTH_SHARE: float = 0.5  # share of a region's touching paint tha
 PALETTE_RAMP_MIN_CONTACT_PX: int = 4  # a region needs this much touching paint of another colour before it can be a ramp band
 PALETTE_RAMP_DECLARED_FACTOR: float = 1.5  # a declared gradient pair allows this many tolerances off the straight blend, an undeclared ramp one
 PALETTE_RAMP_END_MARGIN: float = 0.02  # blend positions this close to either end are the end colour, not a blend
+PALETTE_EDGE_BAND_MAX_PX: int = 3  # a blend band at a soft edge (anti-aliased or resized art) is at most this wide
+PALETTE_EDGE_MIN_TOUCH_PX: int = 3  # a colour must touch the band by this many pixels to be one of the two it blends
+PALETTE_EDGE_BLEND_FACTOR: float = 1.5  # how many tolerances off the straight blend of the two colours a band may be
 PALETTE_NEAR_MAX_DELTA_E: float = 6.0
 PALETTE_NEAR_CONFIDENCE: float = 0.7
 PALETTE_FAR_CONFIDENCE: float = 0.95
@@ -136,6 +139,10 @@ MISSED_ERODE_PX: int = 1
 MISSED_PAINTED_ALPHA_MIN: int = 128
 # (a) areas enclosed with no closing: 0.95 when the blob is the whole area, 0.75 when it is part of one.
 # Keep 0.75 below FIX_FILL_MIN_CONFIDENCE: section 8.2 must never auto-fill a hole inside a painted area.
+MISSED_SOFT_SLIVER_MAX_HALF_WIDTH_PX: float = 3.0  # an unpainted sliver no wider than 2 x this, between soft line edges, is a closed-up gap between strokes
+MISSED_SOFT_RING_PX: int = 2  # how far around the sliver the line edge is read
+MISSED_SOFT_PLATEAU_PX: int = 16  # alpha within this of 128 is plain art's one pixel fringe, not a ramp
+MISSED_SOFT_RAMP_SHARE: float = 0.4  # share of the line pixels around the sliver that must lie on a ramp
 MISSED_FULL_CONFIDENCE: float = 0.95
 # SPEC 7.2 step 5, without a transparent-region mask: judge an unpainted pocket by the parts that border it.
 MISSED_POCKET_CONFIDENCE: float = 0.5  # two or more different parts: likely a background opening, below the display threshold
@@ -160,6 +167,8 @@ DUST_REAL_LINE_MIN_PX: int = 100  # components above this are real line art
 DUST_LINE_MARGIN_PX: float = 6.0  # real art has small marks (eyelashes); keep clear of it
 DUST_LINE_CONFIDENCE: float = 0.9
 DUST_PAINT_CONFIDENCE: float = 0.85
+LINE_GAP_SOFT_MIN_ALPHA: int = 40  # a "gap" whose faint line alpha never drops below this along the bridge is a soft edge, not a break (nothing is reported)
+LINE_GAP_SOFT_DILATE_PX: int = 1  # alpha is read as the largest in a window of this size (1: exactly along the bridge; 3 also hid real 3 px gaps)
 DUST_PAINT_ALPHA_MIN: int = 250
 DUST_SOFT_PAD_PX: int = 4  # a speck's alpha is looked at this far around it (less than DUST_LINE_MARGIN_PX, so never real line art)
 DUST_SOFT_MIN_ALPHA: int = 16  # below this a pixel is not part of the mark

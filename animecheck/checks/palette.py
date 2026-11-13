@@ -42,6 +42,8 @@ class PaletteCheck(Check):
                     # A band of a gradient or airbrush (グラデーション, ブラシ) is not a wrong colour: its colour lies on the blend
                     # between two palette colours and it changes only by small steps into the paint beside it. A hard-edged flat
                     # colour has no such neighbours, so it is still flagged.
+                    if rg.is_edge_blend(image, region, pal.line_color, tol):
+                        continue  # the soft edge between two colours (anti-aliased or resized): a blend of them, 1 to 3 px wide
                     if region.color not in on_ramp:
                         on_ramp[region.color] = rg.on_blend(region.color, pairs, tol)
                     if on_ramp[region.color]:
