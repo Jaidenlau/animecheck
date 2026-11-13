@@ -1,0 +1,22 @@
+#!/bin/sh
+# AnimeCheck pre-commit hook: private and heavy data can never be committed.
+# Blocks any staged (added, copied, modified, renamed) file that is
+#   * under realframes/, realframes_out/ or synthetic/, or
+#   * a .psd, .tga, .tif, .tiff or .mp4 file outside tests/fixtures/.
+# Installed by scripts/install_hooks.py.
+staged=$(git -c core.quotepath=off diff --cached --name-only --diff-filter=ACMR)
+[ -z "$staged" ] && exit 0
+
+blocked=$(
+    printf '%s\n' "$staged" | grep -E '^(realframes|realframes_out|synthetic)/'
+    printf '%s\n' "$staged" | grep -i -E '\.(psd|tga|tif|tiff|mp4)$' | grep -v '^tests/fixtures/'
+)
+blocked=$(printf '%s\n' "$blocked" | sed '/^$/d' | sort -u)
+if [ -n "$blocked" ]; then
+    echo "pre-commit: commit blocked. These staged files must never be committed:" >&2
+    printf '%s\n' "$blocked" | sed 's/^/  /' >&2
+    echo "  (realframes/, realframes_out/, synthetic/ and .psd/.tga/.tif/.mp4 outside tests/fixtures/ are private or heavy data.)" >&2
+    echo "  Unstage them with: git restore --staged <file>" >&2
+    exit 1
+fi
+exit 0

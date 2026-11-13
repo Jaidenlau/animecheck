@@ -173,3 +173,15 @@ def test_blunt_ends_side_by_side_instead_of_in_line_stay_low() -> None:
 
 def test_an_end_of_unknown_width_stays_low() -> None:
     assert gap_confidence(*_ends(None, 1.0), consequence=False) == 0.4
+
+
+@pytest.mark.parametrize("seed", [pytest.param(s, marks=pytest.mark.xfail(strict=True, reason="KNOWN_LIMITS.md: open strand tip on resized art")) for s in (1, 6)])
+def test_resized_hair_strands_open_tip_is_not_a_line_gap(tmp_path, seed: int) -> None:  # type: ignore[no-untyped-def]
+    from animecheck import config
+    from animecheck.checks.runner import run_all
+    from animecheck.io.cut_folder import load_cut
+    from animecheck.synthetic.generate import GenerateParams, generate_cut
+
+    out = generate_cut(tmp_path / "c", GenerateParams(seed=seed, width=1280, height=720, drawings=4, presets=["resized", "close_colors", "hair_strands"]))
+    flags = [f for f in run_all(load_cut(out)).flags if f.confidence >= config.REPORT_MIN_CONFIDENCE]
+    assert flags == [], [(f.code, f.drawing, f.bbox, f.confidence) for f in flags]

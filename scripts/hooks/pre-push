@@ -1,0 +1,30 @@
+#!/bin/sh
+# AnimeCheck pre-push hook: clear __pycache__, run the whole test suite, block the push if any test fails.
+# Installed by scripts/install_hooks.py. Set ANIMECHECK_PYTHON to use a particular Python.
+root=$(git rev-parse --show-toplevel) || exit 1
+cd "$root" || exit 1
+
+if [ -n "$ANIMECHECK_PYTHON" ]; then
+    py="$ANIMECHECK_PYTHON"
+elif [ -x .venv/bin/python ]; then
+    py=.venv/bin/python
+elif [ -x .venv/Scripts/python.exe ]; then
+    py=.venv/Scripts/python.exe
+elif command -v python3 >/dev/null 2>&1; then
+    py=python3
+else
+    py=python
+fi
+
+# stale bytecode can hide a broken source file, so the run starts from a clean cache
+find . -name __pycache__ -not -path "./.venv/*" -not -path "./.git/*" -prune -exec rm -rf {} + 2>/dev/null
+
+echo "pre-push: running pytest (a failing test blocks the push)..."
+# the exit status of pytest itself decides: never pipe it
+"$py" -m pytest -q -p no:cacheprovider
+status=$?
+if [ "$status" -ne 0 ]; then
+    echo "pre-push: pytest exited with status $status. Push blocked." >&2
+    exit 1
+fi
+exit 0

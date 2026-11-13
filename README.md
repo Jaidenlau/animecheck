@@ -164,6 +164,14 @@ This adapter was built without a real studio PSD, so its assumptions matter. It 
 
 ```
 pytest
+python scripts/install_hooks.py
 ```
+
+Run `scripts/install_hooks.py` once in every clone (the PC too); git does not copy hooks with the repository. It installs two:
+
+* **pre-commit** blocks any staged file under `realframes/`, `realframes_out/` or `synthetic/`, and any `.psd`, `.tga`, `.tif`, `.tiff` or `.mp4` file outside `tests/fixtures/`, so private or heavy data can never be committed.
+* **pre-push** clears every `__pycache__` and runs `pytest`; if any test fails the push is blocked. It takes about a minute and a half. (`git push --no-verify` skips it; do not.)
+
+In a commit chain never pipe pytest (`pytest | tail && git commit` commits on `tail`'s status): use `pytest > out.txt && git commit`.
 
 `SPEC.md` is the source of truth for the checks, thresholds and formats. If it and the code disagree, change the spec first. The Japanese labels in the report should be reviewed by a native speaker before a studio sees them.
