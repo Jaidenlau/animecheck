@@ -84,9 +84,15 @@ generator's strand edges cannot teach; real cuts will show how often each really
 Reason it stays: **needs real studio cels.** Real art is anti-aliased and resized in ways a 0.75x bilinear round trip only
 imitates; fix the tip look-alike and the blunt rule against real strokes, not against this generator.
 
-## Small frames with soft (anti-aliased) lines
+## DUST at 540p and 720p (fixed in Step 11; what is left)
 
-Found while building the demo (`scripts/build_demo.py`): a clean cut made with the `gradients` and `aa_lines` presets has zero flags
-at or above 0.6 at 1920x1080, but at 960x540 and 1280x720 the same preset raises 8 DUST flags at 0.85 on the clean cut. The DUST and
-soft-edge limits are in pixels tuned on full-HD art, and the soft line edge (3 px wide) is relatively thicker on a smaller frame.
-Not tuned: it needs real studio cels at the sizes studios use. The demo is 1920x1080 for this reason.
+A clean `gradients` + `aa_lines` cut used to raise 8 DUST flags at 0.85 at 960x540 and at 1280x720 (none at 1920x1080). The cause was
+not soft edges: it was the paint layer's fixed 100 px speck limit. The hair highlight is a hard-edged painted region that is 136 px
+at 1080p, 73 at 720p and 34 at 540p, so it fell under the limit once the frame got smaller. Fix: from 540 to 1080 lines the paint-layer
+speck limits shrink with the frame height (area with its square, `config.DUST_REFERENCE_HEIGHT_PX`); the line layer and frames of 1080
+lines or more are unchanged.
+
+What it costs: at 540p and 720p a paint-layer speck between the scaled limit and the 1080p limit is no longer called dust (at 720p a
+speck of 44 to 99 px, at 540p of 25 to 99 px), the same trade as the rest of the check (precision over recall). The injector still sizes
+its specks in pixels (2 to 10 px), so `eval` can only be read at 1080p. Frames under 540 lines keep the 1080p limits (test images, not a
+working resolution). All of it is tuned on synthetic art; real cels at 720p are still needed to confirm the highlight-sized limit.

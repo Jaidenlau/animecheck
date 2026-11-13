@@ -267,6 +267,8 @@ Method:
 3. Severity medium.
 4. Soft marks are not dust: a speck whose pixels (looked at 4 px around it, alpha above 16) are mostly partly transparent (alpha below 240, at least half of them) is airbrush or a glow with a fading edge, not a speck. A hard-edged speck, whatever lies under it, is still dust. `DUST_SOFT_*` in `config.py`.
 
+5. Frame size: the paint-layer limits in step 2 (area 100, side 12) are for 1080p art. For frames 540 to 1079 lines tall they are multiplied by height / 1080 (the area limit by its square), because a small painted detail such as a hair highlight shrinks with the frame (136 px at 1080p, 73 at 720p, 34 at 540p). They never grow above 1080p, and under 540 lines (test images) they are left as they are. The line-layer limits (step 1) do not change with size. `DUST_REFERENCE_HEIGHT_PX` and `DUST_MIN_HEIGHT_PX` in `config.py`.
+
 Soft edges: the fringe of an anti-aliased or resized line is partial alpha below the line threshold and never forms a speck on its own; a soft mark is handled by step 4.
 
 Guards: don't flag anything within 6 px of a real line, since real line art has small intentional marks (eye highlights, eyelashes). The 12 px side limit keeps an isolated thin strand (a hair strand can be under 100 px in area) from being called dust. Tune on the synthetic clean cut until it produces zero dust flags. (The area limit was 12 px; it was raised to 100 because injected specks reach about 78 px.)
@@ -480,6 +482,10 @@ Done when: `tests/test_undo.py`, `test_applog.py` and `test_export_feedback.py` 
 **Step 10: demo preset, Mac app, SPEC update.**
 `demo/` (git-tracked, about 2 MB, rebuilt by `python scripts/build_demo.py`) holds two seeded 1920x1080 cuts made with the `gradients` and `aa_lines` presets: `cut_pass`, which has zero flags at or above 0.6 (合格), and `cut_flagged`, which has exactly one clear flag (confidence 0.85 or more) of each of the nine kinds and nothing else. `animecheck serve --demo` opens the web UI on them, in Japanese, the same every run. `scripts/build_mac_app.py` builds `dist/Passato.app` (plain bundle: Info.plist and a launch script, no new dependency; `dist/` is git-ignored) which starts `serve --demo` from the repo's `.venv`, opens the browser, and stops the server when the app is quit.
 Done when: `tests/test_demo.py` passes (a fresh build equals the committed `demo/` byte for byte; `cut_pass` has no flags; `cut_flagged` has exactly the nine expected flags; originals unchanged) and `tests/test_mac_app.py` passes (bundle layout, executable launcher, rebuild is deterministic).
+
+**Step 11: DUST at 540p and 720p.**
+A clean cut made with the gradients and aa_lines presets raised 8 DUST flags at 0.85 at 960x540 and 1280x720 because the hair highlight, a painted region of 34 px at 540p and 73 px at 720p, was under the fixed 100 px paint-layer speck limit. The limit now scales with the frame height (7.3 step 5). Never flags more than before; a hard speck on the line layer (flat paint or over a gradient) and a small hard speck on the paint layer are still found at every size.
+Done when: `tests/test_dust_resolution.py` passes (zero DUST flags on clean cuts at 540p, 720p and 1080p with the gradients, aa_lines and resized presets; specks still found at all three), `evalset50_v8` recall is unchanged from before the change (same table), and the item is gone from KNOWN_LIMITS.md.
 
 ---
 

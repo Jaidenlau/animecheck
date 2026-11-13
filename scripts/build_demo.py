@@ -7,8 +7,8 @@
 demo/cut_pass     a clean cut: 1920x1080, 8 drawings, gradients and anti-aliased lines. Zero flags at or above 0.6 (合格).
 demo/cut_flagged  the same cut with exactly one clear example of each of the nine kinds of mistake (truth.json lists them).
 
-1920x1080 on purpose: the checks' size limits are in pixels for full-HD art (KNOWN_LIMITS.md), so a small demo would flag clean
-art. Everything is synthetic, local, and about 2 MB. Needs nothing beyond the project's own dependencies.
+1920x1080: the resolution the checks' size limits are written for. Everything is synthetic, local, and about 2 MB. Needs nothing
+beyond the project's own dependencies.
 """
 
 from __future__ import annotations

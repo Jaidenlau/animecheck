@@ -159,6 +159,14 @@ MISSED_HIGH_SEVERITY_PX: int = 200
 
 # 7.3 dust
 # Area under 100 px (was 12): the injector's specks are 2 to 10 px wide, up to ~78 px in area.
+# The paint-layer speck limits below (area and side) are for 1080p art. Below it the art is drawn smaller, so a small painted detail
+# of the same relative size (a hair highlight is 136 px at 1080p, 73 at 720p, 34 at 540p) must not count as a speck: on the paint
+# layer, from 540 to 1080 lines, the limits shrink with the frame height (the area limit with its square). They never grow above
+# 1080p (a bigger frame keeps the 1080p limits, so no frame size flags more than before). Under DUST_MIN_HEIGHT_PX they are left as
+# they are: that is not a working anime resolution (a thumbnail, a hand-made test image whose specks are sized in pixels). The line
+# layer keeps the 1080p limits at every size: it has never shown the false alarm, and its marks are the stray specks dust means.
+DUST_REFERENCE_HEIGHT_PX: int = 1080
+DUST_MIN_HEIGHT_PX: int = 540
 DUST_MAX_AREA_PX: int = 100  # components below this are specks
 # ...and compact: an isolated 31x3 px strand has area 93 but is line art (a hair strand), not a speck.
 # Injected specks are at most 10 px wide, so 12 leaves recall untouched.

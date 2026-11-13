@@ -16,11 +16,18 @@ def _components(mask: np.ndarray) -> tuple[int, np.ndarray, np.ndarray]:
     return n, labels, stats
 
 
-def _is_speck(stat: np.ndarray) -> bool:
-    """Small in area and compact: long thin marks are line art, not dust."""
+def size_scale(height: int) -> float:
+    """How the 1080p size limits scale for a frame ``height`` px tall: height / 1080 from 540 lines up to 1080, else 1 (see config)."""
+    if height < config.DUST_MIN_HEIGHT_PX:
+        return 1.0
+    return min(1.0, height / config.DUST_REFERENCE_HEIGHT_PX)
+
+
+def _is_speck(stat: np.ndarray, scale: float = 1.0) -> bool:
+    """Small in area and compact: long thin marks are line art, not dust. Limits are the 1080p ones times ``scale`` (area: squared)."""
     return (
-        int(stat[cv2.CC_STAT_AREA]) < config.DUST_MAX_AREA_PX
-        and max(int(stat[cv2.CC_STAT_WIDTH]), int(stat[cv2.CC_STAT_HEIGHT])) <= config.DUST_MAX_SIDE_PX
+        int(stat[cv2.CC_STAT_AREA]) < config.DUST_MAX_AREA_PX * scale * scale
+        and max(int(stat[cv2.CC_STAT_WIDTH]), int(stat[cv2.CC_STAT_HEIGHT])) <= config.DUST_MAX_SIDE_PX * scale
     )
 
 
@@ -45,6 +52,7 @@ class DustCheck(Check):
 
     def run(self, cut: Cut) -> list[Flag]:
         flags: list[Flag] = []
+        scale = size_scale(cut.meta.height)  # paint layer only: see config.DUST_REFERENCE_HEIGHT_PX
         for layer, drawing in rg.iter_drawings(cut, "line"):
             line = rg.load(cut, "line", layer, drawing)
             assert line is not None
@@ -71,7 +79,7 @@ class DustCheck(Check):
             inside_any = is_enclosed[enclosed.labels]
             pn, plabels, pstats = _components(paint[..., 3] > config.DUST_PAINT_ALPHA_MIN)
             for i in range(1, pn):
-                if not _is_speck(pstats[i]) or _is_soft(paint[..., 3], pstats[i]):
+                if not _is_speck(pstats[i], scale) or _is_soft(paint[..., 3], pstats[i]):
                     continue
                 x, y, w, h = (int(v) for v in pstats[i][:4])
                 m = plabels[y : y + h, x : x + w] == i
