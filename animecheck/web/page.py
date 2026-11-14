@@ -263,6 +263,45 @@ html[lang="ja"] .intro .tag { font-family:"Hiragino Mincho ProN","Yu Mincho","No
   .intro h1 { font-size:56px; } .intro .body { gap:16px; padding-bottom:16px; } .story .st svg { width:64px; height:42px; } .story .st { padding:10px; gap:6px; }
   .intro .tag { font-size:19px; } html[lang="ja"] .intro .tag { font-size:17px; }
 }
+
+/* home screen, settings, shortcuts */
+.intro .body.home { gap:20px; }
+.drop.big { min-height:250px; flex:none; width:100%; max-width:1000px; gap:10px; padding:30px 24px; border-width:3px; }
+.drop.big b { font:400 34px/1.2 var(--serif); }
+.drop.big small { font-size:15px; }
+.dropicon svg { width:84px; height:62px; }
+.recent { width:100%; max-width:1000px; text-align:left; }
+.recent h2 { font-size:22px; margin:0 0 8px; }
+.recent ul { list-style:none; margin:0; padding:0; border:1px solid var(--ink); background:#fff; }
+.recent li + li { border-top:1px solid var(--soft); }
+.recent .rc { width:100%; display:grid; grid-template-columns:minmax(0,1fr) minmax(0,2fr) auto auto; gap:14px; align-items:center; text-align:left; border:0; padding:10px 14px; }
+.recent .rc .nm { font-weight:600; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.recent .rc .pt { color:var(--mute); font-size:12.5px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.recent .res { font-size:13px; padding:1px 10px; border:1px solid; white-space:nowrap; }
+.recent .res.pass { color:var(--ok); border-color:var(--ok); } .recent .res.fail { color:var(--red); border-color:var(--red); }
+.recent .tm { color:var(--mute); font-size:12.5px; white-space:nowrap; }
+.recent .none { color:var(--mute); margin:6px 0; }
+.recent .rc:hover:not(:disabled) .pt, .recent .rc:hover:not(:disabled) .tm { color:var(--paper); }
+.pop { position:fixed; inset:0; z-index:30; background:rgba(23,20,15,.55); display:flex; align-items:flex-start; justify-content:center; padding:5vh 4vw; overflow:auto; }
+.pop[hidden] { display:none; }
+.pop .card { background:var(--paper); border:1px solid var(--ink); width:min(880px,100%); max-height:90vh; display:flex; flex-direction:column; }
+.pop .sbody { overflow:auto; min-height:0; flex:1 1 auto; }
+.pop .mbar, .pop .foot, .pop .lead { flex:none; }
+.pop .mbar { display:flex; justify-content:space-between; align-items:center; padding:10px 16px; border-bottom:1px solid var(--ink); }
+.pop .mbar h2 { font-size:24px; margin:0; }
+.pop .lead { padding:12px 16px; margin:0; }
+.setrow { display:grid; grid-template-columns:minmax(0,1fr) auto; gap:2px 16px; padding:10px 16px; border-top:1px solid var(--soft); align-items:center; }
+.setrow .nm { font-weight:600; font-size:15px; } .setrow .wh { color:var(--mute); font-size:12.5px; }
+.setrow .lvl { grid-row:1 / span 2; grid-column:2; display:flex; }
+.setrow .lvl button { border-left-width:0; padding:5px 12px; } .setrow .lvl button:first-child { border-left-width:1px; } .setrow .lvl button.on { background:var(--ink); color:var(--paper); }
+.setrow .ds { grid-column:1 / -1; color:var(--mute); font-size:12.5px; }
+.pop .foot { display:flex; justify-content:space-between; align-items:center; gap:12px; padding:12px 16px; border-top:1px solid var(--ink); }
+.pop .foot span { color:var(--mute); font-size:13px; }
+.keys { width:100%; border-collapse:collapse; }
+.keys td { padding:7px 16px; border-top:1px solid var(--soft); }
+.keys td:first-child { width:240px; white-space:nowrap; }
+.keys kbd { font-size:13px; padding:1px 8px; }
+@media (max-width:760px) { .recent .rc { grid-template-columns:1fr auto; } .recent .rc .pt, .recent .rc .tm { display:none; } .setrow { grid-template-columns:1fr; } .setrow .lvl { grid-row:auto; grid-column:1; } }
 </style>
 </head>
 <body>
@@ -277,6 +316,8 @@ html[lang="ja"] .intro .tag { font-family:"Hiragino Mincho ProN","Yu Mincho","No
     <button type="button" id="fix"></button>
     <button type="button" id="report"></button>
     <button type="button" id="guide"></button>
+    <button type="button" id="settingsbtn"></button>
+    <button type="button" id="helpbtn">?</button>
     <button type="button" id="lang" lang="en"></button>
   </div>
 </header>
@@ -310,6 +351,8 @@ html[lang="ja"] .intro .tag { font-family:"Hiragino Mincho ProN","Yu Mincho","No
 </div>
 <div class="intro" id="intro" hidden></div>
 <div class="picker" id="picker" hidden></div>
+<div class="pop" id="settings" hidden></div>
+<div class="pop" id="help" hidden></div>
 <div class="veil" id="veil" hidden></div>
 <div class="prog" id="prog" hidden role="status"><div class="card"><h2 id="progtitle"></h2><div class="bar" id="progbar"><i id="progfill"></i></div><div class="det" id="progdet"></div></div></div>
 <div class="tour" id="tour" hidden role="dialog" aria-modal="true"><div class="hole" id="hole"></div><div class="tip" id="tip"></div></div>
@@ -320,7 +363,7 @@ const TOKEN = "__TOKEN__";
 const DEMO = __DEMO__;
 const DEMO_ALT = __DEMO_ALT__;  // --demo: the second cut (the passing one) the button switches to
 const T = {
-  en: { open:"Open…", check:"Check again", checkBtn:"Check", fix:"Fix", report:"Full report", save:"Save report", close:"Close", lang:"日本語", guide:"Guide",
+  en: { open:"Open…", check:"Check again", checkBtn:"Check", fix:"Fix", report:"Full report", save:"Save report", close:"Close", lang:"中文", guide:"Guide",
     pickTitle:"Open a cut by path", go:"Go", up:"Up", checkHere:"Check this folder", cutTag:"cut", noFolders:"No folders here", here:"Current folder: {p}",
     emptyTitle:"No cut open", emptyBody:"Drop a cut folder on this window, or press Open.",
     introTag:"Passato checks a finished anime cel (line, paint, shadow and highlight layers) in seconds, every frame, and points out finishing mistakes such as missed paint and wrong colours.",
@@ -383,9 +426,65 @@ const T = {
     t6h:"レポートを保存", t6:"レポート全体には問題ごとの拡大図がつき、PDFとして保存できます。",
     t8h:"カットを再生する", t8:"パラパラ漫画のように、毎秒8・12・24コマで再生できます。矢印キーでコマ送り、オニオンスキンで動きも確認できます。問題のあるコマには重大さの色つきの印があり、クリックするとそのコマへ移動して問題を開きます。",
     t7h:"合格のカットも見てみる", t7:"きれいなカットに切り替えると、「合格」がどう表示されるかわかります。",
-    tFinal:"ガイドは以上です。問題をクリックしてみるか、ご自分のカットのフォルダをこの画面にドロップしてください。" }
+    tFinal:"ガイドは以上です。問題をクリックしてみるか、ご自分のカットのフォルダをこの画面にドロップしてください。" },
+  zh: { open:"打开…", check:"重新检查", checkBtn:"检查", fix:"修正", report:"完整报告", save:"保存报告", close:"关闭", lang:"日本語", guide:"指南",
+    pickTitle:"按路径打开", go:"前往", up:"上一级", checkHere:"检查此文件夹", cutTag:"镜头", noFolders:"这里没有文件夹", here:"当前文件夹：{p}",
+    emptyTitle:"尚未打开镜头", emptyBody:"把镜头文件夹拖到此窗口，或点击“打开…”。",
+    introTag:"Passato 数秒内逐帧检查完成的赛璐珞（线条、上色、阴影、高光），指出漏涂、颜色错误等收尾失误。",
+    s1:"海外工作室交来完成稿", s2:"Passato 数秒内逐帧检查", s3:"点击问题，确认并修正", s4:"合格",
+    startDemo:"开始演示（带引导）", dropMain:"把镜头文件夹拖放到这里", dropSub:"或点击选择文件夹（Passato 镜头，或 TGA / PSD 文件夹）", byPath:"输入路径打开（适合这台电脑上的大数据）", introClose:"回到镜头",
+    dropVeil:"把镜头文件夹放在这里",
+    upTitle:"正在读取文件夹…", upDetail:"{d} / {n} 个文件", upDone:"正在打开镜头…", checking:"正在逐帧检查…", fixing:"正在修正…", loading:"正在加载…", noFiles:"没有可导入的内容。请拖入文件夹，而不是单个文件。",
+    pass:"合格", fail:"需要修改（{n} 处）", passSub:"没有置信度达到标准以上的问题。", failSub:"请逐个确认带编号的问题。",
+    bannerSub:"{t} 帧，用时 {s} 秒检查完毕", lowconf:"另有 {n} 条置信度低，已隐藏",
+    chipHigh:"需重拍 {n}", chipMedium:"需修改 {n}", chipLow:"建议确认 {n}",
+    frame:"第 {n} / {t} 帧", noFrame:"无画面", drawing:"{layer}_{d}", flags:"问题", flagCount:"{n} 条", skipped:"未检查的图层",
+    high:"需重拍", medium:"需修改", low:"建议确认", lowbox:"低置信度（{n}）", noflags:"合格", noflagsBody:"没有达到显示标准的问题。", demoPass:"查看合格的镜头", demoFlagged:"回到有问题的镜头",
+    lblWhat:"问题", lblWhere:"位置", lblSure:"把握", lblTodo:"处理",
+    sureHigh:"高", sureMid:"较高", sureLow:"请目视确认", layerWord:"{l}层", drawingWord:"原画{d}", frameWord:"第{n}帧", framesWord:"第{n}帧", wholeDrawing:"整幅画面",
+    correct:"属实", falseAlarm:"误报", askVerdict:"这条提示对吗？", frameShort:"{n}帧", frameNone:"—",
+    hint:"<kbd>←</kbd><kbd>→</kbd> 逐帧 · <kbd>↑</kbd><kbd>↓</kbd> 问题 · <kbd>Space</kbd> 播放",
+    hintPlain:"左右方向键：上一帧/下一帧。上下方向键：上一个/下一个问题。空格：播放/暂停。",
+    play:"▶ 播放", pause:"❚❚ 暂停", framePrev:"上一帧", frameNext:"下一帧", speed:"速度", onion:"洋葱皮", onionTip:"叠显当前画面之前（红）和之后（蓝）的画", loadingFrames:"加载 {d}/{n}", tlLabel:"时间轴：有问题的帧会有标记", tlFrame:"第 {n} 帧：{c} 个问题", fpsUnit:"{n} 帧/秒",
+    fixedDone:"已自动修正 {f} 处，{u} 处留给人工处理。", fixedTo:"已另存为原文件夹旁的新文件夹：{out}", checkFixed:"检查修正后的副本", undo:"撤销", undone:"已撤销修正。新文件夹：{out}",
+    before:"修正前", after:"修正后", compare:"修正前 / 修正后", hideCompare:"隐藏修正前 / 修正后", slider:"修正前与修正后",
+    reportTitle:"完整报告", noCut:"请先打开镜头。", thumbs:"帧", noFrames:"此镜头没有画面。",
+    tourStep:"{n} / {t}", next:"下一步", back:"上一步", done:"完成", skip:"结束引导",
+    t1h:"结果一目了然", t1:"绿色“合格”表示无需修改。红色“需要修改”显示问题数量。这个演示镜头每种问题各有一处。",
+    t2h:"每个问题都用平实的话说明", t2:"每条都写明“什么问题、在哪里、有多大把握、怎么处理”。点击即可展开并跳到那一帧。",
+    t3h:"红框就是问题所在", t3:"画面上带编号的红框标出问题位置，与列表中的编号对应。点击红框也可选中。",
+    t4h:"在帧之间移动", t4:"有问题的帧带红点。点击任意一帧，或用方向键移动。",
+    t5h:"能安全修正的自动修正", t5:"“修正”只自动去除杂点（以及确定无疑的漏涂填充），并保存到新文件夹，不动原文件。其余留给人工。每处修正都可用“撤销”取消。",
+    t6h:"保存报告", t6:"完整报告附有每个问题的放大图，可保存为 PDF。",
+    t8h:"播放镜头", t8:"像翻动画册一样以每秒 8、12、24 帧播放，用方向键逐帧，打开洋葱皮可看出动作。有问题的帧按严重程度带有彩色标记，点击即跳转并展开问题。",
+    t7h:"也看看合格的镜头", t7:"切换到干净的镜头，看“合格”是什么样子。",
+    tFinal:"引导到此结束。点击一个问题试试，或把您自己的镜头文件夹拖到窗口里。" }
 };
 const SEVERITIES = ["high", "medium", "low"];
+const T2 = {
+  ja: { recent:"最近のカット", recentNone:"まだ最近のカットはありません。上の枠にフォルダをドロップしてください。", recentFail:"要修正 {n}件", settingsBtn:"設定", helpBtn:"ショートカット",
+    setTitle:"検査の感度", setIntro:"チェックごとに、どこまで知らせるかを選べます。「標準」がおすすめです。感度を上げると見逃しは減りますが、間違った指摘（誤検出）が増えます。",
+    setReset:"すべて標準に戻す", setNote:"変えたあとは、カットを自動で検査し直します。", setHow:"この感度では、確かさ{n}%以上の指摘を表示します。",
+    helpTitle:"キーボードショートカット", helpNote:"文字を入力しているときは使えません。",
+    kPlay:"再生 / 一時停止", kFrame:"前 / 次のコマ", kFlag:"前 / 次の問題", kRight:"「正しい」", kWrong:"「誤検出」", kEnds:"最初 / 最後の問題", kOpen:"カットを開く（最初の画面）", kCheck:"再検査", kFix:"修正", kReport:"レポートを開く", kSet:"設定", kLang:"言語を切り替え", kHelp:"この一覧", kEsc:"閉じる" },
+  en: { recent:"Recent cuts", recentNone:"No recent cuts yet. Drop a folder in the box above.", recentFail:"{n} to fix", settingsBtn:"Settings", helpBtn:"Shortcuts",
+    setTitle:"Sensitivity of each check", setIntro:"For each check you can choose how much it reports. Standard is recommended. A higher sensitivity misses less but gives more false alarms.",
+    setReset:"Reset all to Standard", setNote:"After a change the cut is checked again automatically.", setHow:"At this setting, findings with {n}% confidence or more are shown.",
+    helpTitle:"Keyboard shortcuts", helpNote:"They are off while you are typing in a box.",
+    kPlay:"Play / pause", kFrame:"Previous / next frame", kFlag:"Previous / next problem", kRight:"Mark “Correct”", kWrong:"Mark “False alarm”", kEnds:"First / last problem", kOpen:"Open a cut (the first screen)", kCheck:"Check again", kFix:"Fix", kReport:"Open the report", kSet:"Settings", kLang:"Change language", kHelp:"This list", kEsc:"Close" },
+  zh: { recent:"最近的镜头", recentNone:"还没有最近的镜头。请把文件夹拖到上面的框里。", recentFail:"{n} 处需修改", settingsBtn:"设置", helpBtn:"快捷键",
+    setTitle:"各项检查的灵敏度", setIntro:"可以为每一项检查选择提示到什么程度。推荐“标准”。灵敏度越高漏报越少，但误报越多。",
+    setReset:"全部恢复为标准", setNote:"更改后会自动重新检查镜头。", setHow:"在此灵敏度下，显示置信度 {n}% 以上的提示。",
+    helpTitle:"键盘快捷键", helpNote:"在输入框里打字时不可用。",
+    kPlay:"播放 / 暂停", kFrame:"上一帧 / 下一帧", kFlag:"上一个 / 下一个问题", kRight:"标记“属实”", kWrong:"标记“误报”", kEnds:"第一个 / 最后一个问题", kOpen:"打开镜头（首页）", kCheck:"重新检查", kFix:"修正", kReport:"打开报告", kSet:"设置", kLang:"切换语言", kHelp:"本列表", kEsc:"关闭" }
+};
+for (const l of ["ja", "en", "zh"]) Object.assign(T[l], T2[l]);
+const LANG_ORDER = ["ja", "en", "zh"];
+function nextLang() { return LANG_ORDER[(LANG_ORDER.indexOf(lang) + 1) % LANG_ORDER.length]; }
+function lx(ja, en, zh) { return lang === "ja" ? ja : lang === "zh" ? (zh != null ? zh : en) : en; }
+function nameOf(f) { return lang === "ja" ? f.code_ja : lang === "zh" ? (f.code_zh || f.code_en) : f.code_en; }
+function altNameOf(f) { return lang === "ja" ? f.code_en : lang === "zh" ? f.code_en : f.code_ja; }
+
 /* what each check found, in plain words, and what to do about it (nothing here is a measurement; the numbers come from the check) */
 const CODES = {
   ja: {
@@ -423,6 +522,24 @@ const CODES = {
     NAMING: { what:"A file or layer name does not follow the studio's naming rule.", todo:"Rename it to match the rule." },
     LAYER_COUNT: { what:"The number of layers does not match the timesheet columns or the drawing files.", todo:"Make the layers on the sheet and in the files agree." },
     SHAPE_JUMP: { what:"A shadow or highlight differs from the drawings before and after, in this drawing only.", todo:"Compare with the neighbours and match the shape unless the change is intended." }
+  },
+  zh: {
+    WRONG_COLOR: { what:"所涂的颜色与色指定不符。", todo:"请用色指定（调色板）里的颜色重新上色。" },
+    MISSED_PAINT: { what:"线条围起来的范围内没有上色。", todo:"请把该范围涂上色。部分情况可用“修正”自动填涂。" },
+    DUST: { what:"画面上残留着与画面无关的小点（杂点）。", todo:"请擦掉。可用“修正”自动去除。" },
+    LINE_GAP: { what:"线条断开了，颜色可能会漏出去。", todo:"请补画断开的线把它封闭（不会自动修正）。" },
+    WRONG_LAYER: { what:"画在了不该画的图层上。", todo:"请移到正确的图层。" },
+    FRAME_ORDER: { what:"摄影表与动画编号对不上。", todo:"请对照摄影表和动画编号，修正编号或顺序。" },
+    REGISTRATION: { what:"与前后的动画相比位置偏移了。", todo:"请对齐到前后动画的位置。" },
+    FLICKER: { what:"同一镜头内颜色突然变了。", todo:"请调成与前后动画相同的颜色。" },
+    TRACE_LEFT: { what:"残留着色描线（红、蓝、绿）。", todo:"请擦掉色描线，或改成正确的线条颜色。" },
+    SEMI_TRANSPARENT: { what:"部分上色是半透明的。", todo:"请用 100% 不透明度重新涂该范围。" },
+    LINE_COLOR: { what:"有色指定中没有的线条颜色。", todo:"请改成指定的线条颜色（或色描线的颜色）。" },
+    ALPHA_HOLE: { what:"上色里有透明的洞，或有上色溢出轮廓之外。", todo:"请把洞补上，把溢出的上色擦掉。" },
+    CANVAS_SPEC: { what:"图像尺寸、位深或分辨率与交付规格不符。", todo:"请按规格的画布重新导出。" },
+    NAMING: { what:"文件名或图层名不符合工作室的命名规则。", todo:"请改成符合规则的名称。" },
+    LAYER_COUNT: { what:"图层数量与摄影表的列或图像文件对不上。", todo:"请让摄影表与图像里的图层一致。" },
+    SHAPE_JUMP: { what:"阴影或高光的形状、位置只在这一张动画里与前后不同。", todo:"请与前后的动画对比，若不是有意的变化，请把形状对齐。" }
   }
 };
 const TOUR = [
@@ -431,7 +548,7 @@ const TOUR = [
 ];
 const $ = (id) => document.getElementById(id);
 let lang = "ja";
-try { const s = localStorage.getItem("passato-lang"); if (s === "ja" || s === "en") lang = s; } catch (e) { /* storage may be blocked */ }
+try { const s = localStorage.getItem("passato-lang"); if (s === "ja" || s === "en" || s === "zh") lang = s; } catch (e) { /* storage may be blocked */ }
 const SEV_RANK = { high: 0, medium: 1, low: 2 };
 const S = { playing: false, fps: 12, onion: false, loadedFrames: 0, here: null, path: null, cut: null, flags: [], frame: 1, sel: -1, fixed: null, compare: true, showLow: false, busy: "", html: null, summary: null, pickerOpen: false, introOpen: true, tour: -1, error: "", prog: null };
 const imgCache = new Map(), thumbs = new Map();
@@ -505,24 +622,85 @@ const ICONS = {
     svg("rect", { x: 20, y: 6, width: 44, height: 44, fill: "none", stroke: "#2b7a4b", "stroke-width": 4 }),
     svg("path", { d: "M30 28 L40 38 L56 18", fill: "none", stroke: "#2b7a4b", "stroke-width": 5 })),
 };
+function whenText(iso) {
+  try { return new Date(iso).toLocaleString(lx("ja-JP", "en-GB", "zh-CN"), { dateStyle: "medium", timeStyle: "short" }); } catch (e) { return ""; }
+}
+async function loadRecent() { try { S.recent = await api("GET", "/api/recent"); } catch (e) { S.recent = []; } renderIntro(); }
 function renderIntro() {
   const box = clear($("intro"));
   box.hidden = !S.introOpen;
   if (!S.introOpen) return;
-  const steps = [h("div", { class: "st" }, ICONS[1](), h("span", { class: "n", text: "1" }), h("span", { class: "tx", text: t("s1") }))];
-  for (let i = 2; i <= 4; i++) steps.push(h("div", { class: "ar", "aria-hidden": "true", text: "→" }), h("div", { class: "st" + (i === 4 ? " last" : "") }, ICONS[i](), h("span", { class: "n", text: String(i) }), h("span", { class: "tx", text: t("s" + i) })));
-  const drop = h("div", { class: "drop", id: "dropzone", role: "button", tabindex: "0", onclick: () => $("pickfolder").click(),
+  const folder = svg("svg", { viewBox: "0 0 84 62", "aria-hidden": "true" },
+    svg("path", { d: "M6 14 H32 L38 22 H78 V56 H6 Z", fill: "none", stroke: "#17140f", "stroke-width": 2.5 }),
+    svg("path", { d: "M42 48 V30 M34 38 L42 30 L50 38", fill: "none", stroke: "#d9381e", "stroke-width": 4 }));
+  const drop = h("div", { class: "drop big", id: "dropzone", role: "button", tabindex: "0", onclick: () => $("pickfolder").click(),
     onkeydown: (ev) => { if (ev.key === "Enter" || ev.key === " ") { ev.preventDefault(); $("pickfolder").click(); } } },
-    h("b", { text: t("dropMain") }), h("small", { text: t("dropSub") }));
-  const entry = h("div", { class: "entry" });
-  if (DEMO) entry.append(h("div", { class: "demo" }, h("button", { type: "button", class: "primary big", id: "startdemo", text: t("startDemo"), onclick: startDemo })));
-  entry.append(drop);
+    h("div", { class: "dropicon" }, folder), h("b", { text: t("dropMain") }), h("small", { text: t("dropSub") }));
+  const recent = h("section", { class: "recent", "aria-label": t("recent") }, h("h2", { text: t("recent") }));
+  const items = S.recent || [];
+  if (!items.length) recent.append(h("p", { class: "none", text: t("recentNone") }));
+  else {
+    const ul = h("ul");
+    for (const r of items) ul.append(h("li", null, h("button", { type: "button", class: "rc", onclick: () => openCut(r.path), title: r.path },
+      h("span", { class: "nm", text: r.name }), h("span", { class: "pt", text: r.path }),
+      h("span", { class: "res " + (r.shown ? "fail" : "pass"), text: r.shown ? t("recentFail", { n: r.shown }) : t("pass") }), h("span", { class: "tm", text: whenText(r.when) }))));
+    recent.append(ul);
+  }
+  const demo = DEMO ? h("div", { class: "demo" }, h("button", { type: "button", class: "primary big", id: "startdemo", text: t("startDemo"), onclick: startDemo })) : null;
   box.append(
     h("div", { class: "ibar" }, h("span", { class: "wordmark" }, "Passato", h("i", { text: "." })),
       h("span", { class: "tools" }, S.cut ? h("button", { type: "button", id: "introclose", text: t("introClose"), onclick: () => { S.introOpen = false; renderAll(); } }) : null,
-        h("button", { type: "button", id: "introlang", lang: lang === "ja" ? "en" : "ja", text: t("lang"), onclick: () => setLang(lang === "en" ? "ja" : "en") }))),
-    h("div", { class: "body" }, h("h1", null, "Passato", h("i", { text: "." })), h("p", { class: "tag", text: t("introTag") }), h("div", { class: "story" }, ...steps), entry, S.error ? h("p", { class: "err", role: "alert", text: S.error }) : null,
+        h("button", { type: "button", id: "introset", text: t("settingsBtn"), onclick: openSettings }), h("button", { type: "button", id: "introhelp", text: "?", title: t("helpTitle"), onclick: () => toggleHelp(true) }),
+        h("button", { type: "button", id: "introlang", lang: nextLang(), text: t("lang"), onclick: () => setLang(nextLang()) }))),
+    h("div", { class: "body home" }, h("h1", null, "Passato", h("i", { text: "." })), h("p", { class: "tag", text: t("introTag") }), demo, drop, recent,
+      S.error ? h("p", { class: "err", role: "alert", text: S.error }) : null,
       h("button", { type: "button", class: "linkbtn", text: t("byPath"), onclick: () => { S.pickerOpen = true; renderPicker(); if (!S.here) browse(S.path ? S.path.replace(/[\\/][^\\/]*$/, "") : null); } })));
+}
+
+/* ---------------------------------------------------------------- settings: how sure a check must be before it is shown */
+async function openSettings() {
+  try { S.settings = await api("GET", "/api/settings"); } catch (e) { S.error = e.message; renderTop(); return; }
+  S.setOpen = true; S.setDirty = false; renderSettings();
+}
+function closeSettings() {
+  S.setOpen = false; renderSettings();
+  if (S.setDirty && S.path && S.cut) { S.setDirty = false; openCut(S.path); }
+}
+async function saveLevels(sens) {
+  try { const r = await api("POST", "/api/settings", { sensitivity: sens, lang }); S.settings.sensitivity = r.sensitivity; S.setDirty = true; } catch (e) { S.error = e.message; renderTop(); }
+  renderSettings();
+}
+function renderSettings() {
+  const box = clear($("settings"));
+  box.hidden = !S.setOpen;
+  if (!S.setOpen || !S.settings) return;
+  const st = S.settings, card = h("div", { class: "card", role: "dialog", "aria-modal": "true", "aria-label": t("setTitle") });
+  card.append(h("div", { class: "mbar" }, h("h2", { text: t("setTitle") }), h("button", { type: "button", id: "setclose", text: t("close"), onclick: closeSettings })), h("p", { class: "lead", text: t("setIntro") }));
+  const rows = h("div", { class: "sbody" });
+  for (const c of st.codes) {
+    const cur = st.sensitivity[c.code] || "standard", row = h("div", { class: "setrow", "data-code": c.code });
+    row.append(h("span", { class: "nm", text: lx(c.ja, c.en, c.zh) }), h("span", { class: "wh", text: (CODES[lang][c.code] || { what: "" }).what }));
+    const seg = h("span", { class: "lvl", role: "group", "aria-label": lx(c.ja, c.en, c.zh) });
+    for (const lv of st.levels) seg.append(h("button", { type: "button", class: lv.id === cur ? "on" : "", "aria-pressed": String(lv.id === cur), "data-level": lv.id, text: st.level_text[lang][lv.id][0],
+      onclick: () => { const next = Object.assign({}, st.sensitivity); if (lv.id === "standard") delete next[c.code]; else next[c.code] = lv.id; saveLevels(next); } }));
+    row.append(seg, h("span", { class: "ds", text: st.level_text[lang][cur][1] + "  " + t("setHow", { n: Math.round(st.levels.find((x) => x.id === cur).confidence * 100) }) }));
+    rows.append(row);
+  }
+  card.append(rows, h("div", { class: "foot" }, h("span", { text: t("setNote") }), h("button", { type: "button", id: "setreset", text: t("setReset"), onclick: () => saveLevels({}) })));
+  box.append(card);
+}
+
+/* ---------------------------------------------------------------- the list of keyboard shortcuts */
+function toggleHelp(on) { S.helpOpen = on === undefined ? !S.helpOpen : on; renderHelp(); }
+function renderHelp() {
+  const box = clear($("help"));
+  box.hidden = !S.helpOpen;
+  if (!S.helpOpen) return;
+  const rows = [["Space", "kPlay"], ["← →", "kFrame"], ["↑ ↓  /  J K", "kFlag"], ["1", "kRight"], ["2", "kWrong"], ["Home / End", "kEnds"], ["O", "kOpen"], ["C", "kCheck"], ["F", "kFix"], ["R", "kReport"], ["S", "kSet"], ["L", "kLang"], ["?", "kHelp"], ["Esc", "kEsc"]];
+  const tbl = h("table", { class: "keys" });
+  for (const [k, label] of rows) tbl.append(h("tr", null, h("td", null, ...k.split(" ").map((x) => (x === "/" || x === "") ? x + " " : h("kbd", { text: x }))), h("td", { text: t(label) })));
+  box.append(h("div", { class: "card", role: "dialog", "aria-modal": "true", "aria-label": t("helpTitle") },
+    h("div", { class: "mbar" }, h("h2", { text: t("helpTitle") }), h("button", { type: "button", id: "helpclose", text: t("close"), onclick: () => toggleHelp(false) })), tbl, h("p", { class: "lead", text: t("helpNote") })));
 }
 
 /* ---------------------------------------------------------------- picking a cut by path */
@@ -640,7 +818,7 @@ async function openCut(path) {
 /* ---------------------------------------------------------------- top bar, banner and language */
 function renderTop() {
   $("open").textContent = t("open"); $("check").textContent = t("check"); $("fix").textContent = t("fix");
-  $("report").textContent = t("report"); $("lang").textContent = t("lang"); $("save").textContent = t("save"); $("mclose").textContent = t("close"); $("guide").textContent = t("guide");
+  $("report").textContent = t("report"); $("lang").textContent = t("lang"); $("save").textContent = t("save"); $("mclose").textContent = t("close"); $("guide").textContent = t("guide"); $("settingsbtn").textContent = t("settingsBtn"); $("helpbtn").title = t("helpTitle"); $("helpbtn").setAttribute("aria-label", t("helpTitle"));
   $("demoalt").hidden = !(DEMO && DEMO_ALT && S.cut); $("demoalt").textContent = t(S.path === DEMO ? "demoPass" : "demoFlagged"); $("demoalt").disabled = !!S.busy;
   $("check").hidden = !S.cut; $("fix").hidden = !S.cut; $("report").hidden = !S.cut; $("guide").hidden = !(DEMO && S.cut);
   $("check").disabled = !S.path || !!S.busy; $("fix").disabled = !S.cut || !!S.busy; $("report").disabled = !S.html;
@@ -686,6 +864,9 @@ function whereText(f) {
     if (lang === "ja") {
       const v = ["上", "中央", "下"][row], hz = ["左", "中央", "右"][col];
       pos = v === "中央" && hz === "中央" ? "画面の中央" : v === "中央" ? "画面の" + hz + "寄り" : hz === "中央" ? "画面の" + v + "寄り" : "画面の" + hz + v;
+    } else if (lang === "zh") {
+      const v = ["上方", "中间", "下方"][row], hz = ["左", "中", "右"][col];
+      pos = row === 1 && col === 1 ? "画面正中" : row === 1 ? "画面" + hz + "侧" : col === 1 ? "画面" + v : "画面" + hz + v;
     } else {
       const v = ["upper", "middle", "lower"][row], hz = ["left", "centre", "right"][col];
       pos = v === "middle" && hz === "centre" ? "centre of the frame" : v === "middle" ? hz + " of the frame" : hz === "centre" ? v + " part of the frame" : v + " " + hz + " of the frame";
@@ -737,16 +918,16 @@ function renderFlags() {
 }
 function flagRow(f) {
   const idx = S.flags.indexOf(f), sel = idx === S.sel, code = CODES[lang][f.code] || { what: "", todo: "" };
-  const msg = lang === "ja" ? f.message_ja : f.message_en;
+  const msg = lang === "ja" ? f.message_ja : lang === "zh" ? (f.message_zh || f.message_en) : f.message_en;
   const btn = (verdict, bad) => {
     const on = f.verdict === verdict;
     const b = h("button", { type: "button", class: (on ? "on" : "") + (on && bad ? " bad" : ""), "aria-pressed": String(on),
-      title: verdict === "correct" ? "Correct" : "False alarm", onclick: (ev) => { ev.stopPropagation(); setVerdict(f, on ? null : verdict); } }, verdict === "correct" ? "正しい" : "誤検出");
+      title: verdict === "correct" ? "Correct" : "False alarm", onclick: (ev) => { ev.stopPropagation(); setVerdict(f, on ? null : verdict); } }, verdict === "correct" ? lx("正しい", "正しい", "属实") : lx("誤検出", "誤検出", "误报"));
     if (lang === "en") b.append(h("span", { class: "sub", text: verdict === "correct" ? T.en.correct : T.en.falseAlarm }));
     return b;
   };
   const row = h("div", { class: "f" + (sel ? " sel" : ""), "data-i": String(idx), tabindex: "-1", onclick: () => selectFlag(idx) },
-    h("div", { class: "l1" }, h("span", { class: "num " + f.severity, text: String(idx + 1) }), h("span", { class: "ja", text: lang === "ja" ? f.code_ja : f.code_en }), h("span", { class: "en", text: lang === "ja" ? f.code_en : f.code_ja }), h("span", { class: "fr", text: frameLabel(f) })));
+    h("div", { class: "l1" }, h("span", { class: "num " + f.severity, text: String(idx + 1) }), h("span", { class: "ja", text: nameOf(f) }), h("span", { class: "en", text: altNameOf(f) }), h("span", { class: "fr", text: frameLabel(f) })));
   if (!sel) { row.append(h("div", { class: "brief", text: whereText(f) })); return row; }
   row.append(h("dl", { class: "detail" },
     h("dt", { text: t("lblWhat") }), h("dd", null, code.what, h("span", { class: "tech", text: msg })),
@@ -818,7 +999,7 @@ async function showFrame(n, pulse, size) {
 function renderVbar() {
   $("vtitle").textContent = S.cut ? t("frame", { n: S.frame, t: S.cut.frames.length }) : "";
   const f = S.sel >= 0 ? S.flags[S.sel] : null;
-  $("vmeta").textContent = f ? "#" + (S.sel + 1) + "  " + (lang === "ja" ? f.code_ja : f.code_en) + "  ·  " + t("drawing", { layer: f.layer, d: f.drawing }) : "";
+  $("vmeta").textContent = f ? "#" + (S.sel + 1) + "  " + (nameOf(f)) + "  ·  " + t("drawing", { layer: f.layer, d: f.drawing }) : "";
   const fixedHere = S.fixed && S.fixed.frames.includes(S.frame);
   const b = $("cmpbtn"); b.hidden = !fixedHere; b.textContent = S.compare ? t("hideCompare") : t("compare");
 }
@@ -828,7 +1009,7 @@ function renderBoxes(visible, pulse) {
   S.flags.forEach((f, i) => {
     if (!f.bbox || !f.frames.includes(S.frame) || (f.low && i !== S.sel)) return;
     const [x, y, w, hh] = f.bbox, W = S.cut.width, H = S.cut.height;
-    const e = h("div", { class: "box " + f.severity + (i === S.sel ? " sel" : ""), title: (lang === "ja" ? f.code_ja : f.code_en), onclick: () => selectFlag(i) },
+    const e = h("div", { class: "box " + f.severity + (i === S.sel ? " sel" : ""), title: (nameOf(f)), onclick: () => selectFlag(i) },
       h("span", { class: "badge " + f.severity + (y / H < 0.06 ? " below" : ""), text: String(i + 1) }));
     e.style.left = (x / W * 100) + "%"; e.style.top = (y / H * 100) + "%";
     e.style.width = Math.max(w / W * 100, .6) + "%"; e.style.height = Math.max(hh / H * 100, .9) + "%";
@@ -1056,7 +1237,7 @@ function renderFix() {
   if (S.fixed.note) box.append(h("p", { text: S.fixed.note }));
   const ul = h("ul", { class: "fixlist" });
   for (const x of S.fixed.list || []) {
-    const li = h("li", {}, h("span", { class: "what", text: (lang === "ja" ? x.code_ja : x.code_en) + " · " + x.layer + "_" + x.drawing }));
+    const li = h("li", {}, h("span", { class: "what", text: (nameOf(x)) + " · " + x.layer + "_" + x.drawing }));
     if (x.undoable) li.append(h("button", { type: "button", class: "undo", text: t("undo"), onclick: () => undoFix(x.id) }));
     ul.append(li);
   }
@@ -1115,13 +1296,31 @@ function positionTour() {
 /* ---------------------------------------------------------------- keys and wiring */
 document.addEventListener("keydown", (ev) => {
   if (ev.key === "Escape") {
+    if (S.setOpen) { closeSettings(); return; }
+    if (S.helpOpen) { toggleHelp(false); return; }
     if (S.tour >= 0) { endTour(); return; }
     if (S.pickerOpen) { S.pickerOpen = false; renderPicker(); return; }
     closeReport(); if (S.cut && S.introOpen) { S.introOpen = false; renderAll(); } return;
   }
   const tag = ev.target && ev.target.tagName;
   if (S.tour >= 0 && (ev.key === "ArrowRight" || ev.key === "ArrowLeft")) { ev.preventDefault(); $(ev.key === "ArrowRight" ? "tournext" : "tourback").click(); return; }
-  if (tag === "INPUT" || tag === "TEXTAREA" || ev.ctrlKey || ev.metaKey || ev.altKey || $("modal").classList.contains("open") || S.pickerOpen || S.introOpen || S.tour >= 0) return;
+  if (tag !== "INPUT" && tag !== "TEXTAREA" && !ev.ctrlKey && !ev.metaKey && !ev.altKey) {  // the letter shortcuts
+    const k = ev.key.length === 1 ? ev.key.toLowerCase() : ev.key;
+    if (k === "?") { ev.preventDefault(); toggleHelp(); return; }
+    if (!S.setOpen && !S.helpOpen && !S.pickerOpen && S.tour < 0 && !$("modal").classList.contains("open")) {
+      if (k === "o") { S.introOpen = true; renderIntro(); loadRecent(); return; }
+      if (k === "s") { openSettings(); return; }
+      if (k === "l") { setLang(nextLang()); return; }
+      if (S.cut && !S.introOpen && tag !== "BUTTON") {
+        if (k === "c" && S.path && !S.busy) { openCut(S.path); return; }
+        if (k === "f" && !S.busy) { runFix(); return; }
+        if (k === "r" && S.html) { openReport(); return; }
+        if (k === "j" || k === "k") { pausePlayback(); stepFlag(k === "j" ? 1 : -1); return; }
+        if (k === "1" || k === "2") { const f = S.flags[S.sel]; if (f) { const v = k === "1" ? "correct" : "false_alarm"; setVerdict(f, f.verdict === v ? null : v); } return; }
+      }
+    }
+  }
+  if (tag === "INPUT" || tag === "TEXTAREA" || ev.ctrlKey || ev.metaKey || ev.altKey || $("modal").classList.contains("open") || S.pickerOpen || S.setOpen || S.helpOpen || S.introOpen || S.tour >= 0) return;
   if (ev.key === " " && tag !== "BUTTON" && S.cut) { ev.preventDefault(); setPlaying(!S.playing); return; }
   const left = ev.key === "ArrowLeft", right = ev.key === "ArrowRight", up = ev.key === "ArrowUp", down = ev.key === "ArrowDown";
   if (!left && !right && !up && !down && ev.key !== "Home" && ev.key !== "End") return;
@@ -1133,9 +1332,11 @@ document.addEventListener("keydown", (ev) => {
   else stepFlag(down ? 1 : -1);
 });
 window.addEventListener("resize", () => { fitCanvas(); if (S.tour >= 0) positionTour(); });
-$("lang").addEventListener("click", () => setLang(lang === "en" ? "ja" : "en"));
+$("lang").addEventListener("click", () => setLang(nextLang()));
 $("open").addEventListener("click", () => { S.introOpen = true; renderIntro(); });
 $("guide").addEventListener("click", startTour);
+$("settingsbtn").addEventListener("click", openSettings);
+$("helpbtn").addEventListener("click", () => toggleHelp(true));
 $("check").addEventListener("click", () => S.path && openCut(S.path));
 $("fix").addEventListener("click", runFix);
 $("demoalt").addEventListener("click", () => openCut(S.path === DEMO ? DEMO_ALT : DEMO));
@@ -1153,6 +1354,7 @@ $("modal").addEventListener("click", (ev) => { if (ev.target === $("modal")) clo
 
 function renderAll() { renderTop(); renderBanner(); renderFlags(); renderVbar(); renderEmpty(); renderFix(); renderPicker(); renderIntro(); renderProgress(); renderPlayer(); if (S.cut && !$("tl").children.length) buildTimeline(); fitCanvas(); }
 renderAll();
+loadRecent();
 if (DEMO) {
   // The demo server (and the Passato app that started it) stops when this page is closed; a reload pings again within seconds.
   const tell = (what, keepalive) => { try { fetch("/api/" + what, { method: "POST", headers: { "X-AnimeCheck-Token": TOKEN, "Content-Type": "application/json" }, body: "{}", keepalive }).catch(() => {}); } catch (e) { /* server already gone */ } };

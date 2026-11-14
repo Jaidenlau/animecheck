@@ -27,7 +27,8 @@ from fastapi import Depends, FastAPI, Header, HTTPException, Request
 from fastapi.responses import HTMLResponse, JSONResponse, Response
 from pydantic import BaseModel, Field
 
-from animecheck import applog, config
+from animecheck import applog, config, i18n
+from animecheck import settings as settings_mod
 from animecheck.checks.runner import run_all
 from animecheck import feedback as fb
 from animecheck.feedback import Verdict
@@ -155,17 +156,23 @@ FRAME_PLAY_PX = 960  # ...and while the flipbook plays (lighter, so a whole cut 
 _SEVERITY_RANK = {"high": 0, "medium": 1, "low": 2}
 
 
-def _flag_order(f) -> tuple:  # type: ignore[no-untyped-def]
-    low = f.confidence < config.REPORT_MIN_CONFIDENCE  # low-confidence flags go last, in their own group
+def _line(f, cfg) -> float:  # type: ignore[no-untyped-def]
+    """The confidence below which this check's findings are hidden: the check's own sensitivity setting (default: the 0.6 display line)."""
+    return cfg.min_confidence(f.code) if cfg is not None else config.REPORT_MIN_CONFIDENCE
+
+
+def _flag_order(f, cfg=None) -> tuple:  # type: ignore[no-untyped-def]
+    low = f.confidence < _line(f, cfg)  # low-confidence flags go last, in their own group
     return low, _SEVERITY_RANK[f.severity], f.frames[0] if f.frames else 10**9, f.layer, f.drawing
 
 
-def _flag_json(f, saved: dict[str, str]) -> dict:  # type: ignore[no-untyped-def]
+def _flag_json(f, saved: dict[str, str], cfg=None) -> dict:  # type: ignore[no-untyped-def]
     """A flag as the page needs it: both languages for the check name and the message, frames, box, saved verdict."""
     key = fb.key_of(f)
     return {
         "key": key, "code": f.code, "code_ja": config.CODE_LABELS["ja"][f.code], "code_en": config.CODE_LABELS["en"][f.code],
-        "severity": f.severity, "confidence": f.confidence, "low": f.confidence < config.REPORT_MIN_CONFIDENCE,
+        "code_zh": i18n.label(f.code, "zh"), "message_zh": i18n.what(f.code, "zh"),
+        "severity": f.severity, "confidence": f.confidence, "low": f.confidence < _line(f, cfg),
         "layer": f.layer, "drawing": f.drawing, "frames": f.frames, "bbox": list(f.bbox) if f.bbox else None,
         "message_ja": f.message_ja, "message_en": f.message_en, "found": f.found, "expected": f.expected,
         "verdict": saved.get(key),
@@ -174,6 +181,11 @@ def _flag_json(f, saved: dict[str, str]) -> dict:  # type: ignore[no-untyped-def
 
 class PathBody(BaseModel):
     path: str
+
+
+class SettingsBody(BaseModel):
+    sensitivity: dict[str, Literal["low", "standard", "high"]] = Field(default_factory=dict)
+    lang: Literal["ja", "en", "zh"] = "ja"
 
 
 class FrameBody(BaseModel):
@@ -220,6 +232,15 @@ def _folder(raw: str) -> Path:
     if not p.is_dir():
         raise HTTPException(404, f"not a folder: {p}")
     return p
+
+
+def _is_upload(p: Path) -> bool:
+    """A folder that was dropped on the page lives in a throwaway folder: it is not a "recent cut" to offer again."""
+    try:
+        p.resolve().relative_to(Path(tempfile.gettempdir()).resolve())
+        return True
+    except ValueError:
+        return False
 
 
 def _is_cut(p: Path) -> bool:
@@ -616,6 +637,28 @@ def create_app(
             raise HTTPException(404, str(e)) from e
         return {"image": "data:image/png;base64," + base64.b64encode(png).decode("ascii")}
 
+    @app.get("/api/settings", dependencies=[Depends(need_token)])
+    def get_settings() -> dict:
+        cfg = settings_mod.load()
+        codes = [{"code": c, "ja": i18n.label(c, "ja"), "en": i18n.label(c, "en"), "zh": i18n.label(c, "zh")} for c in config.CODES]
+        return {"sensitivity": cfg.sensitivity, "lang": cfg.lang, "levels": [{"id": lv, "confidence": settings_mod.LEVEL_CONFIDENCE[lv]} for lv in settings_mod.LEVELS],
+                "level_text": settings_mod.LEVEL_TEXT, "codes": codes}
+
+    @app.post("/api/settings", dependencies=[Depends(need_token)])
+    def post_settings(body: SettingsBody) -> dict:
+        bad = [c for c in body.sensitivity if c not in config.CODES]
+        if bad:
+            raise HTTPException(400, f"unknown check: {bad[0]}")
+        try:
+            saved = settings_mod.save(settings_mod.Settings(sensitivity=body.sensitivity, lang=body.lang))
+        except OSError as e:
+            raise HTTPException(500, f"could not save the settings: {e}") from e
+        return {"sensitivity": saved.sensitivity, "lang": saved.lang}
+
+    @app.get("/api/recent", dependencies=[Depends(need_token)])
+    def get_recent() -> list[dict]:
+        return [r.model_dump() for r in settings_mod.recent_list()]
+
     @app.post("/api/ping", dependencies=[Depends(need_token)])
     def ping() -> dict:
         """The demo page is (still) open: forget an earlier ``bye`` (a reload says bye and then pings again)."""
@@ -652,7 +695,13 @@ def create_app(
         except CutFormatError as e:
             raise HTTPException(400, str(e)) from e
         report = run_all(cut)
-        shown = [f for f in report.flags if f.confidence >= config.REPORT_MIN_CONFIDENCE]
+        cfg = settings_mod.load()
+        shown = [f for f in report.flags if f.confidence >= cfg.min_confidence(f.code)]
+        if not _is_upload(folder):
+            try:
+                settings_mod.add_recent(folder, len(shown), report.seconds)
+            except OSError:
+                pass  # the list of recent cuts is a convenience: never a reason to fail a check
         saved = fb.verdicts(folder)
         return {
             "cut_id": cut.meta.cut_id,
@@ -662,7 +711,7 @@ def create_app(
             "height": cut.meta.height,
             "frames": cut.timesheet.frames,
             "frame_keys": ["|".join(f"{la}:{cut.timesheet.rows[n].get(la)}" for la in cut.meta.layers) for n in cut.timesheet.frames],  # same key = same picture (a hold)
-            "flags": [_flag_json(f, saved) for f in sorted(report.flags, key=_flag_order)],
+            "flags": [_flag_json(f, saved, cfg) for f in sorted(report.flags, key=lambda g: _flag_order(g, cfg))],
             "skipped_layers": [s.model_dump() for s in report.skipped_layers],
             "html": render_html(cut, report, feedback=True, verdicts=saved),
             "summary": {

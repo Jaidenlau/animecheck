@@ -87,7 +87,7 @@ def test_page_is_served_with_the_token_and_loads_nothing_from_elsewhere(srv) -> 
     assert status == 200 and TOKEN in html and "__TOKEN__" not in html
     assert "http://" not in PAGE and "https://" not in PAGE
     assert not re.search(r"<(script|link|img|iframe)[^>]+(src|href)=", PAGE), "everything must be inline"
-    assert set(re.findall(r'"(/api/[a-z]+)', PAGE)) == {"/api/browse", "/api/check", "/api/feedback", "/api/fix", "/api/frame", "/api/undo", "/api/upload"}
+    assert set(re.findall(r'"(/api/[a-z]+)', PAGE)) == {"/api/browse", "/api/check", "/api/feedback", "/api/fix", "/api/frame", "/api/undo", "/api/upload", "/api/recent", "/api/settings"}
     assert "default-src 'none'" in headers["content-security-policy"] and "connect-src 'self'" in headers["content-security-policy"]
     assert headers["cache-control"] == "no-store"
 
@@ -520,11 +520,12 @@ def test_the_page_has_the_intro_story_the_guide_the_banner_and_the_drop_zone() -
         assert text in PAGE, text
     for text in ("A finished cut arrives from an overseas studio", "Passato checks every frame in seconds", "Needs fixing ({n})", "Drag and drop a cut folder here"):
         assert text in PAGE, text
-    assert PAGE.count("lblWhat:") == 2 and "webkitdirectory" in PAGE and "/api/upload-finish" in PAGE
+    assert PAGE.count("lblWhat:") == 3 and "webkitdirectory" in PAGE and "/api/upload-finish" in PAGE
     codes = ("WRONG_COLOR", "MISSED_PAINT", "DUST", "LINE_GAP", "WRONG_LAYER", "FRAME_ORDER", "REGISTRATION", "FLICKER", "TRACE_LEFT")
     block = PAGE.split("const CODES = {")[1].split("const TOUR")[0]
-    ja, en = block.split("  en: {")
-    assert all(c in ja and c in en for c in codes), "every check explains itself in both languages"
+    ja, rest = block.split("  en: {")
+    en, zh = rest.split("  zh: {")
+    assert all(c in ja and c in en and c in zh for c in codes), "every check explains itself in Japanese, English and Chinese"
 
 
 # ---------------------------------------------------------------- the flipbook player (Step 20)
@@ -550,4 +551,4 @@ def test_the_page_has_the_player_the_timeline_and_the_keys() -> None:
         assert text in PAGE, text
     for text in ("▶ Play", "Onion skin", "Timeline: a marker on every frame that has a problem"):
         assert text in PAGE, text
-    assert "t8h:" in PAGE and PAGE.count("t8h:") == 2
+    assert "t8h:" in PAGE and PAGE.count("t8h:") == 3
