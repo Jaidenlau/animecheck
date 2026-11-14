@@ -610,6 +610,47 @@ def episode_cmd(
         mgr.close()
 
 
+@app.command("compare")
+def compare_cmd(
+    a: Annotated[Path, typer.Argument(help="Version A: a cut folder or a video file (only read).")],
+    b: Annotated[Path, typer.Argument(help="Version B: the same kind of thing (only read).")],
+    port: Annotated[int, typer.Option(help="Port on 127.0.0.1.")] = 8773,
+    open_browser: Annotated[bool, typer.Option("--open/--no-open", help="Open the page in your browser.")] = True,
+    list_only: Annotated[bool, typer.Option("--list", help="Print the frames that differ and stop (no page).")] = False,
+) -> None:
+    """Two versions of a cut or shot side by side, overlaid, blinking, with the differences boxed (Step 40). Nothing is modified."""
+    _licence_gate()
+    from animecheck.compare import CompareError, Version, compare
+
+    try:
+        va, vb = Version(a), Version(b)
+        if list_only:
+            res = compare(va, vb)
+            typer.echo(f"{res.a} vs {res.b}: {len(res.changes)} of {len(res.frames)} frames differ")
+            for c in res.changes:
+                typer.echo(f"  frame {c.frame}: " + (f"only in {c.only_in.upper()}" if c.only_in else f"{c.share * 100:.1f}% of the picture, {len(c.boxes)} place(s)"))
+            return
+    except CompareError as e:
+        typer.echo(str(e), err=True)
+        raise typer.Exit(1) from e
+    import threading
+    import urllib.parse
+    import webbrowser
+
+    import uvicorn
+
+    from animecheck.web.app import create_app
+
+    url = f"http://127.0.0.1:{port}/compare#a={urllib.parse.quote(str(a.resolve()))}&b={urllib.parse.quote(str(b.resolve()))}"
+    typer.echo(f"Passato version compare on {url} (this computer only). Press Ctrl+C to stop.")
+    if open_browser:
+        threading.Timer(0.8, webbrowser.open, [url]).start()
+    try:
+        uvicorn.Server(uvicorn.Config(create_app(), host="127.0.0.1", port=port, log_level="warning")).run()
+    except KeyboardInterrupt:
+        pass
+
+
 @app.command("import-colour-sheet")
 def import_colour_sheet_cmd(
     sheet: Annotated[Path, typer.Argument(help="The 色指定表: a CSV or an .xlsx file (only read).")],

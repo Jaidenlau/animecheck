@@ -21,7 +21,7 @@ import tempfile
 import threading
 import time
 from pathlib import Path, PurePosixPath
-from typing import Literal
+from typing import Any, Literal
 
 from fastapi import Depends, FastAPI, Header, HTTPException, Request
 from fastapi.responses import HTMLResponse, JSONResponse, Response
@@ -43,6 +43,7 @@ from animecheck import studio_profile_io as profile_io
 from animecheck.io.adapters import colour_sheet as sheet_mod
 from animecheck.web import notes as notes_mod
 from animecheck.web import page as page_mod
+from animecheck.web.compare_page import COMPARE_PAGE
 from animecheck.web.episode_page import EPISODE_PAGE
 from animecheck.web.setup_page import SETUP_PAGE
 from animecheck.web.notes import NoteEdit, NoteError, NoteIn, NoteStore
@@ -224,6 +225,17 @@ class EpisodeJobBody(BaseModel):
 class SettingsBody(BaseModel):
     sensitivity: dict[str, Literal["low", "standard", "high"]] = Field(default_factory=dict)
     lang: Literal["ja", "en", "zh"] = "ja"
+
+
+class CompareBody(BaseModel):
+    """Two versions to compare: cut folders or video files."""
+
+    a: str
+    b: str
+
+
+class CompareFrameBody(CompareBody):
+    frame: int = Field(ge=0, le=1_000_000)
 
 
 class FrameBody(BaseModel):
@@ -588,6 +600,50 @@ def create_app(
             return sheet_mod.read_table(body.name, raw, body.sheet)
         except sheet_mod.SheetError as e:
             raise HTTPException(400, str(e)) from e
+
+    @app.get("/compare", response_class=HTMLResponse)
+    def compare_page() -> str:
+        return COMPARE_PAGE.replace("__TOKEN__", app.state.token)
+
+    compare_lock = threading.Lock()
+    compare_cache: dict[str, Any] = {}
+
+    def _version(raw: str):  # type: ignore[no-untyped-def]
+        from animecheck.compare import CompareError, Version
+
+        key = str(Path(raw).expanduser())
+        try:
+            v = compare_cache.get(key)
+            if v is None:
+                if len(compare_cache) >= 4:
+                    for old in compare_cache.values():
+                        old.close()
+                    compare_cache.clear()
+                v = compare_cache[key] = Version(key)
+            return v
+        except CompareError as e:
+            raise HTTPException(400, str(e)) from e
+
+    @app.post("/api/compare/open", dependencies=[Depends(need_token)])
+    def compare_open(body: CompareBody) -> dict:
+        from animecheck.compare import CompareError, compare
+
+        with compare_lock:
+            try:
+                return compare(_version(body.a), _version(body.b)).model_dump()
+            except CompareError as e:
+                raise HTTPException(400, str(e)) from e
+
+    @app.post("/api/compare/frame", dependencies=[Depends(need_token)])
+    def compare_frame(body: CompareFrameBody) -> dict:
+        from animecheck.compare import CompareError, frame_pair
+
+        with compare_lock:
+            try:
+                pair = frame_pair(_version(body.a), _version(body.b), body.frame)
+            except CompareError as e:
+                raise HTTPException(400, str(e)) from e
+        return {k: ("data:image/png;base64," + base64.b64encode(v).decode("ascii") if v else None) for k, v in pair.items()}
 
     @app.get("/setup", response_class=HTMLResponse)
     def setup_page() -> str:
