@@ -409,6 +409,28 @@ def from_tga_cmd(
     typer.echo(f"Wrote {res.out}: {res.drawings} drawings, layers {','.join(res.layers)}, {res.frames} frames, {res.size[0]}x{res.size[1]}")
 
 
+@app.command("from-images")
+def from_images_cmd(
+    src: Annotated[Path, typer.Argument(help="Folder of numbered PNG or TIFF files (A0001.png, A_0001.tif, A-001.png, or A/0001.png). Never modified.")],
+    out: Annotated[Path, typer.Option("--out", help="New cut folder (must not exist or be empty).")],
+    palette: Annotated[Optional[Path], typer.Option("--palette", help="palette.json; default is palette.json in the source folder.")] = None,
+    timesheet: Annotated[Optional[Path], typer.Option("--timesheet", help="timesheet.csv; default is one frame per drawing number.")] = None,
+    kind: Annotated[str, typer.Option("--kind", help="Plane for files not in a line/paint/shadow/highlight folder.")] = "paint",
+    fps: Annotated[int, typer.Option(help="Frames per second.")] = 24,
+) -> None:
+    """Convert a folder of numbered PNG or TIFF files (8 or 16 bits, RGB or RGBA) into a v0 cut folder."""
+    from animecheck.io.adapters import image_seq
+
+    try:
+        res = image_seq.convert_image_folder(src, out, palette=palette, timesheet=timesheet, default_kind=kind, fps=fps)
+    except image_seq.TgaError as e:
+        typer.echo(str(e), err=True)
+        raise typer.Exit(1) from e
+    for n in res.notes:
+        typer.echo(f"  - {n}")
+    typer.echo(f"Wrote {res.out}: {res.drawings} drawings, layers {','.join(res.layers)}, {res.frames} frames, {res.size[0]}x{res.size[1]}")
+
+
 @app.command("from-tlv")
 def from_tlv_cmd(
     src: Annotated[Path, typer.Argument(help="An OpenToonz level (.tlv). Its palette (.tpl) is read from the same place. Never modified.")],
