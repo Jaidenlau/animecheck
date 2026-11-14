@@ -33,6 +33,7 @@ CODES: tuple[str, ...] = (
     "LAYER_COUNT",
     "SHAPE_JUMP",
     "WRONG_VARIANT",
+    "REUSE_MISMATCH",
 )
 
 # SPEC Appendix B. Japanese is the default; English is the fallback.
@@ -55,6 +56,7 @@ CODE_LABELS: dict[str, dict[str, str]] = {
         "LAYER_COUNT": "レイヤー数の不一致",
         "SHAPE_JUMP": "影・ハイライトの形飛び",
         "WRONG_VARIANT": "色変え違い",
+        "REUSE_MISMATCH": "兼用違い",
     },
     "en": {
         "WRONG_COLOR": "Wrong colour",
@@ -74,6 +76,7 @@ CODE_LABELS: dict[str, dict[str, str]] = {
         "LAYER_COUNT": "Layer count mismatch",
         "SHAPE_JUMP": "Shadow or highlight shape jump",
         "WRONG_VARIANT": "Wrong colour variant",
+        "REUSE_MISMATCH": "Reused cel differs",
     },
 }
 
@@ -96,6 +99,7 @@ CODE_MESSAGES: dict[str, dict[str, str]] = {
         "LAYER_COUNT": "レイヤーの数がタイムシートと合っていません",
         "SHAPE_JUMP": "影やハイライトの形・位置がこの動画だけ前後と合っていません",
         "WRONG_VARIANT": "このカットの色変え（指定の色セット）と違う色セットで塗られています",
+        "REUSE_MISMATCH": "兼用セルが元のカットのセルと違います",
     },
     "en": {
         "WRONG_COLOR": "A colour differs from the colour model",
@@ -115,6 +119,7 @@ CODE_MESSAGES: dict[str, dict[str, str]] = {
         "LAYER_COUNT": "The layers do not match the timing sheet",
         "SHAPE_JUMP": "A shadow or highlight differs in this drawing only; the drawings before and after agree",
         "WRONG_VARIANT": "Painted with a different colour variant than the cut's",
+        "REUSE_MISMATCH": "A reused cel differs from the original cel",
     },
 }
 
@@ -635,3 +640,22 @@ VARIANT_PARTIAL_CONFIDENCE: float = 0.75
 # 20 px are not looked at by the palette check either).
 VARIANT_MIN_AREA_FRACTION: float = 0.0002
 VARIANT_MIN_AREA_PX: int = 30
+
+# --- Pixel comparison of two drawings that should be the same: reused cels (7.18) and held frames (7.19) -----------------------------------
+# A pixel differs when a channel differs by more than this many levels of 255: a re-export or a colour-managed copy moves values by a few
+# levels, a real change moves them by far more.
+COMPARE_PIXEL_TOLERANCE: int = 6
+# Colour is compared only where one of the two pixels is visible (alpha above this); under it the RGB of a transparent pixel is noise.
+COMPARE_VISIBLE_ALPHA: int = 16
+# Differing pixels this close together are one change, so one patch is one flag and not a scatter of them.
+COMPARE_MERGE_PX: int = 3
+# A change of at least this many differing pixels is clear (0.9); from COMPARE_MIN_AREA_PX it is likely (0.7); under it 0.4, below the
+# display line: a pixel or two is as likely noise from a re-export as a mistake (precision over recall).
+COMPARE_STRONG_AREA_PX: int = 20
+COMPARE_MIN_AREA_PX: int = 4
+COMPARE_CONFIDENCE: float = 0.9
+COMPARE_SMALL_CONFIDENCE: float = 0.7
+COMPARE_TINY_CONFIDENCE: float = 0.4
+COMPARE_MAX_FLAGS_PER_PLANE: int = 8  # a plane that differs everywhere does not become a flood of flags
+# The original of a reused cel could not be read: nothing was verified, so it stays below the display line.
+REUSE_UNVERIFIED_CONFIDENCE: float = 0.5

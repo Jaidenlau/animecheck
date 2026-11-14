@@ -82,6 +82,9 @@ def load_cut(path: str | Path, use_masks: bool = True) -> Cut:
     if not root.is_dir():
         raise CutFormatError(f"not a folder: {root}")
     meta = CutMeta(**_read_json(root / "cut.json"))
+    for r in meta.reused:
+        if r.layer not in meta.layers:
+            raise CutFormatError(f"{root / 'cut.json'}: reused cel {r.layer}_{r.drawing}: layer {r.layer} is not a layer of this cut ({', '.join(meta.layers)})")
     raw_palette = Palette(**_read_json(root / "palette.json"))
     try:
         palette = raw_palette.resolve(meta.variant)  # the colours every check judges this cut against (SPEC 4, colour variants)

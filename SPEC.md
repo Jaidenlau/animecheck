@@ -399,6 +399,18 @@ Method (only for a cut that names a `variant` of a palette that has variants):
 
 False alarm guards: a cut with no declared variant is not judged; shared colours are ignored; the check only reads pixels.
 
+### 7.18 Reused cel check (兼用)
+
+Goal: a cel shared with another cut is the same picture as the original.
+
+`cut.json` lists the cels this cut takes from another cut: `"reused": [{"layer": "B", "drawing": "0003", "source": "../cut_002", "source_layer": "B", "source_drawing": "0007", "tolerance": 6}]`. `source` is the folder of the original cut (relative to this cut's folder, or absolute); `source_layer` and `source_drawing` default to `layer` and `drawing`; `tolerance` (levels of 255, default `COMPARE_PIXEL_TOLERANCE` = 6) is optional. A layer that is not a layer of the cut is refused when the cut is loaded. The original is only read.
+
+Method, for every declared cel (skipped for a not-checked layer, SPEC 4; skipped when this cut has no file for the drawing, since 7.6 reports that):
+
+1. The original must be a readable cut folder that has the drawing; if not, one flag at `REUSE_UNVERIFIED_CONFIDENCE` (0.5, below the display line) says it cannot be verified. A different canvas size is one flag, 0.95.
+2. For each plane (line, paint, shadow, shadow2, highlight): present on both sides, the two images are compared pixel for pixel. A pixel differs when its alpha differs by more than the tolerance, or, where either pixel is visible (alpha over 16), a colour channel does. Differing pixels within `COMPARE_MERGE_PX` (3) of each other are one change, measured by its raw differing pixels. Present on one side only: a flag 0.9 unless that file is blank. Files of different size: a flag 0.95.
+3. Each change is flagged REUSE_MISMATCH, high severity, with its box and the plane named: 0.9 from `COMPARE_STRONG_AREA_PX` (20) differing pixels, 0.7 from `COMPARE_MIN_AREA_PX` (4), else 0.4 (below the display line: a few pixels are as likely noise from a re-export). At most `COMPARE_MAX_FLAGS_PER_PLANE` (8) changes per plane.
+
 ## 8. Fixes (v0: two only)
 
 `animecheck fix ./cut --out ./cut_fixed` applies only deterministic fixes and writes `fixes.json` listing every change. Originals untouched.
@@ -621,6 +633,9 @@ Section 15: `check-video`, shot detection, Farneback alignment, five checks (COL
 **Step 33 (parallel branch): colour variants.**
 `palette.json` `variants`, `cut.json` `variant`, 7.17 WRONG_VARIANT (`checks/variant.py`, `variants.py`; `synthetic/variants.py` repaints a synthetic cut in a variant for tests). Done when: `tests/test_variants.py` passes (resolving, refusals, a cut judged against its own variant, a cut or one drawing in the wrong variant is one finding and not a WRONG_COLOR per region, a single wrong-coloured region stays WRONG_COLOR, shared colours, undeclared variant, a clean synthetic cut has no flag at 0.6 or above in each variant).
 
+**Step 34 (parallel branch): reused cels.**
+`cut.json` `reused`, 7.18 REUSE_MISMATCH (`checks/reuse.py`, shared pixel comparison `checks/_compare.py`). Done when: `tests/test_reuse.py` passes (identical, within tolerance, a changed patch per plane, tiny and medium changes, a plane on one side only, a different source layer and drawing, a different canvas, an unreadable original, an absolute path, a not-checked layer, the original untouched, refusal of an unknown layer, a clean synthetic cut reused from its copy has no flag at 0.6 or above and a damaged copy is found).
+
 **Step 16: notes mode and live reload (developer only).**
 `animecheck serve --demo --notes` adds a floating 「メモ」 button: click it, click any element, type a note, save. A note stores the screen, the element's CSS selector and visible text, a PNG crop of that area (in `ui_notes/`, drawn in the browser from the page's own DOM, no library), the text and a timestamp, in `ui_notes.json` at the repo root (git-tracked: no studio data). Notes show as numbered pins and can be edited, deleted, marked done with a one-line reply. In notes mode the page reloads itself when any UI file changes. `animecheck notes` prints the open notes. The Mac app starts with `--notes`. Never on without the flag: no endpoint and no script exist otherwise.
 Done when: `tests/test_notes.py` passes (saving, editing, deleting, bad input refused, token required, page script only in notes mode, live-reload version changes with a UI file, the notes command, the Mac app flag).
@@ -760,6 +775,7 @@ Read SPEC.md before any task. It is the source of truth. If a task conflicts wit
 | LAYER_COUNT | レイヤー数の不一致 | レイヤーの数がタイムシートと合っていません |
 | SHAPE_JUMP | 影・ハイライトの形飛び | 影やハイライトの形・位置がこの動画だけ前後と合っていません |
 | WRONG_VARIANT | 色変え違い | このカットの色変え（指定の色セット）と違う色セットで塗られています |
+| REUSE_MISMATCH | 兼用違い | 兼用セルが元のカットのセルと違います |
 | COLOR_POP | 色パカ | 領域の色が1〜2コマだけ変わっています |
 | ELEMENT_DROP | 素材抜け | 前後のコマにある素材がこのコマだけ消えています |
 | JITTER | ガタつき | 画面の一部がこのコマだけ位置ずれしています |

@@ -11,7 +11,7 @@ LANG_NAMES = {"ja": "日本語", "en": "English", "zh": "中文"}
 CODE_LABELS_ZH: dict[str, str] = {
     "WRONG_COLOR": "颜色错误", "MISSED_PAINT": "漏上色", "DUST": "杂点", "LINE_GAP": "断线", "WRONG_LAYER": "图层错误", "FRAME_ORDER": "编号错误",
     "REGISTRATION": "错位", "FLICKER": "闪色", "TRACE_LEFT": "色线残留", "SEMI_TRANSPARENT": "半透明上色", "LINE_COLOR": "线条颜色错误",
-    "ALPHA_HOLE": "透底/溢出", "CANVAS_SPEC": "规格不符", "NAMING": "命名不规范", "LAYER_COUNT": "图层数不一致", "SHAPE_JUMP": "阴影・高光形状跳变", "WRONG_VARIANT": "换色方案错误",
+    "ALPHA_HOLE": "透底/溢出", "CANVAS_SPEC": "规格不符", "NAMING": "命名不规范", "LAYER_COUNT": "图层数不一致", "SHAPE_JUMP": "阴影・高光形状跳变", "WRONG_VARIANT": "换色方案错误", "REUSE_MISMATCH": "兼用不一致",
     "COLOR_POP": "颜色突变（色パカ）", "ELEMENT_DROP": "素材缺失", "JITTER": "抖动错位", "FRAME_DUP_DROP": "重复帧/丢帧", "BLANK_FRAME": "空白帧",
 }
 SEVERITY = {
@@ -40,6 +40,7 @@ PLAIN: dict[str, dict[str, dict[str, str]]] = {
         "LAYER_COUNT": {"what": "レイヤーの数が、タイムシートの列や画像ファイルと合っていません。", "todo": "タイムシートと画像のレイヤーをそろえてください。"},
         "SHAPE_JUMP": {"what": "影やハイライトの形・位置が、この動画だけ前後と違っています。", "todo": "前後の動画と見比べて、意図した動きでなければ形をそろえてください。"},
         "WRONG_VARIANT": {"what": "このカットで指定された色変え（例：夜・夕方）と違う色セットで塗られています。", "todo": "カットに指定された色変えの色指定で塗り直してください。"},
+        "REUSE_MISMATCH": {"what": "他のカットと兼用するセルが、元のセルと同じではありません。", "todo": "元のカットのセルと照らし合わせ、兼用のはずなら元と同じものに差し替えてください。"},
         "COLOR_POP": {"what": "画面の一部の色が、1〜2コマだけ変わっています。", "todo": "前後のコマと同じ色に直してください。"},
         "ELEMENT_DROP": {"what": "前後のコマにある素材が、このコマだけ消えています。", "todo": "素材（セル・エフェクト）が抜けていないか、撮影データを確認してください。"},
         "JITTER": {"what": "画面の一部が、このコマだけ位置ずれしています。", "todo": "撮影時の位置（ガタつき）を確認し、前後のコマに合わせてください。"},
@@ -64,6 +65,7 @@ PLAIN: dict[str, dict[str, dict[str, str]]] = {
         "LAYER_COUNT": {"what": "The number of layers does not match the timesheet columns or the drawing files.", "todo": "Make the layers on the sheet and in the files agree."},
         "SHAPE_JUMP": {"what": "A shadow or highlight differs from the drawings before and after, in this drawing only.", "todo": "Compare with the neighbours and match the shape unless the change is intended."},
         "WRONG_VARIANT": {"what": "It is painted with a different colour variant (for example night or sunset) than the one this cut calls for.", "todo": "Repaint it with the colour set of the variant the cut specifies."},
+        "REUSE_MISMATCH": {"what": "A cel shared with another cut is not the same as the original cel.", "todo": "Compare it with the original cut's cel and replace it with the original if it is meant to be shared."},
         "COLOR_POP": {"what": "The colour of part of the picture changes for one or two frames.", "todo": "Set it back to the colour of the frames before and after."},
         "ELEMENT_DROP": {"what": "Something present in the frames before and after is missing in this frame only.", "todo": "Check the compositing data for a missing cel or effect layer."},
         "JITTER": {"what": "Part of the picture is out of place in this frame only.", "todo": "Check the shooting position (jitter) and match the frames before and after."},
@@ -88,6 +90,7 @@ PLAIN: dict[str, dict[str, dict[str, str]]] = {
         "LAYER_COUNT": {"what": "图层数量与摄影表的列或图像文件不一致。", "todo": "请使摄影表与图像的图层保持一致。"},
         "SHAPE_JUMP": {"what": "阴影或高光的形状、位置仅在这一张与前后不同。", "todo": "请与前后动画对照；如非有意为之，请统一形状。"},
         "WRONG_VARIANT": {"what": "上色使用的换色方案（如夜晚、黄昏）与本镜头指定的不一致。", "todo": "请按本镜头指定的换色方案的色指定重新上色。"},
+        "REUSE_MISMATCH": {"what": "与其他镜头共用的赛璐珞，与原始赛璐珞不一致。", "todo": "请与原镜头的赛璐珞对照；如应共用，请替换为原件。"},
         "COLOR_POP": {"what": "画面一部分的颜色仅在1～2帧内发生变化。", "todo": "请改回与前后帧相同的颜色。"},
         "ELEMENT_DROP": {"what": "前后帧都有的素材，仅在这一帧消失。", "todo": "请检查合成数据中是否缺少赛璐珞或特效图层。"},
         "JITTER": {"what": "画面的一部分仅在这一帧发生位置偏移。", "todo": "请检查摄影位置（抖动），并与前后帧对齐。"},
@@ -122,13 +125,13 @@ UI_LANG_NAMES = {"ja": "日本語", "en": "English", "zh": "中文", "ko": "한�
 CODE_LABELS_KO: dict[str, str] = {
     "WRONG_COLOR": "색상 오류", "MISSED_PAINT": "칠 누락", "DUST": "먼지", "LINE_GAP": "선 끊김", "WRONG_LAYER": "레이어 오류", "FRAME_ORDER": "번호 오류",
     "REGISTRATION": "위치 어긋남", "FLICKER": "색 깜빡임", "TRACE_LEFT": "색선 잔존", "SEMI_TRANSPARENT": "반투명 칠", "LINE_COLOR": "선 색상 오류",
-    "ALPHA_HOLE": "투명 구멍·삐져나옴", "CANVAS_SPEC": "규격 불일치", "NAMING": "명명 규칙 위반", "LAYER_COUNT": "레이어 수 불일치", "SHAPE_JUMP": "그림자·하이라이트 형태 튐", "WRONG_VARIANT": "색변경 세트 오류",
+    "ALPHA_HOLE": "투명 구멍·삐져나옴", "CANVAS_SPEC": "규격 불일치", "NAMING": "명명 규칙 위반", "LAYER_COUNT": "레이어 수 불일치", "SHAPE_JUMP": "그림자·하이라이트 형태 튐", "WRONG_VARIANT": "색변경 세트 오류", "REUSE_MISMATCH": "겸용 셀 불일치",
     "COLOR_POP": "색 튐(色パカ)", "ELEMENT_DROP": "소재 누락", "JITTER": "흔들림", "FRAME_DUP_DROP": "중복·누락 프레임", "BLANK_FRAME": "빈 프레임",
 }
 CODE_LABELS_VI: dict[str, str] = {
     "WRONG_COLOR": "Sai màu", "MISSED_PAINT": "Sót tô màu", "DUST": "Bụi", "LINE_GAP": "Đứt nét", "WRONG_LAYER": "Sai layer", "FRAME_ORDER": "Sai số thứ tự",
     "REGISTRATION": "Lệch vị trí", "FLICKER": "Nháy màu", "TRACE_LEFT": "Còn nét màu", "SEMI_TRANSPARENT": "Tô màu bán trong suốt", "LINE_COLOR": "Sai màu nét",
-    "ALPHA_HOLE": "Lỗ hổng hoặc tràn màu", "CANVAS_SPEC": "Sai quy cách", "NAMING": "Sai quy tắc đặt tên", "LAYER_COUNT": "Số layer không khớp", "SHAPE_JUMP": "Bóng hoặc highlight nhảy hình", "WRONG_VARIANT": "Sai bộ màu biến thể",
+    "ALPHA_HOLE": "Lỗ hổng hoặc tràn màu", "CANVAS_SPEC": "Sai quy cách", "NAMING": "Sai quy tắc đặt tên", "LAYER_COUNT": "Số layer không khớp", "SHAPE_JUMP": "Bóng hoặc highlight nhảy hình", "WRONG_VARIANT": "Sai bộ màu biến thể", "REUSE_MISMATCH": "Cel dùng chung bị khác bản gốc",
     "COLOR_POP": "Màu đổi đột ngột", "ELEMENT_DROP": "Mất chi tiết", "JITTER": "Rung lệch", "FRAME_DUP_DROP": "Trùng hoặc mất khung hình", "BLANK_FRAME": "Khung hình trống",
 }
 WHAT_KO: dict[str, str] = {
@@ -137,7 +140,7 @@ WHAT_KO: dict[str, str] = {
     "REGISTRATION": "앞뒤 동화와 비교해 위치가 어긋나 있습니다.", "FLICKER": "같은 컷 안에서 색이 갑자기 바뀝니다.", "TRACE_LEFT": "색선(빨강·파랑·초록)이 남아 있습니다.",
     "SEMI_TRANSPARENT": "칠의 일부가 반투명입니다.", "LINE_COLOR": "색지정에 없는 색의 선이 있습니다.", "ALPHA_HOLE": "칠 안에 비치는 구멍이 있거나 윤곽 밖에 칠만 남아 있습니다.",
     "CANVAS_SPEC": "이미지 크기·비트 심도·해상도가 납품 규격과 다릅니다.", "NAMING": "파일명 또는 레이어명이 스튜디오의 명명 규칙에 맞지 않습니다.", "LAYER_COUNT": "레이어 수가 타임시트 열이나 이미지 파일과 맞지 않습니다.",
-    "SHAPE_JUMP": "그림자나 하이라이트의 형태·위치가 이 동화만 앞뒤와 다릅니다.", "WRONG_VARIANT": "이 컷에 지정된 색변경(예: 밤·노을)과 다른 색 세트로 칠해져 있습니다.", "COLOR_POP": "화면 일부의 색이 1~2프레임만 바뀌었습니다.", "ELEMENT_DROP": "앞뒤 프레임에 있는 소재가 이 프레임에서만 사라졌습니다.",
+    "SHAPE_JUMP": "그림자나 하이라이트의 형태·위치가 이 동화만 앞뒤와 다릅니다.", "WRONG_VARIANT": "이 컷에 지정된 색변경(예: 밤·노을)과 다른 색 세트로 칠해져 있습니다.", "REUSE_MISMATCH": "다른 컷과 겸용하는 셀이 원본 셀과 같지 않습니다.", "COLOR_POP": "화면 일부의 색이 1~2프레임만 바뀌었습니다.", "ELEMENT_DROP": "앞뒤 프레임에 있는 소재가 이 프레임에서만 사라졌습니다.",
     "JITTER": "화면 일부가 이 프레임에서만 위치가 어긋났습니다.", "FRAME_DUP_DROP": "이 샷의 타이밍과 맞지 않는 프레임이 있습니다(중복 또는 누락).", "BLANK_FRAME": "검은색 또는 단색 프레임이 끼어 있습니다.",
 }
 WHAT_VI: dict[str, str] = {
@@ -146,7 +149,7 @@ WHAT_VI: dict[str, str] = {
     "REGISTRATION": "Bản vẽ bị lệch vị trí so với các bản vẽ trước và sau.", "FLICKER": "Màu đổi đột ngột trong cùng một cut.", "TRACE_LEFT": "Còn sót nét màu (đỏ, xanh dương, xanh lá).",
     "SEMI_TRANSPARENT": "Một phần màu tô bị bán trong suốt.", "LINE_COLOR": "Có nét vẽ với màu không có trong bảng màu chỉ định.", "ALPHA_HOLE": "Màu tô có lỗ trong suốt hoặc còn màu nằm ngoài đường viền.",
     "CANVAS_SPEC": "Kích thước, độ sâu bit hoặc độ phân giải ảnh khác quy cách giao hàng.", "NAMING": "Tên file hoặc tên layer không theo quy tắc đặt tên của studio.", "LAYER_COUNT": "Số layer không khớp với cột timesheet hoặc file ảnh.",
-    "SHAPE_JUMP": "Bóng hoặc highlight chỉ ở bản vẽ này khác với các bản vẽ trước và sau.", "WRONG_VARIANT": "Được tô bằng bộ màu biến thể (ví dụ ban đêm, hoàng hôn) khác với bộ màu mà cut này yêu cầu.", "COLOR_POP": "Màu của một phần hình thay đổi chỉ trong 1–2 khung hình.", "ELEMENT_DROP": "Chi tiết có ở khung hình trước và sau nhưng mất ở khung hình này.",
+    "SHAPE_JUMP": "Bóng hoặc highlight chỉ ở bản vẽ này khác với các bản vẽ trước và sau.", "WRONG_VARIANT": "Được tô bằng bộ màu biến thể (ví dụ ban đêm, hoàng hôn) khác với bộ màu mà cut này yêu cầu.", "REUSE_MISMATCH": "Cel dùng chung với cut khác không giống cel gốc.", "COLOR_POP": "Màu của một phần hình thay đổi chỉ trong 1–2 khung hình.", "ELEMENT_DROP": "Chi tiết có ở khung hình trước và sau nhưng mất ở khung hình này.",
     "JITTER": "Một phần hình bị lệch vị trí chỉ ở khung hình này.", "FRAME_DUP_DROP": "Có khung hình không khớp với nhịp của shot (trùng hoặc mất khung).", "BLANK_FRAME": "Có khung hình đen hoặc một màu trơn xen giữa.",
 }
 

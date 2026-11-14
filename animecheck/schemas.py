@@ -29,6 +29,7 @@ Code = Literal[
     "LAYER_COUNT",
     "SHAPE_JUMP",
     "WRONG_VARIANT",
+    "REUSE_MISMATCH",
 ]
 
 
@@ -204,6 +205,17 @@ class SkippedLayer(BaseModel):
     reason_en: str
 
 
+class ReusedCel(BaseModel):
+    """A cel this cut takes from another cut (兼用, ``cut.json`` ``reused``): it must be the same picture as the original (SPEC 7.18)."""
+
+    layer: str
+    drawing: str = Field(pattern=r"^\d{4}$")
+    source: str = Field(min_length=1, description="Folder of the original cut: relative to this cut's folder, or absolute.")
+    source_layer: str | None = None  # the original's layer; default is ``layer``
+    source_drawing: str | None = Field(default=None, pattern=r"^\d{4}$")  # the original's drawing; default is ``drawing``
+    tolerance: int | None = Field(default=None, ge=0, le=255)  # levels of 255 a pixel may differ by; default config.COMPARE_PIXEL_TOLERANCE
+
+
 class CutMeta(BaseModel):
     """cut.json."""
 
@@ -217,13 +229,14 @@ class CutMeta(BaseModel):
     skip_layers: list[str] | None = None  # names not checked as paint; None = the default list in config.py, [] = none
     skipped_layers: list[SkipNote] = Field(default_factory=list)  # layers an adapter left out of the import (listed in the report)
     transparent_dir: str | None = None  # folder of transparent-region masks, one PNG per drawing (SPEC 4); absent = none known
+    reused: list[ReusedCel] = Field(default_factory=list)  # cels taken from other cuts (兼用), SPEC 7.18
     variant: str | None = None  # the colour variant (色変え) this cut is meant to be painted in (palette.json ``variants``); None = the base palette
 
     @model_serializer(mode="wrap")
     def _omit_unset_extras(self, handler):  # type: ignore[no-untyped-def]
         out = handler(self)
-        for key in ("variant",):
-            if out.get(key) is None:
+        for key in ("variant", "reused"):
+            if not out.get(key):
                 out.pop(key, None)  # a cut that does not use the newer keys writes the same JSON as before
         return out
 
