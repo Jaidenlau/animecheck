@@ -22,6 +22,14 @@ animecheck demo-live demo/cut_pass --count 10      # or a clip: animecheck demo-
 
 Plants hidden mistakes in a copy, checks it, and shows planted vs found with a big counter. The page says plainly that the mistakes were planted.
 
+## Retake verification
+
+```
+animecheck verify-retake old_cut new_cut --report report.json --out verify_out --lang ja   # or two clips
+```
+
+Fixed / not fixed for every flagged problem, anything else that changed outside the flagged areas, and any new problem, with before and after pictures.
+
 ## Retake list (リテイク表)
 
 ```

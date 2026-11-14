@@ -212,7 +212,7 @@ def demo_closed(app: FastAPI, grace: float = CLOSE_GRACE_SECONDS) -> bool:
 def create_app(
     token: str | None = None, start_dir: str | Path | None = None, demo: str | Path | None = None, demo_alt: str | Path | None = None,
     notes: bool = False, notes_path: str | Path | None = None, watch: list[Path] | None = None,
-    video: str | Path | None = None, video_report: dict | None = None, video_credit: str = "", video_report_dir: str | Path | None = None, live: object | None = None,
+    video: str | Path | None = None, video_report: dict | None = None, video_credit: str = "", video_report_dir: str | Path | None = None, live: object | None = None, verify_pages: dict[str, str] | None = None,
 ) -> FastAPI:
     app = FastAPI(title="AnimeCheck", docs_url=None, redoc_url=None, openapi_url=None)
     app.state.token = token or secrets.token_urlsafe(24)
@@ -405,6 +405,13 @@ def create_app(
             raise HTTPException(404, "no video was given")
         jpegs = read_jpegs(video_path, body.indices, body.width)
         return {"images": ["data:image/jpeg;base64," + base64.b64encode(j).decode("ascii") if j else "" for j in jpegs]}
+
+    # -- retake verification (Step 30): the finished report, rendered once per language ---------------------------------------------------
+    @app.get("/verify", response_class=HTMLResponse)
+    def verify_view(lang: str = "ja") -> str:
+        if not verify_pages:
+            raise HTTPException(404, "start with: animecheck verify-retake <old> <new> --serve")
+        return verify_pages.get(lang) or verify_pages["ja"]
 
     # -- plant and catch (Step 28): one prepared session, chosen on the command line --------------------------------------------------
     @app.get("/live", response_class=HTMLResponse)

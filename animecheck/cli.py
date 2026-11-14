@@ -531,6 +531,66 @@ def export_retake_list_cmd(
     typer.echo(f"{len(rows)} rows. Wrote: " + ", ".join(str(p) for p in written))
 
 
+@app.command("verify-retake")
+def verify_retake_cmd(
+    old: Annotated[Path, typer.Argument(help="The old version: a cut folder or a video file (never modified).")],
+    new: Annotated[Path, typer.Argument(help="The new version, after the retake (never modified).")],
+    report: Annotated[Optional[Path], typer.Option("--report", help="The report made on the old version: report.json (cut) or the check-video folder (video). Checked fresh when omitted.")] = None,
+    out: Annotated[Path, typer.Option("--out", help="Folder for verify_report.json and verify_report.html (created).")] = Path("verify_out"),
+    lang: Annotated[str, typer.Option("--lang", help="ja, en or zh for the page.")] = "ja",
+    open_browser: Annotated[bool, typer.Option("--open/--no-open", help="Open the page in your browser.")] = False,
+    serve: Annotated[bool, typer.Option("--serve", help="Show the result in the local web UI at /verify instead of a file (Ctrl+C to stop).")] = False,
+    port: Annotated[int, typer.Option(help="Port for --serve on 127.0.0.1.")] = 8770,
+) -> None:
+    """Retake verification: is each flagged problem fixed in the new version, and did anything else change outside the flagged areas?"""
+    from animecheck import verify as vf
+
+    if lang not in ("ja", "en", "zh"):
+        typer.echo("--lang must be ja, en or zh", err=True)
+        raise typer.Exit(1)
+    try:
+        if old.is_dir():
+            from animecheck.schemas import Report
+
+            rep = Report.model_validate_json(report.read_text(encoding="utf-8")) if report is not None and report.is_file() else None
+            result = vf.verify_cut(old, new, rep)
+        else:
+            result = vf.verify_video(old, new, report)
+    except (vf.VerifyError, ValueError) as e:
+        _log_error("verify-retake", e)
+        typer.echo(str(e), err=True)
+        raise typer.Exit(1) from e
+    out.mkdir(parents=True, exist_ok=True)
+    (out / "verify_report.json").write_text(result.model_dump_json(indent=2), encoding="utf-8")
+    page = out / "verify_report.html"
+    page.write_text(vf.render_html(result, lang), encoding="utf-8")
+    typer.echo({"ja": result.headline_ja, "en": result.headline_en, "zh": result.headline_zh}[lang])
+    for it in result.not_fixed:
+        typer.echo(f"  not fixed: {it.code} {it.where}" + ("" if it.frame is None else f" #{it.frame}"))
+    typer.echo(f"Report: {page}")
+    if serve:
+        import threading
+        import webbrowser
+
+        import uvicorn
+
+        from animecheck.web.app import create_app
+
+        pages = {lg: vf.render_html(result, lg) for lg in ("ja", "en", "zh")}
+        url = f"http://127.0.0.1:{port}/verify?lang={lang}"
+        typer.echo(f"Verification view on {url} (this computer only). Press Ctrl+C to stop.")
+        if open_browser:
+            threading.Timer(0.8, webbrowser.open, [url]).start()
+        try:
+            uvicorn.Server(uvicorn.Config(create_app(verify_pages=pages), host="127.0.0.1", port=port, log_level="warning")).run()
+        except KeyboardInterrupt:
+            pass
+    elif open_browser:
+        import webbrowser
+
+        webbrowser.open(page.resolve().as_uri())
+
+
 @app.command("export-retakes")
 def export_retakes_cmd(
     report: Annotated[Path, typer.Argument(help="Report folder written by check-video (has video_report.json).")],
