@@ -249,9 +249,9 @@ async def story(page, d: Director, cap: Capture, planted: Path, fixed: Path, ass
             await asyncio.sleep(0.08)
 
     ticker = asyncio.ensure_future(watch_live())
-    await d.cam(".strip", 1.07, 2600, sound=False)
+    await d.cam(".strip", 1.07, 2000, sound=False)
     await d.caption("全フレームをチェック中。問題は見つかった順に出ます")
-    await d.wait(2.6)
+    await d.wait(1.9)
     # ---- the cel cut joins the episode -----------------------------------------------------------------------------------------------------------------
     await d.cam(None, 1.0, 600)
     await d.caption("カットも同じ画面で")
@@ -261,7 +261,7 @@ async def story(page, d: Director, cap: Capture, planted: Path, fixed: Path, ass
     d.sfx("whoosh", 0.6)
     await d.until("() => TABS.length === 2")
     d.mark("scan_start")
-    await d.wait(1.7)
+    await d.wait(1.2)
     await d.until("() => TABS[1].phase === 'results'", 120)
     await d.caption(None)
     d.mark("cel_done")
@@ -280,7 +280,7 @@ async def story(page, d: Director, cap: Capture, planted: Path, fixed: Path, ass
     d.mark("review_start")
 
     # the app moves to the next problem by itself after a mark; the director takes over with a click where the plan says so (a click cancels the pending move)
-    for i, deep in ((0, True), (1, False), (2, True), (3, False)):
+    for i, deep in ((0, True), (1, False), (2, False), (3, False)):
         if i == 0:
             await d.press("j")
         elif i == 2:
@@ -297,8 +297,8 @@ async def story(page, d: Director, cap: Capture, planted: Path, fixed: Path, ass
     first_color = (ci.get("WRONG_COLOR") or [0])[0]
     await d.click(f'.row[data-i="{first_color}"]', 0.2)
     await d.until("(i) => TABS[1].zoomDone === i", 40, first_color)
-    await d.cam(".card", 1.12, 600, dy=-220)
-    await d.wait(1.5)
+    await d.cam(".card", 1.12, 500, dy=-220)
+    await d.wait(0.9)
     await d.press("1")
     await d.js("() => { TABS[1].tok++ }")
     await d.cam(None, 1.0, 450, sound=False)
@@ -316,8 +316,8 @@ async def story(page, d: Director, cap: Capture, planted: Path, fixed: Path, ass
     sx, sy = await d.point("#slider", 0.5, 0.5)
     await d.glide(sx, sy, 0.2)
     await d.page.mouse.down()
-    await d.glide(sx - 120, sy, 0.5)
-    await d.glide(sx + 130, sy, 0.7)
+    await d.glide(sx - 110, sy, 0.35)
+    await d.glide(sx + 120, sy, 0.5)
     await d.page.mouse.up()
     await d.wait(0.5)
     await d.press("1")
@@ -326,20 +326,22 @@ async def story(page, d: Director, cap: Capture, planted: Path, fixed: Path, ass
     await d.caption("やり直しはいつでも Z")
     await d.press("z")
     await d.until("() => TABS[1].fixes.length < 2", 30)
-    await d.wait(0.9)
+    await d.wait(0.5)
     await d.press("f")
     d.sfx("zap", 0.9)
     await d.until("() => TABS[1].fixes.length > 1", 60)
     await d.cam(None, 1.0, 450, sound=False)
     if len(dust) > 1:
-        await d.click(f'.row[data-i="{dust[1]}"]', 0.2)
-        await d.wait(0.9)
+        await d.click(f'.row[data-i="{dust[1]}"]', 0.18)
+        await d.wait(0.5)
         await d.press("1")
         await d.js("() => { TABS[1].tok++ }")
     await d.caption("直したかは、自動で確認")
     await d.press("v")
+    d.mark("cverify_start")
     await d.until("() => TABS[1].phase === 'verified' && TABS[1].vshown && TABS[1].vshown.size >= TABS[1].items.length", 90)
-    await d.wait(0.9)
+    d.mark("cverify_end")
+    await d.wait(0.6)
     d.mark("cel_end")
     # ---- back to the clip: the rest of the problems -------------------------------------------------------------------------------------------------------------------
     await d.caption(None)
@@ -349,7 +351,7 @@ async def story(page, d: Director, cap: Capture, planted: Path, fixed: Path, ass
     rest = list(range(4, n_video))
     for k, i in enumerate(rest):
         await d.click(f'.row[data-i="{i}"]', 0.17 + 0.03 * (k % 3))
-        await decide(d, real, i, k % 2 == 0, 0)
+        await decide(d, real, i, k == 2, 0)
         await d.js("() => { TABS[0].tok++ }")
         await d.wait(0.12)
     d.mark("review_end")
@@ -360,7 +362,7 @@ async def story(page, d: Director, cap: Capture, planted: Path, fixed: Path, ass
     d.sfx("pop")
     await d.wait(0.9)
     body = page.locator("#m_body")
-    for k in range(2):
+    for k in range(1):
         await body.evaluate("(el, k) => el.scrollTo({top: k * 300, behavior: 'smooth'})", k)
         await d.wait(0.8)
     d.mark("export_end")
@@ -380,8 +382,8 @@ async def story(page, d: Director, cap: Capture, planted: Path, fixed: Path, ass
     await d.wait(0.3)
     await d.caption(None)
     d.sfx("chime")
-    await d.cam(None, 1.04, 2500, sound=False)
-    await d.wait(2.8)
+    await d.cam(None, 1.04, 2200, sound=False)
+    await d.wait(2.4)
     d.mark("pass_end")
     # ---- the end card -------------------------------------------------------------------------------------------------------------------------------------------------------------
     await d.cam(None, 1.0, 100, sound=False)
@@ -391,7 +393,7 @@ async def story(page, d: Director, cap: Capture, planted: Path, fixed: Path, ass
       <div class=c><div class=m>P</div><div class=n>Passato</div><div class=t>全フレーム、納品前に合格へ。</div></div>""")
     d.sfx("end", 0.9)
     d.mark("endcard")
-    await d.wait(3.0)
+    await d.wait(2.4)
     d.mark("end")
     await cap.stop()
     return n_video + 3
@@ -399,12 +401,13 @@ async def story(page, d: Director, cap: Capture, planted: Path, fixed: Path, ass
 
 async def decide(d: Director, real: list[bool], i: int, deep: bool, tab: int) -> None:
     """Problem ``i`` of the clip is on its way to the screen: wait for the zoom when it is a close look, then mark it 正しい or 誤検出."""
+    await d.until(f"(i) => TABS[{tab}].sel === i", 30, i)  # a mark before the app has moved on would undo the previous one
     if deep:
         await d.until(f"(i) => TABS[{tab}].zoomDone === i", 30, i)
         await d.cam("#cv", 1.06, 500, sound=False)
-        await d.wait(0.9)
+        await d.wait(0.6)
     else:
-        await d.wait(0.75)
+        await d.wait(0.5)
     if real[i]:
         await d.press("1")
     else:
@@ -420,9 +423,9 @@ async def decide(d: Director, real: list[bool], i: int, deep: bool, tab: int) ->
 def speedups(marks: dict[str, float]) -> list[tuple[float, float, float]]:
     """(start, end, speed) of the real waits that are slow (the check, the verification), each sped up to about six seconds. Nothing else is touched."""
     segs: list[tuple[float, float, float]] = []
-    for a, b in (("check_start", "check_end"), ("scan_start", "scan_end"), ("verify_start", "verify_end")):
-        if a in marks and b in marks and marks[b] - marks[a] > 8:
-            segs.append((marks[a] + 1.2, marks[b] - 0.4, max(1.0, (marks[b] - marks[a]) / 6.0)))
+    for a, b, goal, least in (("check_start", "check_end", 6.0, 8.0), ("scan_start", "scan_end", 3.0, 8.0), ("cverify_start", "cverify_end", 2.0, 4.0), ("verify_start", "verify_end", 4.0, 8.0)):
+        if a in marks and b in marks and marks[b] - marks[a] > least:
+            segs.append((marks[a] + 1.2, marks[b] - 0.4, max(1.0, (marks[b] - marks[a]) / goal)))
     return segs
 
 
@@ -521,7 +524,7 @@ async def amain(args: argparse.Namespace) -> int:
     cap: Capture | None = None
     try:
         async with async_playwright() as p:
-            browser = await p.chromium.launch(args=["--autoplay-policy=no-user-gesture-required", "--force-device-scale-factor=1", "--disable-frame-rate-limit"])
+            browser = await p.chromium.launch(headless=not args.headful, args=["--autoplay-policy=no-user-gesture-required", "--force-device-scale-factor=1", "--disable-frame-rate-limit"])
             ctx = await browser.new_context(viewport={"width": 1920, "height": 1080}, bypass_csp=True, device_scale_factor=1)
             await ctx.add_init_script(INIT)
             page = await ctx.new_page()
@@ -572,6 +575,7 @@ def main() -> int:
     ap.add_argument("--seed", type=int, default=7)
     ap.add_argument("--name", default="passato_demo_v2.mp4")
     ap.add_argument("--music", type=Path, default=None, help="Music to mix under the effects (default: <out>/music.mp3 if it exists).")
+    ap.add_argument("--headful", action="store_true", help="Record in a visible Chrome window (uses the GPU: smoother than the headless software renderer).")
     ap.add_argument("--keep-raw", action="store_true", help="Keep the screencast frames and the joined 60 fps video.")
     args = ap.parse_args()
     return asyncio.run(amain(args))

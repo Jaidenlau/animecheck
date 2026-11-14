@@ -159,7 +159,9 @@ async function scanLoop(me){for(;;){let s;try{s=await api("/api/studio/status",{
   if(T===me){hud();setBar(s.fraction);if(s.live.length)feedAdd(s.live);scanMarks();heatDraw();thumbs()}
   if(s.state==="done"){await finish(me,s.result);return}await sleep(220)}}
 async function finish(me,r){me.items=r.items;me.info=r.info;me.secs=r.seconds||me.secs;if(me.kind==="cut"){me.N=r.info.frames;me.F0=r.info.frame_min;me.fps=24}else{me.fps=r.info.fps;me.N=r.info.frame_count}me.VW=r.info.width;me.VH=r.info.height;me.scanned=me.N;me.phase="results";me.lo.clear();me.hi.clear();
-  if(T===me){hud();await sleep(500);setBar(null);view()}else renderTabs()}
+  if(T===me){hud();await sleep(500);setBar(null);view()}else renderTabs();prefetch(me)}
+async function prefetch(me){/* the frames around every problem, fetched quietly so a click shows its picture at once */for(const it of me.items){if(me.phase==='scan')return;const f=it.frame,span=me.kind==="cut"?8:16,a=Math.max(me.F0,f-span);try{await frames(Array.from({length:f-a+1},(_,k)=>a+k),960,null,me);await frames(Array.from({length:2},(_,k)=>f-1+k),1920,null,me)}catch(e){}}}
+
 // ---- start ---------------------------------------------------------------------------------------------------------------------------------
 function upload(file){return new Promise((res,rej)=>{const x=new XMLHttpRequest();x.open("PUT","/api/studio/upload?name="+encodeURIComponent(file.name));x.setRequestHeader("X-AnimeCheck-Token",TK);x.upload.onprogress=e=>{if(e.lengthComputable)setBar(e.loaded/e.total)};
  x.onload=()=>x.status===200?res(JSON.parse(x.responseText).upload):rej(new Error(x.responseText));x.onerror=()=>rej(new Error("upload"));x.send(file)})}
@@ -181,7 +183,7 @@ function tlMark(){document.querySelectorAll(".tl .mk").forEach(m=>m.classList.to
 function renderRt(){const L2=$("rtlist");L2.innerHTML="";let n=0;T.items.forEach(it=>{if(T.marks[mkey(it)]==="correct"){n++;const d=document.createElement("div");d.className="rtrow";d.innerHTML=`<span class="n">${n}</span><div><b>${it.label[L]}</b><small>${T.kind==="cut"?it.layer+" "+it.drawing:it.time} · ${t("frame")} ${it.frame}</small></div>`;L2.appendChild(d)}});$("rh").textContent=t("rt")+" ("+n+")"}
 function acts(){const cut=T.kind==="cut";$("b_fix").hidden=!cut||T.phase!=="results";$("b_undo").hidden=!cut||!T.fixes.length;$("b_ver").hidden=!cut||!T.fixes.length||T.phase!=="results";$("b_fix").disabled=false;$("vz").hidden=cut}
 // ---- frames and the player ------------------------------------------------------------------------------------------------------------------
-async function frames(idx,w,store){const map=store||(w>1000?T.hi:T.lo),me=T;const need=idx.filter(i=>i>=T.F0&&i<T.F0+T.N&&!map.has(i));if(!need.length)return;
+async function frames(idx,w,store,tab){const me=tab||T,map=store||(w>1000?me.hi:me.lo);const need=idx.filter(i=>i>=me.F0&&i<me.F0+me.N&&!map.has(i));if(!need.length)return;
  let imgs;if(me.kind==="cut"){imgs=await Promise.all(need.map(i=>api("/api/studio/cut-frame",{job:me.job,frame:i,width:w}).then(r=>r.image).catch(()=>"")))}else{imgs=(await api("/api/studio/frames",{job:me.job,indices:need.slice(0,48),width:w})).images}
  await Promise.all(imgs.map((u,k)=>new Promise(res=>{if(!u)return res();const im=new Image();im.onload=()=>{map.set(need[k],im);res()};im.onerror=res;im.src=u})));if(map.size>260&&w<=1000)map.delete(map.keys().next().value)}
 function paint(im,z){cx.fillStyle="#000";cx.fillRect(0,0,cv.width,cv.height);if(!im)return;const sx=im.naturalWidth/T.VW,sy=im.naturalHeight/T.VH;cx.drawImage(im,z.x*T.VW*sx,z.y*T.VH*sy,z.w*T.VW*sx,z.h*T.VH*sy,0,0,cv.width,cv.height)}
