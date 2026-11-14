@@ -22,6 +22,8 @@ animecheck demo-live demo/cut_pass --count 10      # or a clip: animecheck demo-
 
 Plants hidden mistakes in a copy, checks it, and shows planted vs found with a big counter. The page says plainly that the mistakes were planted.
 
+On a clip: `animecheck demo-live clip.mp4 --busiest 60 --profile subtle --review` picks the busiest 60 seconds (by measured detail and motion), plants small realistic mistakes, and opens a review playback that zooms into every found problem (Japanese, English, Chinese, Korean, Vietnamese; a button records it as MP4).
+
 ## Retake verification
 
 ```

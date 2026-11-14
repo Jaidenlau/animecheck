@@ -43,6 +43,7 @@ from animecheck.web.notes import NoteEdit, NoteError, NoteIn, NoteStore
 from animecheck.web.notes_ui import NOTES_SNIPPET
 from animecheck.web.page import PAGE
 from animecheck.web.live_page import LIVE_PAGE
+from animecheck.web.review_page import REVIEW_PAGE
 from animecheck.web.video_page import VIDEO_PAGE
 from animecheck.video import feedback as vfb
 from animecheck.video.frames import read_jpegs
@@ -425,6 +426,27 @@ def create_app(
         if live is None:
             raise HTTPException(404, "no live session")
         return live.result.model_dump(mode="json")  # type: ignore[attr-defined]
+
+    @app.get("/review", response_class=HTMLResponse)
+    def review_page() -> str:
+        if live is None or getattr(live, "kind", "") != "video":
+            raise HTTPException(404, "start with: animecheck demo-live <clip> --review")
+        return REVIEW_PAGE.replace("__TOKEN__", app.state.token)
+
+    @app.post("/api/live/frames", dependencies=[Depends(need_token)])
+    def live_frames(body: VideoFramesBody) -> dict:
+        """JPEG data URIs of frames of the planted clip (the review playback plays them on a canvas)."""
+        if live is None or getattr(live, "kind", "") != "video":
+            raise HTTPException(404, "no clip in this session")
+        jpegs = read_jpegs(live.clip_path, body.indices, body.width)  # type: ignore[attr-defined]
+        return {"images": ["data:image/jpeg;base64," + base64.b64encode(j).decode("ascii") if j else "" for j in jpegs]}
+
+    @app.post("/api/live/i18n", dependencies=[Depends(need_token)])
+    def live_i18n() -> dict:
+        from animecheck import i18n
+
+        codes = [*config.CODES, *config.VIDEO_CODES]
+        return {"labels": {lg: {c: i18n.label(c, lg) for c in codes} for lg in i18n.UI_LANGS}, "what": {lg: {c: i18n.what(c, lg) for c in codes} for lg in i18n.UI_LANGS}}
 
     @app.post("/api/live/thumb", dependencies=[Depends(need_token)])
     def live_thumb(body: LiveThumbBody) -> dict:

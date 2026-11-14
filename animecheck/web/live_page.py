@@ -21,7 +21,7 @@ main{max-width:1250px;margin:0 auto;padding:18px}
 .row small{color:var(--mute);display:block}.pic{margin:6px 0 2px}.pic img{max-width:100%;border-radius:8px;border:1px solid var(--line)}
 .hidden{filter:blur(6px);user-select:none}
 </style></head><body>
-<header><div><b id="title"></b></div><div><button id="lang">English</button></div></header>
+<header><div><b id="title"></b></div><div><a id="rev" href="/review" hidden style="margin-right:12px;color:var(--accent);font-weight:700"></a><button id="lang">English</button></div></header>
 <main>
 <div class="note" id="note"></div>
 <div class="big"><div class="n" id="count">?</div><div class="sub" id="line"></div><div style="margin-top:14px"><button class="primary" id="reveal"></button></div></div>
@@ -41,7 +41,7 @@ let R=null,shown=false;const $=id=>document.getElementById(id);
 async function api(p,b){const r=await fetch(p,{method:"POST",headers:{"X-AnimeCheck-Token":T,"Content-Type":"application/json"},body:JSON.stringify(b||{})});if(!r.ok)throw new Error(await r.text());return r.json()}
 const label=i=>lang==="ja"?i.label_ja:i.label_en, where=i=>lang==="ja"?i.where_ja:i.where_en;
 function counter(){const n=R.planted.length,m=R.matched.length;return shown?(lang==="ja"?`${n}件中${m}件検出`:`${m} of ${n} found`):S[lang].unknown}
-function build(){const t=S[lang];document.documentElement.lang=lang;document.title=t.title;$("title").textContent=t.title;$("lang").textContent=t.lang;$("reveal").textContent=t.reveal;$("reveal").hidden=shown;
+function build(){const t=S[lang];$("rev").hidden=R.kind!=="video";$("rev").textContent=lang==="ja"?"▶ レビュー再生":"▶ Review playback";document.documentElement.lang=lang;document.title=t.title;$("title").textContent=t.title;$("lang").textContent=t.lang;$("reveal").textContent=t.reveal;$("reveal").hidden=shown;
  $("h1").textContent=t.h1;$("s1").textContent=t.s1;$("h2").textContent=t.h2;$("s2").textContent=t.s2;$("note").textContent=lang==="ja"?R.note_ja:R.note_en;
  $("count").textContent=counter();$("line").textContent=shown?(lang==="ja"?R.headline_ja:R.headline_en):(lang==="ja"?`${R.frames.toLocaleString()}フレームを検査しました`:`${R.frames.toLocaleString()} frames checked`);
  const matchedP=new Map(R.matched.map(([p,f])=>[p,f])),matchedF=new Set(R.matched.map(([p,f])=>f));

@@ -42,6 +42,10 @@ class LiveResult(BaseModel):
     missed: list[int] = Field(default_factory=list)  # planted indices nobody found
     false_alarms: list[int] = Field(default_factory=list)  # found indices that hit nothing planted
     frames: int = 0
+    fps: float = 0.0
+    width: int = 0
+    height: int = 0
+    profile: str = "mixed"
     footage_seconds: float = 0.0
     check_seconds: float = 0.0
     headline_ja: str = ""
@@ -89,8 +93,9 @@ def _pair(planted_hits: list[list[int]], n_found: int) -> tuple[list[tuple[int, 
 class LiveSession:
     """One run: ``result`` is what the page shows, ``thumb`` draws a picture of one planted or found item."""
 
-    def __init__(self, source: str | Path, count: int = 10, seed: int = 7) -> None:
+    def __init__(self, source: str | Path, count: int = 10, seed: int = 7, profile: str = "mixed") -> None:
         self.source = Path(source).expanduser().resolve()
+        self.profile = profile
         self.tmp = Path(tempfile.mkdtemp(prefix="animecheck-live-"))
         try:
             if self.source.is_dir() and (self.source / "cut.json").is_file():
@@ -99,6 +104,7 @@ class LiveSession:
             elif self.source.is_file() and self.source.suffix.lower() in (".mp4", ".mov"):
                 self.kind = "video"
                 self.result = self._run_video(count, seed)
+                self.result.profile = self.profile
             else:
                 raise LiveError(f"カットのフォルダ（cut.jsonがあるもの）か、mp4・movの動画を指定してください: {source} / Give a cut folder (with cut.json) or an .mp4 / .mov clip: {source}")
         except BaseException:
@@ -148,7 +154,12 @@ class LiveSession:
 
         self.clip_path = self.tmp / "planted.mp4"
         try:
-            truth = inject_video(self.source, self.clip_path, errors=count, seed=seed)
+            if self.profile == "subtle":
+                from animecheck.video.subtle import inject_subtle
+
+                truth = inject_subtle(self.source, self.clip_path, errors=count, seed=seed)
+            else:
+                truth = inject_video(self.source, self.clip_path, errors=count, seed=seed)
             t0 = time.perf_counter()
             report = check_video(self.clip_path, self.tmp / "report", crops=False)
             took = time.perf_counter() - t0
@@ -162,7 +173,7 @@ class LiveSession:
         matched, missed, fa = _pair(hits, len(flags))
         info = report.info
         return LiveResult(kind="video", name=self.source.name, planted=planted, found=found, matched=matched, missed=missed, false_alarms=fa,
-                          frames=info.frame_count, footage_seconds=info.frame_count / (info.fps or 24), check_seconds=took)
+                          frames=info.frame_count, fps=info.fps, width=info.width, height=info.height, footage_seconds=info.frame_count / (info.fps or 24), check_seconds=took)
 
     # -- pictures --------------------------------------------------------------------------------------------------
     def thumb(self, side: str, index: int, width: int = 560) -> bytes:

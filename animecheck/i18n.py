@@ -110,3 +110,57 @@ def code_label(code: str, lang: str) -> str:
     if lang == "zh":
         return CODE_LABELS_ZH.get(code, code)
     return {**config.CODE_LABELS[lang], **config.VIDEO_CODE_LABELS[lang]}.get(code, code)
+
+
+# -- Korean and Vietnamese (the review playback's label cards follow the app language: ja, en, zh, ko, vi) ---------------------------------------
+UI_LANGS: tuple[str, ...] = ("ja", "en", "zh", "ko", "vi")
+UI_LANG_NAMES = {"ja": "日本語", "en": "English", "zh": "中文", "ko": "한국어", "vi": "Tiếng Việt"}
+
+CODE_LABELS_KO: dict[str, str] = {
+    "WRONG_COLOR": "색상 오류", "MISSED_PAINT": "칠 누락", "DUST": "먼지", "LINE_GAP": "선 끊김", "WRONG_LAYER": "레이어 오류", "FRAME_ORDER": "번호 오류",
+    "REGISTRATION": "위치 어긋남", "FLICKER": "색 깜빡임", "TRACE_LEFT": "색선 잔존", "SEMI_TRANSPARENT": "반투명 칠", "LINE_COLOR": "선 색상 오류",
+    "ALPHA_HOLE": "투명 구멍·삐져나옴", "CANVAS_SPEC": "규격 불일치", "NAMING": "명명 규칙 위반", "LAYER_COUNT": "레이어 수 불일치", "SHAPE_JUMP": "그림자·하이라이트 형태 튐",
+    "COLOR_POP": "색 튐(色パカ)", "ELEMENT_DROP": "소재 누락", "JITTER": "흔들림", "FRAME_DUP_DROP": "중복·누락 프레임", "BLANK_FRAME": "빈 프레임",
+}
+CODE_LABELS_VI: dict[str, str] = {
+    "WRONG_COLOR": "Sai màu", "MISSED_PAINT": "Sót tô màu", "DUST": "Bụi", "LINE_GAP": "Đứt nét", "WRONG_LAYER": "Sai layer", "FRAME_ORDER": "Sai số thứ tự",
+    "REGISTRATION": "Lệch vị trí", "FLICKER": "Nháy màu", "TRACE_LEFT": "Còn nét màu", "SEMI_TRANSPARENT": "Tô màu bán trong suốt", "LINE_COLOR": "Sai màu nét",
+    "ALPHA_HOLE": "Lỗ hổng hoặc tràn màu", "CANVAS_SPEC": "Sai quy cách", "NAMING": "Sai quy tắc đặt tên", "LAYER_COUNT": "Số layer không khớp", "SHAPE_JUMP": "Bóng hoặc highlight nhảy hình",
+    "COLOR_POP": "Màu đổi đột ngột", "ELEMENT_DROP": "Mất chi tiết", "JITTER": "Rung lệch", "FRAME_DUP_DROP": "Trùng hoặc mất khung hình", "BLANK_FRAME": "Khung hình trống",
+}
+WHAT_KO: dict[str, str] = {
+    "WRONG_COLOR": "칠한 색이 색지정과 다릅니다.", "MISSED_PAINT": "선으로 둘러싸인 영역에 색이 칠해져 있지 않습니다.", "DUST": "그림과 상관없는 작은 점(먼지)이 남아 있습니다.",
+    "LINE_GAP": "선이 끊겨 있어 색이 새어 나올 수 있습니다.", "WRONG_LAYER": "원래와 다른 레이어에 칠해져 있습니다.", "FRAME_ORDER": "타임시트와 동화 번호가 맞지 않습니다.",
+    "REGISTRATION": "앞뒤 동화와 비교해 위치가 어긋나 있습니다.", "FLICKER": "같은 컷 안에서 색이 갑자기 바뀝니다.", "TRACE_LEFT": "색선(빨강·파랑·초록)이 남아 있습니다.",
+    "SEMI_TRANSPARENT": "칠의 일부가 반투명입니다.", "LINE_COLOR": "색지정에 없는 색의 선이 있습니다.", "ALPHA_HOLE": "칠 안에 비치는 구멍이 있거나 윤곽 밖에 칠만 남아 있습니다.",
+    "CANVAS_SPEC": "이미지 크기·비트 심도·해상도가 납품 규격과 다릅니다.", "NAMING": "파일명 또는 레이어명이 스튜디오의 명명 규칙에 맞지 않습니다.", "LAYER_COUNT": "레이어 수가 타임시트 열이나 이미지 파일과 맞지 않습니다.",
+    "SHAPE_JUMP": "그림자나 하이라이트의 형태·위치가 이 동화만 앞뒤와 다릅니다.", "COLOR_POP": "화면 일부의 색이 1~2프레임만 바뀌었습니다.", "ELEMENT_DROP": "앞뒤 프레임에 있는 소재가 이 프레임에서만 사라졌습니다.",
+    "JITTER": "화면 일부가 이 프레임에서만 위치가 어긋났습니다.", "FRAME_DUP_DROP": "이 샷의 타이밍과 맞지 않는 프레임이 있습니다(중복 또는 누락).", "BLANK_FRAME": "검은색 또는 단색 프레임이 끼어 있습니다.",
+}
+WHAT_VI: dict[str, str] = {
+    "WRONG_COLOR": "Màu đã tô khác với bảng màu chỉ định.", "MISSED_PAINT": "Vùng được bao bởi nét chưa được tô màu.", "DUST": "Còn sót một chấm nhỏ (bụi) không thuộc bản vẽ.",
+    "LINE_GAP": "Nét bị đứt nên màu có thể tràn ra.", "WRONG_LAYER": "Màu được tô trên layer không đúng.", "FRAME_ORDER": "Số bản vẽ không khớp với bảng timesheet.",
+    "REGISTRATION": "Bản vẽ bị lệch vị trí so với các bản vẽ trước và sau.", "FLICKER": "Màu đổi đột ngột trong cùng một cut.", "TRACE_LEFT": "Còn sót nét màu (đỏ, xanh dương, xanh lá).",
+    "SEMI_TRANSPARENT": "Một phần màu tô bị bán trong suốt.", "LINE_COLOR": "Có nét vẽ với màu không có trong bảng màu chỉ định.", "ALPHA_HOLE": "Màu tô có lỗ trong suốt hoặc còn màu nằm ngoài đường viền.",
+    "CANVAS_SPEC": "Kích thước, độ sâu bit hoặc độ phân giải ảnh khác quy cách giao hàng.", "NAMING": "Tên file hoặc tên layer không theo quy tắc đặt tên của studio.", "LAYER_COUNT": "Số layer không khớp với cột timesheet hoặc file ảnh.",
+    "SHAPE_JUMP": "Bóng hoặc highlight chỉ ở bản vẽ này khác với các bản vẽ trước và sau.", "COLOR_POP": "Màu của một phần hình thay đổi chỉ trong 1–2 khung hình.", "ELEMENT_DROP": "Chi tiết có ở khung hình trước và sau nhưng mất ở khung hình này.",
+    "JITTER": "Một phần hình bị lệch vị trí chỉ ở khung hình này.", "FRAME_DUP_DROP": "Có khung hình không khớp với nhịp của shot (trùng hoặc mất khung).", "BLANK_FRAME": "Có khung hình đen hoặc một màu trơn xen giữa.",
+}
+
+
+def label(code: str, lang: str) -> str:
+    """The name of a check in any of the five UI languages."""
+    if lang == "ko":
+        return CODE_LABELS_KO.get(code, code)
+    if lang == "vi":
+        return CODE_LABELS_VI.get(code, code)
+    return code_label(code, lang)
+
+
+def what(code: str, lang: str) -> str:
+    """One plain sentence about what is wrong, in any of the five UI languages."""
+    if lang == "ko":
+        return WHAT_KO.get(code, "")
+    if lang == "vi":
+        return WHAT_VI.get(code, "")
+    return PLAIN[lang].get(code, {"what": ""})["what"]

@@ -457,17 +457,46 @@ def demo_live_cmd(
     port: Annotated[int, typer.Option(help="Port on 127.0.0.1.")] = 8769,
     open_browser: Annotated[bool, typer.Option("--open/--no-open", help="Open the page in your browser.")] = True,
     json_out: Annotated[Optional[Path], typer.Option("--json", help="Write the result to this file and exit (no page).")] = None,
+    profile: Annotated[str, typer.Option("--profile", help="mixed (the standard injector) or subtle (small, realistic mistakes of 1 to 3 frames; clips only).")] = "mixed",
+    busiest: Annotated[int, typer.Option("--busiest", help="Clips: cut out the busiest stretch of this many seconds (measured detail and motion) and plant in that.")] = 0,
+    keep: Annotated[Optional[Path], typer.Option("--keep", help="Folder to keep the cut-out segment and the planted clip in (otherwise they are removed).")] = None,
+    review: Annotated[bool, typer.Option("--review", help="Clips: open the review playback (zoom into every found problem) instead of the side-by-side page.")] = False,
 ) -> None:
     """Plant and catch: plant hidden mistakes in a copy, run the check, then reveal planted vs found with a big counter (Japanese by default)."""
     from animecheck.live import LiveError, LiveSession
 
+    if profile not in ("mixed", "subtle"):
+        typer.echo("--profile must be mixed or subtle", err=True)
+        raise typer.Exit(1)
+    segment_path: Path | None = None
+    if busiest and source.is_file():
+        from animecheck.segment import busiest as find_busiest, write_segment
+
+        try:
+            info = find_busiest(source, busiest)
+        except ValueError as e:
+            typer.echo(str(e), err=True)
+            raise typer.Exit(1) from e
+        w = info.best
+        typer.echo(f"最も密度の高い{busiest}秒 / busiest {busiest} s: {w.start_tc} - {w.end_tc} (frames {w.start_frame}-{w.end_frame}; detail {w.detail:.1f}, motion {w.motion:.1f})")
+        for o in info.others:
+            typer.echo(f"  next best: {o.start_tc} - {o.end_tc} (score {o.score:.2f} vs {w.score:.2f})")
+        keep_dir = keep or Path(tempfile.mkdtemp(prefix="animecheck-segment-"))
+        keep_dir.mkdir(parents=True, exist_ok=True)
+        segment_path = keep_dir / "segment.mp4"
+        segment_path.unlink(missing_ok=True)
+        write_segment(source, w.start_frame, w.end_frame, segment_path)
+        source = segment_path
     try:
-        session = LiveSession(source, count=count, seed=seed)
+        session = LiveSession(source, count=count, seed=seed, profile=profile)
     except (LiveError, ValueError) as e:
         _log_error("demo-live", e)
         typer.echo(str(e), err=True)
         raise typer.Exit(1) from e
     typer.echo(f"{session.result.headline_ja}\n{session.result.headline_en}")
+    if keep is not None and getattr(session, "clip_path", None) is not None:
+        shutil.copyfile(session.clip_path, keep / "planted.mp4")  # the planted copy, for another look
+        shutil.copyfile(session.clip_path.with_name(session.clip_path.name + ".truth.json"), keep / "planted.mp4.truth.json")
     if json_out is not None:
         json_out.write_text(session.result.model_dump_json(indent=2), encoding="utf-8")
         session.close()
@@ -484,7 +513,7 @@ def demo_live_cmd(
     import threading
     import webbrowser
 
-    url = f"http://127.0.0.1:{port}/live"
+    url = f"http://127.0.0.1:{port}/" + ("review" if review and session.kind == "video" else "live")
     typer.echo(f"Plant-and-catch page on {url} (this computer only). Press Ctrl+C to stop.")
     if open_browser:
         threading.Timer(0.8, webbrowser.open, [url]).start()

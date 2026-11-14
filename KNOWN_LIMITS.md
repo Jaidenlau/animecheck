@@ -496,3 +496,11 @@ The .xlsx is built by hand (zip + XML). It was checked structurally in tests (a 
 anchors and relationships, rows and header read back) but **was not opened in Excel, Numbers or LibreOffice** (none is on the build Mac); Excel is stricter than
 a parser, so if it complains, the cause is in `retake_list.write_xlsx`. The PDF needs a Chrome or Edge on the computer (it is the browser that prints); without one the
 command says so and the .html print view with the browser's own Save as PDF does the same job. The Chinese texts are mine and have not been reviewed by a native reader.
+
+## Plant and catch on real footage (Step 28b)
+
+Demon Slayer trailer, busiest 60 s (00:00:13:00 to 00:01:13:00, measured): the **subtle** profile (40x40 px wrong colour, 55x5 px gaps, 2-4 px dust, 29-45 px missing elements, 1-3 px shifts, 1 to 3 frames each)
+scores **0 of 10 found, 1 false alarm**; the standard profile on the same 60 s scores 5 of 10 with the same false alarm. The video checks are built to need a region of 1.5% of the frame and a shift of
+about 1.6% of its width, so subtle mistakes are below them by design (a precision-first choice); catching them would need much more sensitive checks and many more false alarms on real footage, which Step 27
+showed are already the main problem. The review playback is therefore honest but not impressive on the subtle profile. The one false alarm (a COLOR_POP beside a fire flash) does not occur on the original trailer: it
+appears after the cut-out segment is re-encoded, i.e. the checks are sensitive to a second encode (logged for Step 37). The recorder saves MP4 where the browser can (Chrome does), WebM otherwise; it records the canvas only (no sound).
