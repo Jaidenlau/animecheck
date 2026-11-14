@@ -496,6 +496,41 @@ def demo_live_cmd(
         session.close()
 
 
+@app.command("export-retake-list")
+def export_retake_list_cmd(
+    source: Annotated[Path, typer.Argument(help="A cut folder (it is checked first) or a video report folder written by check-video.")],
+    out: Annotated[Path, typer.Option("--out", help="File name stem; files are written as <stem>_<lang>.xlsx / .html / .csv.")] = Path("retake_list"),
+    lang: Annotated[str, typer.Option("--lang", help="ja, en, zh, or all.")] = "ja",
+    fmt: Annotated[str, typer.Option("--format", help="Comma list of xlsx, html (print view), pdf (printed from the html by a Chrome or Edge on this computer), csv.")] = "xlsx,html",
+    include_low: Annotated[bool, typer.Option("--all", help="Also list the low-confidence flags.")] = False,
+) -> None:
+    """The retake list (リテイク表): one row per problem with cut, frame, timecode, check type, a plain description and a close-up, in Japanese, English and Chinese."""
+    from animecheck import retake_list as rl
+    from animecheck.i18n import LANGS
+
+    langs = LANGS if lang == "all" else (lang,)
+    formats = tuple(x.strip() for x in fmt.split(",") if x.strip())
+    if any(x not in LANGS for x in langs) or any(x not in ("xlsx", "html", "csv", "pdf") for x in formats):
+        typer.echo("--lang must be ja, en, zh or all; --format a list of xlsx, html, csv, pdf", err=True)
+        raise typer.Exit(1)
+    if (source / "video_report.json").is_file():
+        from animecheck.video.schemas import VideoReport
+
+        rows = rl.video_rows(VideoReport.model_validate_json((source / "video_report.json").read_text(encoding="utf-8")), source, include_low)
+    else:
+        try:
+            cut = load_cut(source)
+        except CutFormatError as e:
+            _log_error("export-retake-list", e)
+            typer.echo(str(e), err=True)
+            raise typer.Exit(1) from e
+        rows = rl.cut_rows(cut, run_all(cut), include_low=include_low)
+    written = []
+    for lg in langs:
+        written += rl.export_all(rows, out.with_name(f"{out.name}_{lg}"), lg, formats)
+    typer.echo(f"{len(rows)} rows. Wrote: " + ", ".join(str(p) for p in written))
+
+
 @app.command("export-retakes")
 def export_retakes_cmd(
     report: Annotated[Path, typer.Argument(help="Report folder written by check-video (has video_report.json).")],

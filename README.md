@@ -22,6 +22,15 @@ animecheck demo-live demo/cut_pass --count 10      # or a clip: animecheck demo-
 
 Plants hidden mistakes in a copy, checks it, and shows planted vs found with a big counter. The page says plainly that the mistakes were planted.
 
+## Retake list (リテイク表)
+
+```
+animecheck export-retake-list cut_001_broken --out list --lang all --format xlsx,html,pdf   # ja / en / zh
+animecheck export-retake-list clip_out --out list --lang zh                                # a video report folder
+```
+
+One row per problem with timecode, check type, a plain description and a close-up. The .xlsx is written with the standard library only.
+
 ## Video QC on finished footage (second layer, SPEC 15)
 
 The cel checks above are the core. For footage that has already been composited (an .mp4 or .mov) there is a second, smaller layer. It

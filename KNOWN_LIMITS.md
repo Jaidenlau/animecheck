@@ -489,3 +489,10 @@ two trailers, which then stop being held-out: that is a decision for the owner, 
 
 Not done or not proven: 3:2 pulldown is only tested on a synthetic telecined clip (no real 29.97 footage); the manual ignore boxes are tested on synthetic clips; static
 overlays are found only in shots whose other blocks move (a still shot with a logo has nothing to separate it from); a fade longer than 16 frames is not recognised.
+
+## Retake list export (Step 29)
+
+The .xlsx is built by hand (zip + XML). It was checked structurally in tests (a valid zip, every part well-formed XML, the pictures matched to their drawing
+anchors and relationships, rows and header read back) but **was not opened in Excel, Numbers or LibreOffice** (none is on the build Mac); Excel is stricter than
+a parser, so if it complains, the cause is in `retake_list.write_xlsx`. The PDF needs a Chrome or Edge on the computer (it is the browser that prints); without one the
+command says so and the .html print view with the browser's own Save as PDF does the same job. The Chinese texts are mine and have not been reviewed by a native reader.
