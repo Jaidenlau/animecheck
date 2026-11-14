@@ -320,7 +320,32 @@ class LineGapCheck(Check):
                         expected="continuous line", found=f"gap of about {gap:.0f} px",
                     )
                 )
+        self._in_the_art(cut, flags)
         return flags
+
+    @staticmethod
+    def _in_the_art(cut: Cut, flags: list[Flag]) -> None:
+        """A break on the frame's edge (a stroke that leaves the picture), or the same break near the same place on the drawing before or after (in drawing-number order), is how the cel is
+        drawn, not one drawing's slip: below the display threshold. Measured on 30 clean near-real cuts: 4 of the 9 gaps shown, against
+        none of the 59 injected gaps found there and none of the 54 on evalset50_v8 (precision over recall)."""
+        from animecheck.checks.registration import track_order
+
+        radius = config.LINE_GAP_PERSISTENT_RADIUS_RATIO * cut.meta.height
+        orders = {layer: track_order(cut, layer) for layer in {f.layer for f in flags}}
+        centres = [(f, (f.bbox[0] + f.bbox[2] / 2, f.bbox[1] + f.bbox[3] / 2)) for f in flags if f.bbox is not None]
+        demote = []
+        for f, (cx, cy) in centres:
+            if f.confidence < config.REPORT_MIN_CONFIDENCE or f.bbox is None:
+                continue
+            x, y, w, h = f.bbox
+            edge = x <= 0 or y <= 0 or x + w >= cut.meta.width or y + h >= cut.meta.height
+            order = orders[f.layer]
+            at = order.index(f.drawing) if f.drawing in order else -10
+            twins = {g.drawing for g, (gx, gy) in centres if g.layer == f.layer and g.drawing in order and abs(order.index(g.drawing) - at) == 1 and (gx - cx) ** 2 + (gy - cy) ** 2 <= radius * radius}
+            if edge or len(twins) >= config.LINE_GAP_PERSISTENT_MIN_DRAWINGS:
+                demote.append(f)
+        for f in demote:
+            f.confidence = min(f.confidence, config.LINE_GAP_ART_CONFIDENCE)
 
     @staticmethod
     def _facing_pairs(ends: list[_End]) -> list[tuple[tuple[int, int, int, int], float, float]]:

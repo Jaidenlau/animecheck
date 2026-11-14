@@ -123,7 +123,7 @@ def line_bounded_share(line_rgba: np.ndarray, blob: np.ndarray) -> float:
     return float((line_rgba[..., 3][ring] >= 128).mean()) if ring.any() else 0.0
 
 
-def border_parts(cut: Cut, layer: str, drawing: str, blob: np.ndarray) -> set[str]:
+def border_parts(cut: Cut, layer: str, drawing: str, blob: np.ndarray, min_share: float | None = None) -> set[str]:
     """Palette parts of the paint around an unpainted blob (SPEC 7.2 step 5): what the pocket is bordered by, across the line."""
     paint = rg.load(cut, "paint", layer, drawing)
     if paint is None:
@@ -140,8 +140,17 @@ def border_parts(cut: Cut, layer: str, drawing: str, blob: np.ndarray) -> set[st
         if de <= config.MISSED_BORDER_MAX_DE:
             by_part[entry.part.name] = by_part.get(entry.part.name, 0) + int(n)
     total = sum(by_part.values())
-    parts = {name for name, n in by_part.items() if n >= config.MISSED_BORDER_MIN_PX and n >= config.MISSED_BORDER_MIN_SHARE * total}
+    parts = {name for name, n in by_part.items() if n >= config.MISSED_BORDER_MIN_PX and n >= (config.MISSED_BORDER_MIN_SHARE if min_share is None else min_share) * total}
     return parts
+
+
+def _background_opening(cut: Cut, layer: str, drawing: str, line_rgba: np.ndarray, blob: Blob) -> bool:
+    """A whole line-enclosed cell, mostly edged by outline, that touches two or more palette parts: the gap between an arm and a body, not a missed fill. A missed fill is a hole in
+    paint (little of its edge is line) or a cell inside one part. Measured on 30 clean near-real cuts (96 such blobs: 0.57-0.66 of the edge is line, all touch 2+ parts) against 48
+    injected holes (edge share 0 for 40 of them; the 8 whole-cell ones are the recall this costs: precision over recall)."""
+    if blob.share < config.MISSED_WHOLE_CELL_SHARE or line_bounded_share(line_rgba, blob.mask) < config.MISSED_WHOLE_LINE_SHARE:
+        return False
+    return len(border_parts(cut, layer, drawing, blob.mask, config.MISSED_WHOLE_PARTS_SHARE)) >= 2
 
 
 def _overlap_share(a: tuple[int, int, int, int], b: tuple[int, int, int, int]) -> float:
@@ -197,7 +206,9 @@ class MissedPaintCheck(Check):
                     confidence, question = config.MISSED_POCKET_CONFIDENCE, True  # a partly painted cell edged by outline: an opening in the silhouette
                 elif not masked and confidence != config.MISSED_SEALED_CONFIDENCE:  # step 3 blobs keep their own confidence
                     parts = border_parts(cut, layer, drawing, blob.mask)
-                    if len(parts) == 1:
+                    if len(parts) == 1 and _background_opening(cut, layer, drawing, line, blob):
+                        confidence, question = config.MISSED_POCKET_CONFIDENCE, True  # a whole cell between outlines that touches two parts: the background showing between them
+                    elif len(parts) == 1:
                         confidence = config.MISSED_FULL_CONFIDENCE  # a hole inside one part
                     elif len(parts) >= 2:
                         confidence, question = config.MISSED_POCKET_CONFIDENCE, True  # most likely a background opening

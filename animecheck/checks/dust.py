@@ -61,6 +61,40 @@ def _confidence(stat: np.ndarray, base: float) -> float:
     return min(base, config.DUST_PERSISTENT_CONFIDENCE) if max(w, h) >= config.DUST_ELONGATED_RATIO * max(1, min(w, h)) else base
 
 
+def _touches_edge(bbox: tuple[int, int, int, int], width: int, height: int) -> bool:
+    """A mark cut by the frame's edge is the end of something that leaves the picture (a stroke, a limb), not a speck that fell on the drawing."""
+    x, y, w, h = bbox
+    return x <= 0 or y <= 0 or x + w >= width or y + h >= height
+
+
+def _has_counterpart(cut: Cut, layer: str, drawing: str, bbox: tuple[int, int, int, int], order: list[str], cache: dict[str, np.ndarray]) -> bool:
+    """Whether a drawing next to this one has line art where this speck would be after the figure's own move (the registration shift between the two): then it is a small part of the
+    art (a crease, a mark that moves with the figure), not one drawing's dust. Dust is an accident of one drawing: its neighbours have nothing there."""
+    from animecheck.checks.registration import line_shift
+
+    if drawing not in order:
+        return False
+    i = order.index(drawing)
+    x, y, w, h = bbox
+    tol = max(3, round(config.DUST_COUNTERPART_TOL_RATIO * cut.meta.height))
+    for j in (i - 1, i + 1):
+        if not 0 <= j < len(order):
+            continue
+        nb = order[j]
+        sh = line_shift(cut, layer, drawing, nb)
+        dx, dy = (round(sh[0]), round(sh[1])) if sh is not None else (0, 0)
+        if nb not in cache:
+            ln = rg.load(cut, "line", layer, nb)
+            cache[nb] = (ln[..., 3] > config.LINE_ALPHA_MIN) if ln is not None else np.zeros((cut.meta.height, cut.meta.width), bool)
+        mask = cache[nb]
+        pad = tol + (0 if sh is not None else 3 * tol)
+        x0, y0 = max(0, x + dx - pad), max(0, y + dy - pad)
+        x1, y1 = min(mask.shape[1], x + w + dx + pad), min(mask.shape[0], y + h + dy + pad)
+        if x1 > x0 and y1 > y0 and int(mask[y0:y1, x0:x1].sum()) >= config.DUST_COUNTERPART_MIN_SHARE * max(1, w * h):
+            return True
+    return False
+
+
 def _persistent(flags: list[Flag], height: int) -> None:
     """A speck that turns up near the same place on other drawings of the layer too is a small part of the design (a pupil mark, a
     stitch, a fleck of shading that moves with the figure), not one drawing's dust: its confidence goes below the display threshold.
@@ -118,7 +152,25 @@ class DustCheck(Check):
                     continue
                 flags.append(self._flag("paint", layer, drawing, frames, pstats[i], _confidence(pstats[i], config.DUST_PAINT_CONFIDENCE)))
         _persistent(flags, cut.meta.height)
+        self._in_the_art(cut, flags)
         return flags
+
+    @staticmethod
+    def _in_the_art(cut: Cut, flags: list[Flag]) -> None:
+        """A mark on the frame's edge, or one that a neighbouring drawing has too (after registration), is not a speck: below the display threshold (measured on 30 clean near-real cuts: 14 of
+        the 25 flags; on the 104 injected specks: none of them touches an edge and 5 of 436 flagged pieces have a counterpart)."""
+        from animecheck.checks.registration import track_order
+
+        caches: dict[str, dict[str, np.ndarray]] = {}
+        for f in flags:
+            if f.bbox is None or f.confidence < config.REPORT_MIN_CONFIDENCE:
+                continue
+            if _touches_edge(f.bbox, cut.meta.width, cut.meta.height):
+                f.confidence = min(f.confidence, config.DUST_PERSISTENT_CONFIDENCE)
+                continue
+            order = track_order(cut, f.layer)
+            if len(order) > 1 and _has_counterpart(cut, f.layer, f.drawing, f.bbox, order, caches.setdefault(f.layer, {})):
+                f.confidence = min(f.confidence, config.DUST_PERSISTENT_CONFIDENCE)
 
     @staticmethod
     def _flag(kind: str, layer: str, drawing: str, frames: list[int], stat: np.ndarray, conf: float) -> Flag:

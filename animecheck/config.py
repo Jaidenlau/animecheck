@@ -183,6 +183,8 @@ MISSED_FULL_CONFIDENCE: float = 0.95
 DUST_ELONGATED_RATIO: float = 3.0  # a mark this much longer than wide is a short piece of line, not a speck (an injected speck is compact)
 DUST_PERSISTENT_MIN_DRAWINGS: int = 2  # a speck that has a twin within DUST_PERSISTENT_RADIUS_RATIO x frame height on this many OTHER drawings is how the cel is drawn
 DUST_PERSISTENT_RADIUS_RATIO: float = 0.04
+DUST_COUNTERPART_TOL_RATIO: float = 0.007  # how far (x frame height) from where it would be after the figure's own move a speck's counterpart may lie
+DUST_COUNTERPART_MIN_SHARE: float = 0.4  # ...and the share of the speck's pixels that must find line art there on a neighbouring drawing
 DUST_PERSISTENT_CONFIDENCE: float = 0.5  # below the display threshold: still counted as low confidence, never shown
 MISSED_LINE_BOUNDED_SHARE: float = 0.5  # a PARTLY unpainted cell whose unpainted patch is edged by line between this share...
 MISSED_LINE_BOUNDED_MAX_CELL_SHARE: float = 0.99  # ...and the patch is not (nearly) the whole of its cell (that is a cell left unpainted)
@@ -195,6 +197,9 @@ MISSED_POCKET_CONFIDENCE: float = 0.5  # two or more different parts: likely a b
 MISSED_BORDER_PX: int = 9  # how far around the blob to look for paint (a line is up to 6 px thick)
 MISSED_BORDER_MIN_PX: int = 5  # a part needs this many pixels around the blob to count as bordering it
 MISSED_BORDER_MIN_SHARE: float = 0.2  # ...and this share of all the paint around it (a hole in a shirt is not bordered by the next cell's colour)
+MISSED_WHOLE_CELL_SHARE: float = 0.9  # an unpainted blob that is this share of its whole line-enclosed cell is a whole cell, not a hole in paint
+MISSED_WHOLE_LINE_SHARE: float = 0.5  # ...and an opening between outlines when this share of its edge is line (a hole in paint has none): measured 0.57-0.66 on real openings, 0 on injected holes
+MISSED_WHOLE_PARTS_SHARE: float = 0.05  # a whole line-bounded cell touching two or more parts (each at least this share of the paint around it) is the background showing between them
 MISSED_BORDER_MAX_DE: float = 10.0  # a bordering colour further than this from every palette colour is no part
 MISSED_PARTIAL_CONFIDENCE: float = 0.75
 # (b) areas enclosed only by the closing, reported only when 7.4 finds a line break on their boundary.
@@ -441,6 +446,9 @@ LINE_GAP_BLUNT_MIN_TAPER: float = 0.8  # end width over body width at or above t
 # "Collinear": both ends within this many px of the line through the other. Measured on the 50-cut evalset: injected gaps cluster
 # at 0 to 1 px, but the nearest clean-art look-alike (a strand edge cut by a tip opening) sits at 0.7, so the limit is 0.5.
 LINE_GAP_COLLINEAR_PX: float = 0.5
+LINE_GAP_PERSISTENT_RADIUS_RATIO: float = 0.02  # the same break found this close (x frame height) on the drawing before or after is how the cel is drawn (the figure may have moved a little)
+LINE_GAP_PERSISTENT_MIN_DRAWINGS: int = 1  # ...on at least this many of the neighbouring drawings
+LINE_GAP_ART_CONFIDENCE: float = 0.5  # below the display threshold: counted as low confidence, never shown
 LINE_GAP_NO_CONSEQUENCE_CONFIDENCE: float = 0.4  # correct, continuous paint on both sides: below the display threshold
 LINE_GAP_DISC_PX: float = 1.5  # radius of the disc at the middle of the gap, for "an unpainted region results"
 LINE_GAP_RING_START_PX: float = 2.0  # its ring starts this far beyond half the gap size...
