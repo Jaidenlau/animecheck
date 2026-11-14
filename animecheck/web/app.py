@@ -42,10 +42,16 @@ from animecheck.web import page as page_mod
 from animecheck.web.notes import NoteEdit, NoteError, NoteIn, NoteStore
 from animecheck.web.notes_ui import NOTES_SNIPPET
 from animecheck.web.page import PAGE
+from animecheck.web.live_page import LIVE_PAGE
 from animecheck.web.video_page import VIDEO_PAGE
 from animecheck.video import feedback as vfb
 from animecheck.video.frames import read_jpegs
 from animecheck.video.schemas import VideoReport
+
+class LiveThumbBody(BaseModel):
+    side: Literal["planted", "found"]
+    index: int = Field(ge=0, le=100000)
+
 
 class VideoFeedbackBody(BaseModel):
     code: str
@@ -206,7 +212,7 @@ def demo_closed(app: FastAPI, grace: float = CLOSE_GRACE_SECONDS) -> bool:
 def create_app(
     token: str | None = None, start_dir: str | Path | None = None, demo: str | Path | None = None, demo_alt: str | Path | None = None,
     notes: bool = False, notes_path: str | Path | None = None, watch: list[Path] | None = None,
-    video: str | Path | None = None, video_report: dict | None = None, video_credit: str = "", video_report_dir: str | Path | None = None,
+    video: str | Path | None = None, video_report: dict | None = None, video_credit: str = "", video_report_dir: str | Path | None = None, live: object | None = None,
 ) -> FastAPI:
     app = FastAPI(title="AnimeCheck", docs_url=None, redoc_url=None, openapi_url=None)
     app.state.token = token or secrets.token_urlsafe(24)
@@ -399,6 +405,29 @@ def create_app(
             raise HTTPException(404, "no video was given")
         jpegs = read_jpegs(video_path, body.indices, body.width)
         return {"images": ["data:image/jpeg;base64," + base64.b64encode(j).decode("ascii") if j else "" for j in jpegs]}
+
+    # -- plant and catch (Step 28): one prepared session, chosen on the command line --------------------------------------------------
+    @app.get("/live", response_class=HTMLResponse)
+    def live_page() -> str:
+        if live is None:
+            raise HTTPException(404, "start with: animecheck demo-live <clip or cut>")
+        return LIVE_PAGE.replace("__TOKEN__", app.state.token)
+
+    @app.post("/api/live/result", dependencies=[Depends(need_token)])
+    def live_result() -> dict:
+        if live is None:
+            raise HTTPException(404, "no live session")
+        return live.result.model_dump(mode="json")  # type: ignore[attr-defined]
+
+    @app.post("/api/live/thumb", dependencies=[Depends(need_token)])
+    def live_thumb(body: LiveThumbBody) -> dict:
+        if live is None:
+            raise HTTPException(404, "no live session")
+        try:
+            png = live.thumb(body.side, body.index)  # type: ignore[attr-defined]
+        except ValueError as e:
+            raise HTTPException(404, str(e)) from e
+        return {"image": "data:image/png;base64," + base64.b64encode(png).decode("ascii")}
 
     @app.post("/api/ping", dependencies=[Depends(need_token)])
     def ping() -> dict:

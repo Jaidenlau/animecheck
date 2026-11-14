@@ -449,6 +449,53 @@ def fix_cmd(
     typer.echo(f"{len(log.fixes)} fixes applied, {len(log.unfixed)} left as flags for a person. Wrote {out} (see fixes.json)")
 
 
+@app.command("demo-live")
+def demo_live_cmd(
+    source: Annotated[Path, typer.Argument(help="A cut folder (with cut.json) or an .mp4 / .mov clip. It is never modified: the mistakes are planted in a copy.")],
+    count: Annotated[int, typer.Option("--count", help="How many hidden mistakes to plant.")] = 10,
+    seed: Annotated[int, typer.Option("--seed")] = 7,
+    port: Annotated[int, typer.Option(help="Port on 127.0.0.1.")] = 8769,
+    open_browser: Annotated[bool, typer.Option("--open/--no-open", help="Open the page in your browser.")] = True,
+    json_out: Annotated[Optional[Path], typer.Option("--json", help="Write the result to this file and exit (no page).")] = None,
+) -> None:
+    """Plant and catch: plant hidden mistakes in a copy, run the check, then reveal planted vs found with a big counter (Japanese by default)."""
+    from animecheck.live import LiveError, LiveSession
+
+    try:
+        session = LiveSession(source, count=count, seed=seed)
+    except (LiveError, ValueError) as e:
+        _log_error("demo-live", e)
+        typer.echo(str(e), err=True)
+        raise typer.Exit(1) from e
+    typer.echo(f"{session.result.headline_ja}\n{session.result.headline_en}")
+    if json_out is not None:
+        json_out.write_text(session.result.model_dump_json(indent=2), encoding="utf-8")
+        session.close()
+        typer.echo(f"Wrote {json_out}")
+        return
+    try:
+        import uvicorn
+
+        from animecheck.web.app import create_app
+    except ImportError as e:
+        session.close()
+        typer.echo('The web UI needs its optional packages: pip install -e ".[web]"', err=True)
+        raise typer.Exit(1) from e
+    import threading
+    import webbrowser
+
+    url = f"http://127.0.0.1:{port}/live"
+    typer.echo(f"Plant-and-catch page on {url} (this computer only). Press Ctrl+C to stop.")
+    if open_browser:
+        threading.Timer(0.8, webbrowser.open, [url]).start()
+    try:
+        uvicorn.Server(uvicorn.Config(create_app(live=session), host="127.0.0.1", port=port, log_level="warning")).run()
+    except KeyboardInterrupt:
+        pass
+    finally:
+        session.close()
+
+
 @app.command("export-retakes")
 def export_retakes_cmd(
     report: Annotated[Path, typer.Argument(help="Report folder written by check-video (has video_report.json).")],

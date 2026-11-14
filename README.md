@@ -14,6 +14,14 @@ pip install -e ".[dev]"
 
 Dependencies are numpy, opencv-python-headless, Pillow, scikit-image, pydantic, typer, jinja2 (and pytest for development). The optional web UI adds fastapi and uvicorn (`pip install -e ".[web]"`), and the optional PSD adapter adds psd-tools (`pip install -e ".[psd]"`). Nothing in the program makes an outbound network call.
 
+## Plant and catch (demo)
+
+```
+animecheck demo-live demo/cut_pass --count 10      # or a clip: animecheck demo-live clip.mp4
+```
+
+Plants hidden mistakes in a copy, checks it, and shows planted vs found with a big counter. The page says plainly that the mistakes were planted.
+
 ## Video QC on finished footage (second layer, SPEC 15)
 
 The cel checks above are the core. For footage that has already been composited (an .mp4 or .mov) there is a second, smaller layer. It
