@@ -50,6 +50,17 @@ def _log_error(command: str, e: Exception) -> None:
     applog.logger.error("%s failed: %s", command, e, exc_info=e)
 
 
+def _licence_gate() -> None:
+    """Offline licence check at the start of the commands that do the work: an expired, damaged or forged licence stops them with the message in Japanese, English and Chinese."""
+    from animecheck import licence
+
+    allowed, text = licence.gate()
+    if text:
+        typer.echo(text, err=True)
+    if not allowed:
+        raise typer.Exit(3)
+
+
 @app.command()
 def generate(
     out: Annotated[Path, typer.Option("--out", help="Output cut folder (must be empty or new).")],
@@ -128,6 +139,7 @@ def check_cmd(
     out: Annotated[Path, typer.Option("--out", help="Report file to write; report.json goes next to it.")] = Path("report.html"),
 ) -> None:
     """Run every check on a cut and write the HTML and JSON report."""
+    _licence_gate()
     try:
         loaded = load_cut(cut)
     except CutFormatError as e:
@@ -157,6 +169,7 @@ def check_video_cmd(
     profile: Annotated[Optional[Path], typer.Option("--profile", help="studio_profile.json with video.ignore_boxes (logos, subtitles, credits to leave out).")] = None,
 ) -> None:
     """Check finished footage: colour pops, dropped elements, jitter, duplicated or skipped frames, blank frames (SPEC 15)."""
+    _licence_gate()
     from animecheck.video.clip import VideoError
     from animecheck.video.runner import check_video
 
@@ -251,6 +264,7 @@ def batch_cmd(
     memory_gb: Annotated[float, typer.Option("--memory-gb", help="Memory the run may plan to use; fewer cuts run at once when they are big. 0 means 60% of this machine's RAM.")] = 0.0,
 ) -> None:
     """Check every cut in an episode folder; write a report per cut and a summary page, worst cut first."""
+    _licence_gate()
     from animecheck.batch import run_batch
 
     if not episode.is_dir():
@@ -496,6 +510,18 @@ def demo_assets_cmd(
     typer.echo(f"{len(truth.errors)} mistakes planted; wrote {out / 'planted.mp4'} and {out / 'fixed.mp4'}")
 
 
+@app.command("licence-info")
+def licence_info_cmd(
+    file: Annotated[Optional[Path], typer.Option("--file", help="A licence file (default: the app's own folder, or ANIMECHECK_LICENCE).")] = None,
+) -> None:
+    """Show whether the licence is valid (Japanese, English, Chinese). Exit code 0 when it is usable, 1 when not."""
+    from animecheck import licence
+
+    st = licence.check(file)
+    typer.echo(licence.message_all(st))
+    raise typer.Exit(0 if st.usable or (st.state == "missing" and not licence.required()) else 1)
+
+
 @app.command("studio")
 def studio_cmd(
     port: Annotated[int, typer.Option(help="Port on 127.0.0.1.")] = 8771,
@@ -503,6 +529,7 @@ def studio_cmd(
     cut: Annotated[Optional[list[Path]], typer.Option("--cut", help="A cut folder to offer on the page as part of the episode (never modified), repeatable.")] = None,
 ) -> None:
     """The video workflow in the browser: drop a clip, check it, click through the problems, mark them into the retake list, export it, verify the retake."""
+    _licence_gate()
     import threading
     import webbrowser
 
@@ -868,6 +895,7 @@ def serve_cmd(
     demo_cut: Annotated[Optional[Path], typer.Option("--demo-cut", help="Open straight into this cut, with no folder picker (for screen recordings).")] = None,
 ) -> None:
     """Start the local web UI. It listens on 127.0.0.1 only and never connects out."""
+    _licence_gate()
     demo_alt: Path | None = None
     scratch: Path | None = None
     if demo and demo_cut is not None:

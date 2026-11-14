@@ -44,7 +44,7 @@ def stage(repo: Path, rel: str) -> None:
 
 @pytest.mark.parametrize("rel", [
     "realframes/a.png", "realframes_out/cuts/a/cut.json", "synthetic/evalset/x.png", "shots/frame.PSD", "a.tga", "deep/er/scan.tif", "scan.tiff", "clip.mp4",
-    "tests/not_fixtures/a.tga", "tests/fixtures_extra/a.psd",
+    "tests/not_fixtures/a.tga", "tests/fixtures_extra/a.psd", "keys/licence_private.key", "licence_private_backup.txt", "deploy/server.pem", "a/b.KEY",
 ])
 def test_private_data_cannot_be_committed(repo: Path, rel: str) -> None:
     stage(repo, rel)
@@ -53,7 +53,7 @@ def test_private_data_cannot_be_committed(repo: Path, rel: str) -> None:
     assert git(repo, "log", "--oneline", check=False).returncode != 0  # nothing was committed
 
 
-@pytest.mark.parametrize("rel", ["tests/fixtures/cut.tga", "tests/fixtures/a/b.psd", "animecheck/x.py", "README.md", "tests/test_tga.py", "realframes_notes.txt"])
+@pytest.mark.parametrize("rel", ["tests/fixtures/cut.tga", "tests/fixtures/a/b.psd", "animecheck/x.py", "README.md", "tests/test_tga.py", "realframes_notes.txt", "licence.json", "animecheck/licence.py", "scripts/make_licence.py"])
 def test_ordinary_files_and_fixtures_can_be_committed(repo: Path, rel: str) -> None:
     stage(repo, rel)
     assert git(repo, "commit", "-q", "-m", "x", check=False).returncode == 0
