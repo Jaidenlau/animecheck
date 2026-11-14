@@ -440,3 +440,52 @@ What the limits are, from the design and from what was seen while building it:
 * Frame seeking for crops and the player uses OpenCV's frame positioning, which is exact for normal mp4/mov files and can be off by a frame in odd containers.
   Crops are checked against the analysed frame and fall back to reading from the start.
 * Windows: OpenCV's pip build may have no H.264 encoder, so `make-clips` and `inject-video` fall back to MPEG-4 (mp4v) there. Reading H.264 works.
+
+## Video QC robustness (Step 27, SPEC 15.5): numbers, and the target that was NOT met
+
+What was added: footage context (transitions, intentional effects, static overlays and manual ignore boxes, 3:2 pulldown, cadence evidence, deliberate
+holds), a stricter FRAME_DUP_DROP, region-level COLOR_POP structure test, a global-motion validity mask, the episode report (`video_report.html`),
+the retake list (`retake_list.csv`, リテイク表) and 正しい / 誤検出 feedback with `export-feedback`. Tests: `tests/test_video_context.py`,
+`test_video_outputs.py` (plus the Step 26 files). Synthetic clean footage that carries every intentional effect, both transitions, burned-in
+overlays and a deliberate hold, and re-encoded low-bitrate copies (JPEG round trip; x264 at 300 kbit/s when ffmpeg is installed), have **0 flags at 0.6 or above**.
+
+**Demon Slayer trailer (the only footage the thresholds were set on), clean test, flags at 0.6 or above:** 35 before Step 27 (every one a non-error, viewed in
+the crops), **0 after** (13 capped below 0.6 and kept in the low-confidence list). Shots found: 35 before, 27 after (a flash is no longer a cut).
+
+**Injected eval, Demon Slayer trailer, 20 errors (4 per code, seed 7), flags at 0.6 or above, same injected clip scored by both versions:**
+
+| code | injected | found before | found after | false alarms before | false alarms after |
+|---|---|---|---|---|---|
+| COLOR_POP | 4 | 1 | 2 | 7 | 0 |
+| ELEMENT_DROP | 4 | 2 | 2 | 1 | 0 |
+| JITTER | 4 | 1 | 1 | 6 | 0 |
+| FRAME_DUP_DROP | 4 | 2 | **0** | 16 | 0 |
+| BLANK_FRAME | 4 | 3 | 3 | 0 | 0 |
+| **all** | 20 | 9 (0.45) | 8 (0.40) | 30 | 0 |
+
+Precision at 0.6 or above: 0.23 before, **1.00 after**. Recall did not collapse (9 to 8 of 20) but **FRAME_DUP_DROP lost its two finds**: in real footage the shots are
+mixed timing or under a moving, uneven camera, so there is no regular cadence to judge a duplicate or skipped frame against, and the rule now says so instead of guessing.
+Three of the 12 misses are errors that landed inside a fade or dissolve (nothing can be judged there, by design); the rest are partial edge loss, fast motion and
+jumps whose content is not identical.
+
+**Held-out trailers (never used to set a threshold), flags at 0.6 or above, every flag viewed in its crops:**
+
+| trailer | shots | flags >= 0.6 | real problems | not real |
+|---|---|---|---|---|
+| Demon Slayer (tuned on) | 27 | 0 | 0 | 0 |
+| JJK | 39 | 9 | 0 | **9** |
+| Black Clover | 65 | 5 | 0 | **5** |
+
+**The target (at most 3 non-real flags at 0.6 or above per trailer) is met on Demon Slayer and NOT on the two held-out trailers.** What the held-out flags are:
+JJK: lightning and energy effects (4: frames 580, 636 twice, 677), a motion-blur smear frame (1: 658) and a radial speed-line burst (4: 852 and 853).
+Black Clover: a film-grain title card (20), a fire beam (820), mist drifting round a sword (1094), a purple energy portal (1118) and an inverted black-and-white
+**impact frame** (1307; the impact rule needs the frames on both sides of an odd run to agree and these alternate polarity). So the rules generalise partly: every
+category the Demon Slayer tuning handled (title cards, logos, fades, deliberate holds, ordinary eased motion, glows) stayed quiet on both trailers; what got through
+are effect types that trailer does not contain (lightning, speed lines, mist, film grain, alternating-polarity impact frames). Closing that gap means tuning on these
+two trailers, which then stop being held-out: that is a decision for the owner, not made here.
+
+**Speed (one process; "max 2 workers" is never exceeded):** Demon Slayer 22 s for 90 s of 1080p (0.25 s per second), JJK 19 s for 50 s, Black Clover 45 s for 101 s
+(0.45 s per second, 65 shots, the slowest). A 24-minute episode extrapolates to about 6 to 11 minutes, under the 15-minute target; **no 24-minute run was made.**
+
+Not done or not proven: 3:2 pulldown is only tested on a synthetic telecined clip (no real 29.97 footage); the manual ignore boxes are tested on synthetic clips; static
+overlays are found only in shots whose other blocks move (a still shot with a logo has nothing to separate it from); a fade longer than 16 frames is not recognised.

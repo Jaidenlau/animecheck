@@ -113,14 +113,16 @@ class Triplet:
 
     @property
     def valid(self) -> np.ndarray:
-        """Blocks whose warped samples (from both neighbours) mostly came from inside the neighbour frame. Content that enters the picture
-        (a camera move, a wipe) has no counterpart in the neighbour and cannot be compared."""
+        """Blocks that still lie inside both neighbour frames after the picture's own (global) motion. Content that enters the picture (a camera
+        move) has no counterpart in the neighbour and cannot be compared. The global motion is the median flow, so an error inside a region
+        (a recoloured area whose local flow is garbage) cannot make that region look invalid."""
         if "valid" not in self._cache:
             h, w = self.flow_p.shape[:2]
             gx, gy = np.meshgrid(np.arange(w, dtype=np.float32), np.arange(h, dtype=np.float32))
             ok = np.ones((h, w), np.float32)
             for fl in (self.flow_p, self.flow_q):
-                x, y = gx + fl[..., 0], gy + fl[..., 1]
+                dx, dy = (float(np.median(fl[..., 0])), float(np.median(fl[..., 1])))
+                x, y = gx + dx, gy + dy
                 ok *= ((x >= 0) & (x <= w - 1) & (y >= 0) & (y <= h - 1)).astype(np.float32)
             share = blocks(ok)
             self._cache["valid"] = (cv2.erode((share >= config.VIDEO_VALID_SHARE).astype(np.uint8), np.ones((3, 3), np.uint8)) > 0)

@@ -547,7 +547,7 @@ VIDEO_FLOW: dict[str, float] = {"pyr_scale": 0.5, "levels": 3, "winsize": 15, "i
 # COLOR_POP
 VIDEO_POP_DE: float = 12.0
 VIDEO_POP_NEIGHBOUR_DE: float = 4.0
-VIDEO_POP_EDGE_KEEP: float = 0.3
+VIDEO_POP_EDGE_RATIO: tuple[float, float] = (0.6, 3.0)  # the region's edge strength may change by at most this factor (a hue shift moves luminance edges about)
 VIDEO_POP_CONFIDENCE: float = 0.8
 VIDEO_POP_WHOLE_FRAME_SHARE: float = 0.6
 VIDEO_POP_WHOLE_FRAME_CONFIDENCE: float = 0.55
@@ -597,6 +597,8 @@ VIDEO_SHAKE_COUNT: int = 3
 VIDEO_SHAKE_WINDOW: int = 24
 VIDEO_COLOR_MAX_GLOBAL_PX: float = 4.0  # alignment is unreliable when the whole picture moves this fast
 VIDEO_BRIGHTEN: float = 4.0  # a region brighter than both neighbours by this (L*) ...
+VIDEO_GLOW_MAX_DE: float = 45.0  # ... but a change this large is a recolouring, not added light
+VIDEO_GLOW_CHROMA: float = 6.0  # ... and gains this much chroma
 VIDEO_DARK_L: float = 35.0  # ... where the neighbours are dark (L* below this): a glow, flare or sparkle, not a wrong colour
 VIDEO_JITTER_MAX_GLOBAL_PX: float = 4.0  # when the whole picture moves more than this per frame a local jump cannot be told from the motion
 VIDEO_VALID_SHARE: float = 0.9  # a block counts only when this share of its warped samples came from inside the neighbour frame
