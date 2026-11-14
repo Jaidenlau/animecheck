@@ -411,6 +411,18 @@ Method, for every declared cel (skipped for a not-checked layer, SPEC 4; skipped
 2. For each plane (line, paint, shadow, shadow2, highlight): present on both sides, the two images are compared pixel for pixel. A pixel differs when its alpha differs by more than the tolerance, or, where either pixel is visible (alpha over 16), a colour channel does. Differing pixels within `COMPARE_MERGE_PX` (3) of each other are one change, measured by its raw differing pixels. Present on one side only: a flag 0.9 unless that file is blank. Files of different size: a flag 0.95.
 3. Each change is flagged REUSE_MISMATCH, high severity, with its box and the plane named: 0.9 from `COMPARE_STRONG_AREA_PX` (20) differing pixels, 0.7 from `COMPARE_MIN_AREA_PX` (4), else 0.4 (below the display line: a few pixels are as likely noise from a re-export). At most `COMPARE_MAX_FLAGS_PER_PLANE` (8) changes per plane.
 
+### 7.19 Held frame check (止め)
+
+Goal: nothing changes inside a hold the timesheet declares.
+
+`cut.json` lists the holds: `"holds": [{"layer": "A", "start": 5, "end": 12}]`, frames inclusive; with no `layer` the hold is on every checked layer. A start under 1, an end before the start, or a layer that is not a layer of the cut is refused when the cut is loaded. Real timesheets (XDTS) do not keep hold marks (7.6 and the XDTS adapter collapse them into repeated drawing numbers), so a studio's holds are written into `cut.json` by whoever converts the cut; the check never infers a hold.
+
+Method, per layer of a hold, on the frames of the sheet that lie in it (fewer than two, or no cel at all: nothing to judge):
+
+1. The drawing on the first frame is the reference. A cel that is shown on some frames of the hold and empty on others is a change: one flag, 0.9, `bbox` None, on the frames that differ from the first.
+2. Every other drawing number in the hold is compared with the reference plane by plane exactly as in 7.18 (same tolerance, merge, confidences, one-sided plane 0.9). A different number with the same pixels is not a change. A drawing held under one number all the way cannot change.
+3. HOLD_BROKEN, high severity, on the drawing that differs, with the frames it is on inside the hold.
+
 ## 8. Fixes (v0: two only)
 
 `animecheck fix ./cut --out ./cut_fixed` applies only deterministic fixes and writes `fixes.json` listing every change. Originals untouched.
@@ -636,6 +648,9 @@ Section 15: `check-video`, shot detection, Farneback alignment, five checks (COL
 **Step 34 (parallel branch): reused cels.**
 `cut.json` `reused`, 7.18 REUSE_MISMATCH (`checks/reuse.py`, shared pixel comparison `checks/_compare.py`). Done when: `tests/test_reuse.py` passes (identical, within tolerance, a changed patch per plane, tiny and medium changes, a plane on one side only, a different source layer and drawing, a different canvas, an unreadable original, an absolute path, a not-checked layer, the original untouched, refusal of an unknown layer, a clean synthetic cut reused from its copy has no flag at 0.6 or above and a damaged copy is found).
 
+**Step 35 (parallel branch): held frames.**
+`cut.json` `holds`, 7.19 HOLD_BROKEN (`checks/hold.py`, same comparison as 7.18). Done when: `tests/test_hold.py` passes (a change inside a hold is found on the drawing that changed, outside it is not, a renumbered identical drawing is not a change, a cel that appears or goes, a plane on one drawing only, bad holds refused at load, a clean synthetic cut with holds on its held pairs has no flag at 0.6 or above and a hold across its motion is found).
+
 **Step 16: notes mode and live reload (developer only).**
 `animecheck serve --demo --notes` adds a floating 「メモ」 button: click it, click any element, type a note, save. A note stores the screen, the element's CSS selector and visible text, a PNG crop of that area (in `ui_notes/`, drawn in the browser from the page's own DOM, no library), the text and a timestamp, in `ui_notes.json` at the repo root (git-tracked: no studio data). Notes show as numbered pins and can be edited, deleted, marked done with a one-line reply. In notes mode the page reloads itself when any UI file changes. `animecheck notes` prints the open notes. The Mac app starts with `--notes`. Never on without the flag: no endpoint and no script exist otherwise.
 Done when: `tests/test_notes.py` passes (saving, editing, deleting, bad input refused, token required, page script only in notes mode, live-reload version changes with a UI file, the notes command, the Mac app flag).
@@ -776,6 +791,7 @@ Read SPEC.md before any task. It is the source of truth. If a task conflicts wit
 | SHAPE_JUMP | 影・ハイライトの形飛び | 影やハイライトの形・位置がこの動画だけ前後と合っていません |
 | WRONG_VARIANT | 色変え違い | このカットの色変え（指定の色セット）と違う色セットで塗られています |
 | REUSE_MISMATCH | 兼用違い | 兼用セルが元のカットのセルと違います |
+| HOLD_BROKEN | 止め違い | 止めのはずの間に絵が変わっています |
 | COLOR_POP | 色パカ | 領域の色が1〜2コマだけ変わっています |
 | ELEMENT_DROP | 素材抜け | 前後のコマにある素材がこのコマだけ消えています |
 | JITTER | ガタつき | 画面の一部がこのコマだけ位置ずれしています |

@@ -11,6 +11,7 @@ from animecheck.checks.base import Check
 from animecheck.checks.alpha_checks import AlphaHoleCheck, SemiTransparentCheck
 from animecheck.checks.dust import DustCheck
 from animecheck.checks.flicker import FlickerCheck
+from animecheck.checks.hold import HoldCheck
 from animecheck.checks.frame_order import FrameOrderCheck
 from animecheck.checks.layer_count import LayerCountCheck
 from animecheck.checks.line_color import LineColorCheck
@@ -49,6 +50,7 @@ ALL_CHECKS: tuple[type[Check], ...] = (
     ShapeJumpCheck,
     VariantCheck,
     ReuseCheck,
+    HoldCheck,
 )
 
 

@@ -34,6 +34,7 @@ CODES: tuple[str, ...] = (
     "SHAPE_JUMP",
     "WRONG_VARIANT",
     "REUSE_MISMATCH",
+    "HOLD_BROKEN",
 )
 
 # SPEC Appendix B. Japanese is the default; English is the fallback.
@@ -57,6 +58,7 @@ CODE_LABELS: dict[str, dict[str, str]] = {
         "SHAPE_JUMP": "影・ハイライトの形飛び",
         "WRONG_VARIANT": "色変え違い",
         "REUSE_MISMATCH": "兼用違い",
+        "HOLD_BROKEN": "止め違い",
     },
     "en": {
         "WRONG_COLOR": "Wrong colour",
@@ -77,6 +79,7 @@ CODE_LABELS: dict[str, dict[str, str]] = {
         "SHAPE_JUMP": "Shadow or highlight shape jump",
         "WRONG_VARIANT": "Wrong colour variant",
         "REUSE_MISMATCH": "Reused cel differs",
+        "HOLD_BROKEN": "Change inside a hold",
     },
 }
 
@@ -100,6 +103,7 @@ CODE_MESSAGES: dict[str, dict[str, str]] = {
         "SHAPE_JUMP": "影やハイライトの形・位置がこの動画だけ前後と合っていません",
         "WRONG_VARIANT": "このカットの色変え（指定の色セット）と違う色セットで塗られています",
         "REUSE_MISMATCH": "兼用セルが元のカットのセルと違います",
+        "HOLD_BROKEN": "止めのはずの間に絵が変わっています",
     },
     "en": {
         "WRONG_COLOR": "A colour differs from the colour model",
@@ -120,6 +124,7 @@ CODE_MESSAGES: dict[str, dict[str, str]] = {
         "SHAPE_JUMP": "A shadow or highlight differs in this drawing only; the drawings before and after agree",
         "WRONG_VARIANT": "Painted with a different colour variant than the cut's",
         "REUSE_MISMATCH": "A reused cel differs from the original cel",
+        "HOLD_BROKEN": "The picture changes inside a hold",
     },
 }
 

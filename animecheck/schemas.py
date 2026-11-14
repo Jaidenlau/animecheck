@@ -30,6 +30,7 @@ Code = Literal[
     "SHAPE_JUMP",
     "WRONG_VARIANT",
     "REUSE_MISMATCH",
+    "HOLD_BROKEN",
 ]
 
 
@@ -216,6 +217,20 @@ class ReusedCel(BaseModel):
     tolerance: int | None = Field(default=None, ge=0, le=255)  # levels of 255 a pixel may differ by; default config.COMPARE_PIXEL_TOLERANCE
 
 
+class Hold(BaseModel):
+    """A hold (止め) the timesheet declares: frames ``start`` to ``end`` (inclusive) in which the picture must not change (SPEC 7.19)."""
+
+    layer: str | None = None  # one layer; None = every checked layer
+    start: int = Field(ge=1)
+    end: int = Field(ge=1)
+
+    @model_validator(mode="after")
+    def _ordered(self) -> "Hold":
+        if self.end < self.start:
+            raise ValueError(f"holds: end frame {self.end} is before start frame {self.start}")
+        return self
+
+
 class CutMeta(BaseModel):
     """cut.json."""
 
@@ -229,13 +244,14 @@ class CutMeta(BaseModel):
     skip_layers: list[str] | None = None  # names not checked as paint; None = the default list in config.py, [] = none
     skipped_layers: list[SkipNote] = Field(default_factory=list)  # layers an adapter left out of the import (listed in the report)
     transparent_dir: str | None = None  # folder of transparent-region masks, one PNG per drawing (SPEC 4); absent = none known
+    holds: list[Hold] = Field(default_factory=list)  # holds (止め) in which nothing may change, SPEC 7.19
     reused: list[ReusedCel] = Field(default_factory=list)  # cels taken from other cuts (兼用), SPEC 7.18
     variant: str | None = None  # the colour variant (色変え) this cut is meant to be painted in (palette.json ``variants``); None = the base palette
 
     @model_serializer(mode="wrap")
     def _omit_unset_extras(self, handler):  # type: ignore[no-untyped-def]
         out = handler(self)
-        for key in ("variant", "reused"):
+        for key in ("variant", "reused", "holds"):
             if not out.get(key):
                 out.pop(key, None)  # a cut that does not use the newer keys writes the same JSON as before
         return out
