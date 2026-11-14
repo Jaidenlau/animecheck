@@ -31,6 +31,7 @@ CODES: tuple[str, ...] = (
     "CANVAS_SPEC",
     "NAMING",
     "LAYER_COUNT",
+    "SHAPE_JUMP",
 )
 
 # SPEC Appendix B. Japanese is the default; English is the fallback.
@@ -51,6 +52,7 @@ CODE_LABELS: dict[str, dict[str, str]] = {
         "CANVAS_SPEC": "規格違い",
         "NAMING": "命名規則違反",
         "LAYER_COUNT": "レイヤー数の不一致",
+        "SHAPE_JUMP": "影・ハイライトの形飛び",
     },
     "en": {
         "WRONG_COLOR": "Wrong colour",
@@ -68,6 +70,7 @@ CODE_LABELS: dict[str, dict[str, str]] = {
         "CANVAS_SPEC": "Canvas spec mismatch",
         "NAMING": "Naming rule broken",
         "LAYER_COUNT": "Layer count mismatch",
+        "SHAPE_JUMP": "Shadow or highlight shape jump",
     },
 }
 
@@ -88,6 +91,7 @@ CODE_MESSAGES: dict[str, dict[str, str]] = {
         "CANVAS_SPEC": "キャンバスが納品規格と違います",
         "NAMING": "名前が命名規則に合っていません",
         "LAYER_COUNT": "レイヤーの数がタイムシートと合っていません",
+        "SHAPE_JUMP": "影やハイライトの形・位置がこの動画だけ前後と合っていません",
     },
     "en": {
         "WRONG_COLOR": "A colour differs from the colour model",
@@ -105,6 +109,7 @@ CODE_MESSAGES: dict[str, dict[str, str]] = {
         "CANVAS_SPEC": "The canvas differs from the delivery spec",
         "NAMING": "A name does not follow the naming rule",
         "LAYER_COUNT": "The layers do not match the timing sheet",
+        "SHAPE_JUMP": "A shadow or highlight differs in this drawing only; the drawings before and after agree",
     },
 }
 
@@ -488,3 +493,20 @@ SPILL_CONFIDENCE: float = 0.8
 CANVAS_CONFIDENCE: float = 0.95
 NAMING_CONFIDENCE: float = 0.9
 LAYER_COUNT_CONFIDENCE: float = 0.9
+
+
+# SPEC 7.16 shape jump check (影・ハイライトの形飛び). Pixel limits are for a 1080-line frame and scale with the frame height.
+SHAPE_PLANES: tuple[str, ...] = ("shadow", "shadow2", "highlight")
+SHAPE_MAX_LINE_SHIFT_PX: float = 4.0  # the figure may not move more than this between the three drawings, or the triplet is not judged
+SHAPE_LINE_COVERAGE: float = 0.85  # line pixels of one drawing within SHAPE_LINE_NEAR_PX of the other's line (after the shift)
+SHAPE_LINE_NEAR_PX: int = 3
+SHAPE_TOLERANCE_PX: int = 6  # how far a shadow may sit from both neighbours' and still be "the same shape"
+SHAPE_MIN_AREA_PX: int = 150  # smallest changed area that counts (area scales with the square of the height ratio)
+SHAPE_NEIGHBOUR_AGREE: float = 0.85  # IoU of the two neighbours' masks in the candidate's window
+SHAPE_WINDOW_GROW: int = 10  # window = candidate box grown by this many tolerances
+SHAPE_CONFIDENCE: float = 0.5  # below REPORT_MIN_CONFIDENCE: low-confidence section only
+SHAPE_STRONG_CONFIDENCE: float = 0.7
+SHAPE_STRONG_LINE_SHIFT_PX: float = 3.0
+SHAPE_STRONG_COVERAGE: float = 0.9
+SHAPE_STRONG_AGREE: float = 0.95
+SHAPE_STRONG_AREA_FACTOR: float = 3.0

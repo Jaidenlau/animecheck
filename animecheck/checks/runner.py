@@ -18,6 +18,7 @@ from animecheck.checks.line_gaps import LineGapCheck
 from animecheck.checks.missed_paint import MissedPaintCheck
 from animecheck.checks.palette import PaletteCheck
 from animecheck.checks.registration import RegistrationCheck
+from animecheck.checks.shape_jump import ShapeJumpCheck
 from animecheck.checks.studio_spec import CanvasSpecCheck, NamingCheck
 from animecheck.checks.trace_lines import TraceLinesCheck
 from animecheck.checks.wrong_layer import WrongLayerCheck
@@ -43,6 +44,7 @@ ALL_CHECKS: tuple[type[Check], ...] = (
     CanvasSpecCheck,
     NamingCheck,
     LayerCountCheck,
+    ShapeJumpCheck,
 )
 
 

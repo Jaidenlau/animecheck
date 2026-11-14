@@ -27,6 +27,7 @@ Code = Literal[
     "CANVAS_SPEC",
     "NAMING",
     "LAYER_COUNT",
+    "SHAPE_JUMP",
 ]
 
 

@@ -367,6 +367,20 @@ Only when the cut has a `studio_profile.json` (no studio rules, nothing to break
 ### 7.15 Layer count check (レイヤー数の不一致)
 Layers of `cut.json` against the timesheet's columns and the drawing files: a layer with files and no column; a column with no files at all; files for a letter the cut does not list. 0.9, high. A single missing drawing is 7.6's. Injection: a column removed from the sheet; a layer `Z` on the sheet with no files.
 
+### 7.16 Shape jump check (影・ハイライトの形飛び)
+Goal: a shadow (影, 影2) or highlight (ハイライト) that changes shape, jumps to another place or vanishes in one drawing while the line art of that drawing has barely moved, and is the same again in the drawing before and the drawing after.
+
+Method (per layer, per plane among `shadow`, `shadow2`, `highlight`; drawings in sheet order with holds collapsed, only drawings that have both a line file and that plane's file; three or more are needed):
+
+1. For each drawing n with a drawing p before it and q after it, **line art must be steady.** Estimate the figure's shift p to n and n to q with 7.7's phase-correlation estimate. The triplet is judged only when both shifts are at most 4 px (scaled with frame height from 1080) and, after moving the neighbour by its shift, at least 85% of the line pixels of the smaller drawing lie within 3 px of the other's line, in both pairs. A figure that moves, or a line that is redrawn, makes the triplet not judged: never flagged. The shift cannot be estimated: not judged.
+2. Move the plane masks (alpha above 128) of p and of q onto n by those shifts: P, Q; N is n's own mask. Let r be the tolerance, 6 px at 1080 (scaled), which covers a shadow that follows the drawing's ordinary motion.
+3. **Extra**: pixels of N farther than r from P or Q (N minus the r-dilation of P union Q). **Missing**: pixels deep inside both neighbours (the r-erosion of P intersect Q) that the r-dilation of N does not reach. Components of at least 150 px at 1080 (area scaled with the square of the height ratio) are candidates.
+4. **The neighbours must agree there**: inside the candidate's window (its box grown by 10 r) the IoU of P and Q must be at least 0.85. If a shadow moves from drawing to drawing, P and Q differ and nothing is flagged.
+5. Confidence **0.5** (the low-confidence list, severity low, 確認推奨): a shape change like this is also what a deliberate in-between looks like. Raised to **0.7** (medium) when the evidence is strong: both shifts at most 3 px (at 1080), line coverage at least 90%, window agreement at least 95% and the candidate at least three times the minimum area. Never above 0.7.
+6. First and last drawings, and drawings whose neighbour lacks the plane, are not judged (one-sided evidence cannot tell the odd drawing from its neighbour). A run of two odd drawings is not flagged (n-1 and n+1 would disagree).
+
+Injection (`synthetic/inject_shape.py`, own module so older eval sets stay byte-identical): in a drawing with both neighbours, the plane file only is changed: the mask is moved by 14 to 30 px, or one blob is removed, or a blob of 40 to 60 px is grown over a clean area; the line and paint files are untouched. Truth box is the changed area.
+
 ## 8. Fixes (v0: two only)
 
 `animecheck fix ./cut --out ./cut_fixed` applies only deterministic fixes and writes `fixes.json` listing every change. Originals untouched.
@@ -547,6 +561,9 @@ Three precision-only changes (they only lower confidences; `evalset50_v8` is unc
 **Step 23: LINE_GAP and REGISTRATION recall.**
 Analysed, not changed: LINE_GAP recall 0.47 (0.86 for gaps where paint leaks) and REGISTRATION 0.11 (ceiling 0.54: 46% of injected shifts are on drawings that cannot be judged) on `evalset50_v8`; the targets (0.8 and 0.6) need a loosened precision rule, which the rules forbid. KNOWN_LIMITS.md has the numbers and the causes.
 
+**Step 25: SHAPE_JUMP (影・ハイライトの形飛び).**
+7.16: a shadow, second shadow or highlight that changes shape, jumps or vanishes in one drawing while the line art is steady and the drawings before and after agree. Own class `checks/shape_jump.py`, JA/EN labels, injector `synthetic/inject_shape.py`, eval `scripts/eval_shape_jump.py`. Done when: `tests/test_shape_jump.py` passes (steady, jump, vanish, add, small change, travelling shadow, hopping highlight, moving or redrawn line art, first/last drawing, both extra planes, injector touches only plane files) and no clean set raises it at 0.6 or above. Numbers in KNOWN_LIMITS.md: recall is low by design (confidence is 0.5 unless the evidence is clear).
+
 **Step 16: notes mode and live reload (developer only).**
 `animecheck serve --demo --notes` adds a floating 「メモ」 button: click it, click any element, type a note, save. A note stores the screen, the element's CSS selector and visible text, a PNG crop of that area (in `ui_notes/`, drawn in the browser from the page's own DOM, no library), the text and a timestamp, in `ui_notes.json` at the repo root (git-tracked: no studio data). Notes show as numbered pins and can be edited, deleted, marked done with a one-line reply. In notes mode the page reloads itself when any UI file changes. `animecheck notes` prints the open notes. The Mac app starts with `--notes`. Never on without the flag: no endpoint and no script exist otherwise.
 Done when: `tests/test_notes.py` passes (saving, editing, deleting, bad input refused, token required, page script only in notes mode, live-reload version changes with a UI file, the notes command, the Mac app flag).
@@ -636,6 +653,7 @@ Read SPEC.md before any task. It is the source of truth. If a task conflicts wit
 | CANVAS_SPEC | 規格違い | キャンバスが納品規格と違います |
 | NAMING | 命名規則違反 | 名前が命名規則に合っていません |
 | LAYER_COUNT | レイヤー数の不一致 | レイヤーの数がタイムシートと合っていません |
+| SHAPE_JUMP | 影・ハイライトの形飛び | 影やハイライトの形・位置がこの動画だけ前後と合っていません |
 
 Confidence words: ≥ 0.9 確実, 0.7 to 0.9 おそらく, 0.6 to 0.7 要確認.
 

@@ -160,7 +160,7 @@ def build_closeup(cut: Cut, flag: Flag, drawing_of: DrawingSource) -> CloseUp:
         sw = swatches_for(cut, flag)
         if sw:
             return CloseUp(**base, expected_kind="swatches", swatches=sw)
-    if flag.code in ("FLICKER", "REGISTRATION"):
+    if flag.code in ("FLICKER", "REGISTRATION", "SHAPE_JUMP"):
         other = other_drawing(cut, flag)
         if other is not None:
             name, kind = other

@@ -390,3 +390,27 @@ Things that changed or were found:
 - Pinhole size limits are absolute pixels, not scaled by height.
 - Fixtures `semi_transparent` and `minor_hole` used to count as clean; they now correctly belong in the broken list.
 - Cuts too small to place every injection (e.g. LAYER_COUNT needs several layers) are skipped by the injector, not counted as misses.
+
+## SHAPE_JUMP (Step 25, SPEC 7.16)
+
+Own class `checks/shape_jump.py`, tests `tests/test_shape_jump.py`. Injected with `synthetic/inject_shape.py` (one plane file of one drawing: moved 14 to 30 px, a blob
+erased, or a 28 px disc added; line and paint untouched) and scored with `scripts/eval_shape_jump.py`. Production preset, 960-1080p, 24 drawings, 1 to 3 characters.
+
+| set | clean cuts: flags >= 0.6 / below | injected | on a judgeable drawing | found at >= 0.6 (recall, precision) | found at any confidence (recall, precision) |
+|---|---|---|---|---|---|
+| production seeds 1 to 8 (used to set the thresholds) | 0 / 22 | 48 | 40 | 13 (0.27, 1.00) | 25 (0.52, 0.82) |
+| production seeds 9 to 12 (held out) | 0 / 6 | 24 | 14 | 3 (0.12, 1.00) | 8 (0.33, 0.85) |
+| `evalset50_v8`, 29 cuts | 0 / 0 | 116 | 0 | 0 | 0 |
+| `evalset50_v8`, all 50 clean cuts | 0 / 0 | | | | |
+
+How to read it:
+* **Recall is low on purpose.** A flag is 0.5 (low-confidence list) unless the shifts are at most 3 px, line coverage is at least 90%, the neighbours agree at 95% and the
+  change is three times the minimum area (then 0.7). Looser evidence limits (4 px / 85% / 90%, or twice the area) found more (recall 0.33) but put 2 to 3 false alarms at
+  0.6 or above on the clean production cuts, which the zero-flag rule forbids, so they were not kept.
+* **Precision 0.82 to 0.85 at any confidence** is the 0.5 flags: a shadow that changes in one drawing and is the same in both neighbours is also what a deliberate in-between
+  looks like, and the production generator's hair lag raises 3 to 4 such low flags per cut. They stay in the low-confidence list.
+* **`evalset50_v8` is never judged**: its character moves 15 to 30 px a drawing and its ball 200 px, far over the 4 px line-steady limit, so nothing is flagged and nothing can be
+  found. Only cels whose figure holds still while the shading changes (production preset, real cels with small movement) are judgeable.
+* Not covered: two odd drawings in a row, the first and last drawing of a layer, drawings where the figure moves more than 4 px, and shadows that live on the paint layer
+  (`shadow_on_paint_layer`, PaintBucket and TLV cels have no shadow plane, so the check does not run on them).
+* Everything is tuned on synthetic art; real cels with shadow layers are needed before the thresholds mean anything for a studio.

@@ -403,7 +403,8 @@ const CODES = {
     ALPHA_HOLE: { what:"塗りの中に透けた穴があるか、輪郭の外に塗りだけが残っています。", todo:"穴は塗りつぶし、はみ出した塗りは消してください。" },
     CANVAS_SPEC: { what:"画像の大きさ・ビット深度・解像度が納品規格と違います。", todo:"規格どおりのキャンバスで書き出し直してください。" },
     NAMING: { what:"ファイル名またはレイヤー名が、スタジオの命名規則に合っていません。", todo:"規則に合う名前に直してください。" },
-    LAYER_COUNT: { what:"レイヤーの数が、タイムシートの列や画像ファイルと合っていません。", todo:"タイムシートと画像のレイヤーをそろえてください。" }
+    LAYER_COUNT: { what:"レイヤーの数が、タイムシートの列や画像ファイルと合っていません。", todo:"タイムシートと画像のレイヤーをそろえてください。" },
+    SHAPE_JUMP: { what:"影やハイライトの形・位置が、この動画だけ前後と違っています。", todo:"前後の動画と見比べて、意図した動きでなければ形をそろえてください。" }
   },
   en: {
     WRONG_COLOR: { what:"A painted colour differs from the colour model.", todo:"Repaint it with the colour from the colour model." },
@@ -420,7 +421,8 @@ const CODES = {
     ALPHA_HOLE: { what:"The paint has a see-through hole, or a patch of paint lies outside the outline.", todo:"Fill the hole; erase the stray paint." },
     CANVAS_SPEC: { what:"The image size, bit depth or resolution differs from the delivery spec.", todo:"Export again with the specified canvas." },
     NAMING: { what:"A file or layer name does not follow the studio's naming rule.", todo:"Rename it to match the rule." },
-    LAYER_COUNT: { what:"The number of layers does not match the timesheet columns or the drawing files.", todo:"Make the layers on the sheet and in the files agree." }
+    LAYER_COUNT: { what:"The number of layers does not match the timesheet columns or the drawing files.", todo:"Make the layers on the sheet and in the files agree." },
+    SHAPE_JUMP: { what:"A shadow or highlight differs from the drawings before and after, in this drawing only.", todo:"Compare with the neighbours and match the shape unless the change is intended." }
   }
 };
 const TOUR = [
