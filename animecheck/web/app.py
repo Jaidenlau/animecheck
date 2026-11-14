@@ -38,8 +38,10 @@ from animecheck.io.cut_folder import CutFormatError, load_cut
 from animecheck.report.html import render_html
 from animecheck.report.overlay import render_frame
 from animecheck.schemas import Code
+from animecheck.episode import EpisodeError
 from animecheck.web import notes as notes_mod
 from animecheck.web import page as page_mod
+from animecheck.web.episode_page import EPISODE_PAGE
 from animecheck.web.notes import NoteEdit, NoteError, NoteIn, NoteStore
 from animecheck.web.notes_ui import NOTES_SNIPPET
 from animecheck.web.page import PAGE
@@ -183,6 +185,14 @@ class PathBody(BaseModel):
     path: str
 
 
+class EpisodeStartBody(BaseModel):
+    path: str = Field(max_length=4000)
+
+
+class EpisodeJobBody(BaseModel):
+    job: str = Field(max_length=40)
+
+
 class SettingsBody(BaseModel):
     sensitivity: dict[str, Literal["low", "standard", "high"]] = Field(default_factory=dict)
     lang: Literal["ja", "en", "zh"] = "ja"
@@ -299,7 +309,7 @@ def demo_closed(app: FastAPI, grace: float = CLOSE_GRACE_SECONDS) -> bool:
 def create_app(
     token: str | None = None, start_dir: str | Path | None = None, demo: str | Path | None = None, demo_alt: str | Path | None = None,
     notes: bool = False, notes_path: str | Path | None = None, watch: list[Path] | None = None,
-    video: str | Path | None = None, video_report: dict | None = None, video_credit: str = "", video_report_dir: str | Path | None = None, live: object | None = None, verify_pages: dict[str, str] | None = None, studio: object | None = None,
+    video: str | Path | None = None, video_report: dict | None = None, video_credit: str = "", video_report_dir: str | Path | None = None, live: object | None = None, verify_pages: dict[str, str] | None = None, studio: object | None = None, episodes: object | None = None,
 ) -> FastAPI:
     app = FastAPI(title="AnimeCheck", docs_url=None, redoc_url=None, openapi_url=None)
     app.state.token = token or secrets.token_urlsafe(24)
@@ -498,6 +508,47 @@ def create_app(
         if studio is None:
             raise HTTPException(404, "start with: animecheck studio")
         return studio
+
+    def need_episodes():  # type: ignore[no-untyped-def]
+        if episodes is None:
+            raise HTTPException(404, "start with: animecheck episode")
+        return episodes
+
+    @app.get("/episode", response_class=HTMLResponse)
+    def episode_page() -> str:
+        need_episodes()
+        return EPISODE_PAGE.replace("__TOKEN__", app.state.token)
+
+    @app.put("/api/episode/upload", dependencies=[Depends(need_token)])
+    async def episode_upload(request: Request, name: str) -> dict:
+        mgr = need_episodes()
+        try:
+            path = mgr.new_upload(name)
+        except EpisodeError as e:
+            raise HTTPException(400, str(e)) from e
+        size = 0
+        with path.open("wb") as f:
+            async for chunk in request.stream():
+                size += len(chunk)
+                if size > 8 * 1024 * 1024 * 1024:
+                    raise HTTPException(413, "too large")
+                f.write(chunk)
+        return {"path": str(path), "bytes": size}
+
+    @app.post("/api/episode/start", dependencies=[Depends(need_token)])
+    def episode_start(body: EpisodeStartBody) -> dict:
+        mgr = need_episodes()
+        try:
+            return {"job": mgr.start(body.path).id}
+        except EpisodeError as e:
+            raise HTTPException(400, str(e)) from e
+
+    @app.post("/api/episode/status", dependencies=[Depends(need_token)])
+    def episode_status(body: EpisodeJobBody) -> dict:
+        try:
+            return need_episodes().get(body.job).status()
+        except EpisodeError as e:
+            raise HTTPException(404, str(e)) from e
 
     @app.get("/studio", response_class=HTMLResponse)
     def studio_page() -> str:

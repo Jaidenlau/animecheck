@@ -1364,6 +1364,7 @@ if (DEMO) {
 /* #cut opens the demo cut with no intro and no guide (a reload while editing the page); #guide opens it with the guide running */
 if (DEMO && location.hash === "#cut") openCut(DEMO);
 else if (DEMO && location.hash === "#guide") startDemo();
+else if (location.hash.indexOf("#open=") === 0) { S.introOpen = false; openCut(decodeURIComponent(location.hash.slice(6))); }  /* a cut row of the episode dashboard */
 </script>
 </body>
 </html>

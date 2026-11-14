@@ -522,6 +522,42 @@ def licence_info_cmd(
     raise typer.Exit(0 if st.usable or (st.state == "missing" and not licence.required()) else 1)
 
 
+@app.command("episode")
+def episode_cmd(
+    path: Annotated[Optional[Path], typer.Argument(help="An episode folder (cut folders inside) or a clip; omit it to choose on the page.")] = None,
+    port: Annotated[int, typer.Option(help="Port on 127.0.0.1.")] = 8772,
+    open_browser: Annotated[bool, typer.Option("--open/--no-open", help="Open the page in your browser.")] = True,
+) -> None:
+    """The episode dashboard in the browser: every cut (or shot) with its 合格 / 要修正 counts, sortable, with a progress bar and the time left. Nothing is modified."""
+    _licence_gate()
+    import threading
+    import webbrowser
+
+    import uvicorn
+
+    from animecheck.episode import EpisodeError, EpisodeManager
+    from animecheck.web.app import create_app
+
+    mgr = EpisodeManager()
+    query = ""
+    if path is not None:
+        try:
+            query = "?job=" + mgr.start(path).id
+        except EpisodeError as e:
+            typer.echo(str(e), err=True)
+            raise typer.Exit(1) from e
+    url = f"http://127.0.0.1:{port}/episode{query}"
+    typer.echo(f"Passato episode dashboard on {url} (this computer only). Press Ctrl+C to stop.")
+    if open_browser:
+        threading.Timer(0.8, webbrowser.open, [url]).start()
+    try:
+        uvicorn.Server(uvicorn.Config(create_app(episodes=mgr), host="127.0.0.1", port=port, log_level="warning")).run()
+    except KeyboardInterrupt:
+        pass
+    finally:
+        mgr.close()
+
+
 @app.command("studio")
 def studio_cmd(
     port: Annotated[int, typer.Option(help="Port on 127.0.0.1.")] = 8771,
