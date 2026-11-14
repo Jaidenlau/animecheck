@@ -43,7 +43,16 @@ from animecheck.web.notes import NoteEdit, NoteError, NoteIn, NoteStore
 from animecheck.web.notes_ui import NOTES_SNIPPET
 from animecheck.web.page import PAGE
 from animecheck.web.video_page import VIDEO_PAGE
+from animecheck.video import feedback as vfb
 from animecheck.video.frames import read_jpegs
+from animecheck.video.schemas import VideoReport
+
+class VideoFeedbackBody(BaseModel):
+    code: str
+    frame: int
+    bbox: list[int] | None = None
+    verdict: Literal["correct", "false_alarm"] | None = None  # None clears the decision
+
 
 class VideoFramesBody(BaseModel):
     indices: list[int] = Field(max_length=96)
@@ -197,7 +206,7 @@ def demo_closed(app: FastAPI, grace: float = CLOSE_GRACE_SECONDS) -> bool:
 def create_app(
     token: str | None = None, start_dir: str | Path | None = None, demo: str | Path | None = None, demo_alt: str | Path | None = None,
     notes: bool = False, notes_path: str | Path | None = None, watch: list[Path] | None = None,
-    video: str | Path | None = None, video_report: dict | None = None, video_credit: str = "",
+    video: str | Path | None = None, video_report: dict | None = None, video_credit: str = "", video_report_dir: str | Path | None = None,
 ) -> FastAPI:
     app = FastAPI(title="AnimeCheck", docs_url=None, redoc_url=None, openapi_url=None)
     app.state.token = token or secrets.token_urlsafe(24)
@@ -368,8 +377,20 @@ def create_app(
     def video_info() -> dict:
         if video_path is None or video_report is None:
             raise HTTPException(404, "no video was given")
-        return {"info": video_report["info"], "report": video_report,
-                "labels": config.VIDEO_CODE_LABELS, "severity": config.SEVERITY_LABELS, "credit": video_credit}
+        marked = {k: e.verdict for k, e in vfb.load(Path(video_report_dir)).flags.items()} if video_report_dir else {}
+        return {"info": video_report["info"], "report": video_report, "labels": config.VIDEO_CODE_LABELS, "severity": config.SEVERITY_LABELS,
+                "credit": video_credit, "feedback": marked, "can_save": bool(video_report_dir)}
+
+    @app.post("/api/video/feedback", dependencies=[Depends(need_token)])
+    def video_feedback(body: VideoFeedbackBody) -> dict:
+        """Save 正しい / 誤検出 for one flag to video_feedback.json in the report folder. Local only; nothing is sent anywhere."""
+        if video_path is None or video_report is None or not video_report_dir:
+            raise HTTPException(404, "no report folder to save into")
+        try:
+            data = vfb.save(Path(video_report_dir), VideoReport.model_validate(video_report), body.code, body.frame, body.bbox, body.verdict)
+        except ValueError as e:
+            raise HTTPException(400, str(e)) from e
+        return {"feedback": {k: e.verdict for k, e in data.flags.items()}}
 
     @app.post("/api/video/frames", dependencies=[Depends(need_token)])
     def video_frames(body: VideoFramesBody) -> dict:

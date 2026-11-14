@@ -21,6 +21,7 @@ from animecheck.video.checks.frame_dup_drop import FrameDupDropCheck
 from animecheck.video.checks.jitter import JitterCheck
 from animecheck.video.clip import Clip
 from animecheck.video.context import build_context
+from animecheck.video.retakes import render_html, write_retake_csv
 from animecheck.video.schemas import VideoFlag, VideoReport
 
 log = logging.getLogger("animecheck")
@@ -112,6 +113,8 @@ def check_video(source: str | Path, out_dir: str | Path, checks: tuple[type[Vide
                     report.crops[str(i)] = name
     report.seconds = round(time.perf_counter() - started, 2)
     (out / "video_report.json").write_text(json.dumps(report.model_dump(mode="json"), ensure_ascii=False, indent=2), encoding="utf-8")
+    (out / "video_report.html").write_text(render_html(report, out), encoding="utf-8")
+    write_retake_csv(report, out / "retake_list.csv")
     shown = sum(f.confidence >= config.REPORT_MIN_CONFIDENCE for f in flags)
     log.info("video checked file=%s frames=%d shots=%d seconds=%.2f flags=%d shown=%d", src.name, clip.info.frame_count, len(clip.shots), report.seconds, len(flags), shown)
     return report

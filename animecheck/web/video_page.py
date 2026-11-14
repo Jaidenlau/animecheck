@@ -27,6 +27,7 @@ main{display:grid;grid-template-columns:minmax(0,1fr) 320px;gap:16px;padding:16p
 .item small{display:block;color:var(--mute)}.tiles{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin-top:12px}
 .tile{position:relative;line-height:0;background:#000;border-radius:8px;overflow:hidden}.tile img{width:100%;display:block}
 .tile b{position:absolute;left:6px;top:6px;background:#000a;color:#fff;font-size:12px;padding:1px 6px;border-radius:4px;line-height:1.4}
+.fb{display:flex;gap:8px;margin-top:8px;align-items:center}.fb button.on{background:var(--accent);color:#fff;border-color:var(--accent)}.fb button.bad.on{background:var(--high);border-color:var(--high)}.mark{margin-left:6px;font-weight:700}
 .note{color:var(--mute);font-size:12px;margin-top:10px}.ok{color:var(--accent);font-weight:600}
 </style></head><body>
 <header><div><h1 id="title"></h1><div class="sub" id="meta"></div></div><div><button id="lang">English</button></div></header>
@@ -44,15 +45,17 @@ main{display:grid;grid-template-columns:minmax(0,1fr) 320px;gap:16px;padding:16p
 <script>
 const T="__TOKEN__";
 const S={ja:{title:"動画チェック",play:"▶ 再生",pause:"❚❚ 一時停止",keys:"スペース：再生/停止　←→：コマ送り　↑↓：問題へ移動　タイムラインをクリック：その位置へ",shot:"ショット",problems:n=>n?`問題 ${n}件`:"問題は見つかりませんでした（合格）",
- low:"低確信",expect:"期待",found:"実際",frames:"前のコマ・このコマ・次のコマ",lang:"English",loading:"読み込み中…",none:"問題はありません"},
+ low:"低確信",expect:"期待",found:"実際",frames:"前のコマ・このコマ・次のコマ",lang:"English",loading:"読み込み中…",none:"問題はありません",right:"正しい",wrong:"誤検出",judge:"この指摘は？",nosave:"（この画面では保存先がありません）"},
  en:{title:"Video check",play:"▶ Play",pause:"❚❚ Pause",keys:"Space: play/pause   ←→: step a frame   ↑↓: previous/next problem   click the timeline to jump",shot:"Shot",problems:n=>n?`${n} problem(s)`:"No problems found (pass)",
- low:"low confidence",expect:"Expected",found:"Found",frames:"Frames before, at and after",lang:"日本語",loading:"Loading…",none:"No problems"}};
+ low:"low confidence",expect:"Expected",found:"Found",frames:"Frames before, at and after",lang:"日本語",loading:"Loading…",none:"No problems",right:"Correct",wrong:"False alarm",judge:"Is this flag right?",nosave:"(no place to save here)"}};
 let lang="ja";try{lang=localStorage.getItem("ac_lang")||"ja"}catch(e){}
-let info=null,rep=null,labels=null,sevs=null,cur=0,timer=null,sel=-1;const cache=new Map();
+let info=null,rep=null,labels=null,sevs=null,cur=0,timer=null,sel=-1,fb={},canSave=false;const cache=new Map();
 const $=id=>document.getElementById(id);
 async function api(path,body){const r=await fetch(path,{method:"POST",headers:{"X-AnimeCheck-Token":T,"Content-Type":"application/json"},body:JSON.stringify(body||{})});if(!r.ok)throw new Error(await r.text());return r.json()}
 function tc(f){const b=Math.max(1,Math.round(info.fps)),s=Math.floor(f/b),p=n=>String(n).padStart(2,"0");return `${p(Math.floor(s/3600))}:${p(Math.floor(s/60)%60)}:${p(s%60)}:${p(f%b)}`}
 function shown(f){return f.confidence>=0.6}
+function fkey(f){return f.code+"|"+f.frame+"|"+(f.bbox?f.bbox.join(","):"-")}
+async function judge(f,v){if(!canSave)return;const cur_=fb[fkey(f)];const verdict=cur_===v?null:v;const r=await api("/api/video/feedback",{code:f.code,frame:f.frame,bbox:f.bbox,verdict});fb=r.feedback;build();if(sel>=0)open_(sel)}
 async function frames(idx,width){const need=idx.filter(i=>i>=0&&i<info.frame_count&&!cache.has(i+":"+width));
   if(need.length){const r=await api("/api/video/frames",{indices:need,width});r.images.forEach((u,k)=>cache.set(need[k]+":"+width,u));
   while(cache.size>400)cache.delete(cache.keys().next().value)}
@@ -68,10 +71,11 @@ function build(){const t=S[lang];document.documentElement.lang=lang;document.tit
   rep.shots.slice(1).forEach(s=>{const d=document.createElement("div");d.className="shot";d.style.left=(s.start/n*100)+"%";d.title=`${t.shot} ${s.index+1}  ${s.start_tc}`;tl.appendChild(d)});
   rep.flags.forEach((f,k)=>{const b=document.createElement("button");b.className=`mk ${f.severity}`+(shown(f)?"":" dim");b.style.left=(f.frame/n*100)+"%";b.title=`${f.time}  ${labels[lang][f.code]}`;b.onclick=e=>{e.stopPropagation();open_(k)};tl.appendChild(b)});
   const sh=rep.flags.filter(shown);$("count").textContent=t.problems(sh.length);const L=$("list");L.innerHTML="";
-  rep.flags.forEach((f,k)=>{const b=document.createElement("button");b.className=`item ${f.severity}`;b.innerHTML=`<b>${f.time}</b> ${labels[lang][f.code]} <span class="sub">${Math.round(f.confidence*100)}%${shown(f)?"":" · "+t.low}</span><small>${lang==="ja"?f.message_ja:f.message_en}</small>`;b.onclick=()=>open_(k);L.appendChild(b)});
+  rep.flags.forEach((f,k)=>{const b=document.createElement("button");b.className=`item ${f.severity}`;const m=fb[fkey(f)];b.innerHTML=`<b>${f.time}</b> ${labels[lang][f.code]} <span class="sub">${Math.round(f.confidence*100)}%${shown(f)?"":" · "+t.low}</span>${m?`<span class="mark">${m==="correct"?"✓":"✗"}</span>`:""}<small>${lang==="ja"?f.message_ja:f.message_en}</small>`;b.onclick=()=>open_(k);L.appendChild(b)});
   draw()}
 async function open_(k){sel=k;const f=rep.flags[k],t=S[lang];await show(f.frame);const ids=[f.frames[0]-1,f.frames[0],f.frames[f.frames.length-1]+1];const u=await frames(ids,480);
-  $("detail").hidden=false;$("dmsg").innerHTML=`<b>${f.time}</b> · ${labels[lang][f.code]} <span class="sub">(${Math.round(f.confidence*100)}%)</span><div>${lang==="ja"?f.message_ja:f.message_en}</div><div class="sub">${t.expect}: ${f.expected} / ${t.found}: ${f.found}</div>`;
+  $("detail").hidden=false;$("dmsg").innerHTML=`<b>${f.time}</b> · ${labels[lang][f.code]} <span class="sub">(${Math.round(f.confidence*100)}%)</span><div>${lang==="ja"?f.message_ja:f.message_en}</div><div class="sub">${t.expect}: ${f.expected} / ${t.found}: ${f.found}</div><div class="fb"><span class="sub">${t.judge}</span><button id="fbok" class="${fb[fkey(f)]==="correct"?"on":""}">${t.right}</button><button id="fbno" class="bad ${fb[fkey(f)]==="false_alarm"?"on":""}">${t.wrong}</button>${canSave?"":`<span class="sub">${t.nosave}</span>`}</div>`;
+  $("fbok").onclick=()=>judge(f,"correct");$("fbno").onclick=()=>judge(f,"false_alarm");
   const tiles=$("tiles");tiles.innerHTML="";ids.forEach((i,j)=>{const d=document.createElement("div");d.className="tile";d.innerHTML=`<img alt=""><b>${i>=0&&i<info.frame_count?tc(i)+" #"+i:"—"}</b>`;d.querySelector("img").src=u[j];
     if(f.bbox){const o=document.createElement("div");o.className="ov";o.style.borderColor=j===1?"var(--high)":"#3c3";o.style.left=(f.bbox[0]/info.width*100)+"%";o.style.top=(f.bbox[1]/info.height*100)+"%";o.style.width=(f.bbox[2]/info.width*100)+"%";o.style.height=(f.bbox[3]/info.height*100)+"%";d.appendChild(o)}tiles.appendChild(d)})}
 function stop(){if(timer){clearInterval(timer);timer=null}$("play").textContent=S[lang].play}
@@ -84,6 +88,6 @@ $("tl").onclick=e=>{const r=$("tl").getBoundingClientRect();stop();show(Math.rou
 $("lang").onclick=()=>{lang=lang==="ja"?"en":"ja";try{localStorage.setItem("ac_lang",lang)}catch(e){}build();if(sel>=0)open_(sel)};
 document.addEventListener("keydown",e=>{if(e.key===" "){e.preventDefault();play()}else if(e.key==="ArrowLeft"){stop();show(cur-1)}else if(e.key==="ArrowRight"){stop();show(cur+1)}else if(e.key==="ArrowUp"){e.preventDefault();stop();jump(-1)}else if(e.key==="ArrowDown"){e.preventDefault();stop();jump(1)}});
 window.addEventListener("resize",draw);
-(async()=>{const r=await api("/api/video/info");info=r.info;rep=r.report;labels=r.labels;$("credit").textContent=r.credit||"";await show(0);build();if(rep.flags.length){const k=rep.flags.findIndex(shown);open_(k>=0?k:0)}})();
+(async()=>{const r=await api("/api/video/info");info=r.info;rep=r.report;labels=r.labels;fb=r.feedback||{};canSave=!!r.can_save;$("credit").textContent=r.credit||"";await show(0);build();if(rep.flags.length){const k=rep.flags.findIndex(shown);open_(k>=0?k:0)}})();
 </script></body></html>
 """

@@ -21,13 +21,17 @@ reads the file with OpenCV, never writes it, and flags only changes that are iso
 
 ```
 animecheck check-video clip.mp4 --out clip_out          # shots with timecodes, flags, crops of frames n-1, n, n+1
+animecheck check-video clip.mp4 --out clip_out --profile studio_profile.json   # leave logos, subtitles and credits out (video.ignore_boxes)
+animecheck export-retakes clip_out --out retake_list.csv   # the リテイク表 (also written by check-video, with video_report.html)
+animecheck export-feedback clip_out --out judged.jsonl     # every 正しい / 誤検出 pressed in the player, with crops
 animecheck serve-video clip.mp4 --report clip_out       # the player: play, step, timeline with problem markers (Japanese by default)
 animecheck make-clips --out clips --count 3             # clean synthetic test clips (nothing is downloaded)
 animecheck inject-video clips/clean_001.mp4 --out bad.mp4 --errors 20   # plants errors, writes bad.mp4.truth.json
 animecheck eval-video clips/clean_001.mp4 --work eval_work --errors 20  # the clean test, then recall and precision per code
 ```
 
-Codes: COLOR_POP (色パカ), ELEMENT_DROP (素材抜け), JITTER (ガタつき), FRAME_DUP_DROP (コマ重複・コマ落ち), BLANK_FRAME (空白フレーム). Footage is
+Codes: COLOR_POP (色パカ), ELEMENT_DROP (素材抜け), JITTER (ガタつき), FRAME_DUP_DROP (コマ重複・コマ落ち), BLANK_FRAME (空白フレーム). Flashes, impact frames,
+smears, fades, dissolves, static overlays and deliberate holds are recognised and do not raise flags at display confidence (SPEC 15.5). Footage is
 never committed. Limits are in KNOWN_LIMITS.md.
 
 ## The five commands

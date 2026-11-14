@@ -449,6 +449,24 @@ def fix_cmd(
     typer.echo(f"{len(log.fixes)} fixes applied, {len(log.unfixed)} left as flags for a person. Wrote {out} (see fixes.json)")
 
 
+@app.command("export-retakes")
+def export_retakes_cmd(
+    report: Annotated[Path, typer.Argument(help="Report folder written by check-video (has video_report.json).")],
+    out: Annotated[Path, typer.Option("--out", help="CSV file to write.")] = Path("retake_list.csv"),
+    include_low: Annotated[bool, typer.Option("--all", help="Also list the low-confidence flags.")] = False,
+) -> None:
+    """Write the retake list (リテイク表) from a video report: timecode, frame, shot, category in Japanese and English, confidence, a blank 判定 column."""
+    from animecheck.video.retakes import write_retake_csv
+    from animecheck.video.schemas import VideoReport
+
+    path = report / "video_report.json"
+    if not path.is_file():
+        typer.echo(f"no video_report.json in {report}: run check-video first / check-videoを先に実行してください", err=True)
+        raise typer.Exit(1)
+    n = write_retake_csv(VideoReport.model_validate_json(path.read_text(encoding="utf-8")), out, include_low)
+    typer.echo(f"{n} rows. Wrote {out}")
+
+
 @app.command("serve-video")
 def serve_video_cmd(
     video: Annotated[Path, typer.Argument(help="Clip to open (never modified).")],
@@ -458,20 +476,17 @@ def serve_video_cmd(
     open_browser: Annotated[bool, typer.Option("--open/--no-open", help="Open the player in your browser.")] = True,
 ) -> None:
     """Open the video player: play, step frames, a timeline with problem markers, frames n-1/n/n+1 side by side (SPEC 15.7). Local only."""
-    import tempfile
-
     from animecheck.video.clip import VideoError
     from animecheck.video.runner import check_video
     from animecheck.video.schemas import VideoReport
 
-    scratch: Path | None = None
+    report = report or Path.cwd() / f"{video.stem}_video_report"  # feedback is saved here, so it must outlive the run
     try:
-        if report is not None and (report / "video_report.json").is_file():
+        if (report / "video_report.json").is_file():
             data = VideoReport.model_validate_json((report / "video_report.json").read_text(encoding="utf-8"))
         else:
-            scratch = Path(tempfile.mkdtemp(prefix="animecheck-video-"))
             typer.echo("checking the clip first (this can take a while for a long video)...")
-            data = check_video(video, report or scratch, crops=False)
+            data = check_video(video, report)
         import uvicorn
 
         from animecheck.web.app import create_app
@@ -490,11 +505,10 @@ def serve_video_cmd(
     if open_browser:
         threading.Timer(0.8, webbrowser.open, [url]).start()
     try:
-        web = create_app(video=video, video_report=data.model_dump(mode="json"), video_credit=credit)
+        web = create_app(video=video, video_report=data.model_dump(mode="json"), video_credit=credit, video_report_dir=report)
         uvicorn.Server(uvicorn.Config(web, host="127.0.0.1", port=port, log_level="warning")).run()
-    finally:
-        if scratch is not None:
-            shutil.rmtree(scratch, ignore_errors=True)
+    except KeyboardInterrupt:
+        pass
 
 
 @app.command("notes")
@@ -569,6 +583,19 @@ def export_feedback_cmd(
     """Collect every 正しい / 誤検出 decision into one JSONL file, one line per flag, with crops (never full frames)."""
     from animecheck import feedback as fb
 
+    if (folder / "video_report.json").is_file():  # a video report folder: its decisions are in video_feedback.json
+        from animecheck.video import feedback as vfb
+
+        if not (folder / vfb.FILE_NAME).is_file():
+            typer.echo(f"no {vfb.FILE_NAME} in {folder}: nothing has been marked yet", err=True)
+            raise typer.Exit(1)
+        try:
+            rows, crops = vfb.export(folder, out)
+        except (ValueError, OSError) as e:
+            typer.echo(str(e), err=True)
+            raise typer.Exit(1) from e
+        typer.echo(f"{rows} rows, {crops} crops. Wrote {out}")
+        return
     path = fb.feedback_path(folder) if (folder / "cut.json").is_file() else folder / fb.FILE_NAME
     if not path.is_file():
         typer.echo(f"no {fb.FILE_NAME} at {path}: nothing has been marked yet", err=True)
