@@ -1,0 +1,113 @@
+"""Run every video check on a clip and write the report (SPEC 15.1). Writes only into the output folder; the source is only read."""
+
+from __future__ import annotations
+
+import json
+import logging
+import time
+from datetime import date
+from pathlib import Path
+
+import cv2
+import numpy as np
+
+from animecheck import config
+from animecheck.video import align
+from animecheck.video.checks.base import VideoCheck
+from animecheck.video.checks.blank_frame import BlankFrameCheck
+from animecheck.video.checks.color_pop import ColorPopCheck
+from animecheck.video.checks.element_drop import ElementDropCheck
+from animecheck.video.checks.frame_dup_drop import FrameDupDropCheck
+from animecheck.video.checks.jitter import JitterCheck
+from animecheck.video.clip import Clip
+from animecheck.video.schemas import VideoFlag, VideoReport
+
+log = logging.getLogger("animecheck")
+
+ALL_VIDEO_CHECKS: tuple[type[VideoCheck], ...] = (ColorPopCheck, ElementDropCheck, JitterCheck, FrameDupDropCheck, BlankFrameCheck)
+
+
+def run_checks(clip: Clip, checks: tuple[type[VideoCheck], ...] = ALL_VIDEO_CHECKS) -> list[VideoFlag]:
+    """All checks on one clip. The flow-based checks share one alignment per picture (the expensive part)."""
+    instances = [c() for c in checks]
+    flags: list[VideoFlag] = []
+    flow_checks = [c for c in instances if c.needs_triplets]
+    if flow_checks:
+        for tri in align.triplets(clip):
+            for c in flow_checks:
+                flags += c.judge(tri)
+    for c in instances:
+        if not c.needs_triplets:
+            flags += c.run(clip)
+    return sorted(_without_explained_jitter(flags), key=lambda f: (f.frame, f.code))
+
+
+def _inside(a: tuple[int, int, int, int], b: tuple[int, int, int, int]) -> float:
+    """Share of box ``a`` that lies inside box ``b`` (boxes are x, y, w, h)."""
+    iw = min(a[0] + a[2], b[0] + b[2]) - max(a[0], b[0])
+    ih = min(a[1] + a[3], b[1] + b[3]) - max(a[1], b[1])
+    return 0.0 if iw <= 0 or ih <= 0 else iw * ih / max(1, a[2] * a[3])
+
+
+def _without_explained_jitter(flags: list[VideoFlag]) -> list[VideoFlag]:
+    """A recoloured or emptied region confuses the flow and reads as a jump: when a JITTER box lies mostly inside a COLOR_POP or ELEMENT_DROP
+    box on the same frames, the colour change or the missing element explains it, and only that one is reported (SPEC 15.4)."""
+    def grown(b: tuple[int, int, int, int]) -> tuple[int, int, int, int]:  # the flow is also wrong a little beyond the region's edge
+        m = round(0.6 * min(b[2], b[3]))
+        return (b[0] - m, b[1] - m, b[2] + 2 * m, b[3] + 2 * m)
+
+    causes = [f for f in flags if f.code in ("COLOR_POP", "ELEMENT_DROP") and f.bbox is not None]
+    return [f for f in flags if not (f.code == "JITTER" and f.bbox is not None and any(set(f.frames) & set(c.frames) and _inside(f.bbox, grown(c.bbox)) >= 0.5 for c in causes))]  # type: ignore[arg-type]
+
+
+def _outlined(img: np.ndarray, box: tuple[int, int, int, int] | None, colour: tuple[int, int, int]) -> np.ndarray:
+    out = img.copy()
+    if box is not None:
+        x, y, w, h = box
+        t = max(2, img.shape[1] // 400)
+        cv2.rectangle(out, (x - t, y - t), (x + w + t, y + h + t), colour, t)
+    return out
+
+
+def write_crop(clip: Clip, flag: VideoFlag, path: Path, outline_all: bool = True) -> bool:
+    """Frames n-1, n and n+1 side by side with the problem outlined (red on n). Re-reads the frames from the source; returns False if it cannot."""
+    first, last = flag.frames[0], flag.frames[-1]
+    ids = [max(0, first - 1), first, min(clip.count - 1, last + 1)]
+    frames = [clip.full_frame(i) for i in ids]
+    if any(f is None for f in frames):
+        return False
+    w = 640
+    tiles = []
+    for k, (i, f) in enumerate(zip(ids, frames)):
+        marked = _outlined(f, flag.bbox, (0, 0, 255) if k == 1 else (0, 200, 0)) if (outline_all or k == 1) else f
+        tile = cv2.resize(marked, (w, round(marked.shape[0] * w / marked.shape[1])), interpolation=cv2.INTER_AREA)
+        cv2.putText(tile, f"{clip.tc(i)} #{i}", (8, 24), cv2.FONT_HERSHEY_SIMPLEX, 0.7, (255, 255, 255), 2, cv2.LINE_AA)
+        tiles.append(tile)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    return bool(cv2.imwrite(str(path), np.hstack(tiles)))
+
+
+def check_video(source: str | Path, out_dir: str | Path, checks: tuple[type[VideoCheck], ...] = ALL_VIDEO_CHECKS, crops: bool = True) -> VideoReport:
+    """Check ``source`` and write ``video_report.json`` (and crops) into ``out_dir``. The source file is never written."""
+    src, out = Path(source), Path(out_dir)
+    if src.resolve() == (out / "video_report.json").resolve() or out.resolve() == src.resolve():
+        raise ValueError("--out must be a folder, not the video itself / --out は動画ファイルではなくフォルダにしてください")
+    started = time.perf_counter()
+    with Clip(src) as clip:
+        flags = run_checks(clip, checks)
+        report = VideoReport(version=_version(), created=date.today().isoformat(), seconds=0.0, info=clip.info, shots=clip.shots, flags=flags)
+        out.mkdir(parents=True, exist_ok=True)
+        if crops:
+            for i, f in enumerate(flags):
+                name = f"crops/{i:03d}_{f.code}_f{f.frame}.png"
+                if write_crop(clip, f, out / name):
+                    report.crops[str(i)] = name
+    report.seconds = round(time.perf_counter() - started, 2)
+    (out / "video_report.json").write_text(json.dumps(report.model_dump(mode="json"), ensure_ascii=False, indent=2), encoding="utf-8")
+    shown = sum(f.confidence >= config.REPORT_MIN_CONFIDENCE for f in flags)
+    log.info("video checked file=%s frames=%d shots=%d seconds=%.2f flags=%d shown=%d", src.name, clip.info.frame_count, len(clip.shots), report.seconds, len(flags), shown)
+    return report
+
+
+def _version() -> str:
+    return config.VERSION

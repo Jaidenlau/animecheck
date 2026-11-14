@@ -414,3 +414,29 @@ How to read it:
 * Not covered: two odd drawings in a row, the first and last drawing of a layer, drawings where the figure moves more than 4 px, and shadows that live on the paint layer
   (`shadow_on_paint_layer`, PaintBucket and TLV cels have no shadow plane, so the check does not run on them).
 * Everything is tuned on synthetic art; real cels with shadow layers are needed before the thresholds mean anything for a studio.
+
+## Video QC (Step 26, SPEC 15): what was measured and what was not
+
+Built and tested on **synthetic clips only** (`make-clips`: the production cel generator over a procedural background with a camera move; three
+shots, cadence on ones, twos or threes). Small runs only, on purpose.
+
+Measured:
+* Unit tests on hand-made and rendered clips: every check finds what it is built to find and stays silent on a steady pan, a smooth
+  acceleration, a change that stays, a cut, a fade through black, a held shot on mixed timing.
+* Clean test: the tiny test clip (2 shots, 144 frames) and one 216-frame clip raise 0 flags at 0.6 or above.
+* One small injected run (10 errors, 2 of each code, one 216-frame clip): every error found, 0 false alarms. **Two per code is far too few to
+  quote a recall or a precision**; read it as "the plumbing works". The full 20-errors-per-clip eval and the real trailers were **not** run on this Mac.
+
+What the limits are, from the design and from what was seen while building it:
+* **The animation's own cadence is invisible under a moving camera.** Every frame is a new picture then, so FRAME_DUP_DROP can only use the skipped-step rule
+  (a pan step twice its neighbours); a duplicated frame under a pan is not found. Step 27 (cadence inference on the character, not the frame) is the answer.
+* **Whole-frame jitter is the same picture as a camera jolt.** It is flagged at 0.6, the lowest it can be and still show. Intentional camera shake, flashes,
+  impact frames, strobes, smears, transitions and static overlays (logos, subtitles) are NOT recognised yet (Step 27): trailers are full of them and will raise
+  false alarms. The real-trailer run is there to count them.
+* **ELEMENT_DROP is an edge-loss test.** An element that is replaced by something with edges is not seen; one removed cleanly (a cel layer missing) is. Its
+  threshold (edges drop below 60%) was set on an injection that leaves a soft seam, so real drops may be a stronger signal than the test.
+* **Everything is tuned on synthetic frames** (flat colours, clean edges, no film grain, no compression noise worse than the default encoder's). H.264 at low
+  bitrate, grain and motion blur are Step 27. Thresholds will need real footage.
+* Frame seeking for crops and the player uses OpenCV's frame positioning, which is exact for normal mp4/mov files and can be off by a frame in odd containers.
+  Crops are checked against the analysed frame and fall back to reading from the start.
+* Windows: OpenCV's pip build may have no H.264 encoder, so `make-clips` and `inject-video` fall back to MPEG-4 (mp4v) there. Reading H.264 works.

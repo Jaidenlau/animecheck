@@ -510,3 +510,71 @@ SHAPE_STRONG_LINE_SHIFT_PX: float = 3.0
 SHAPE_STRONG_COVERAGE: float = 0.9
 SHAPE_STRONG_AGREE: float = 0.95
 SHAPE_STRONG_AREA_FACTOR: float = 3.0
+
+
+# SPEC 15 video QC (finished footage). Pixel sizes are at the analysis width (VIDEO_ANALYSIS_WIDTH); boxes are mapped back to the file.
+VIDEO_CODES: tuple[str, ...] = ("COLOR_POP", "ELEMENT_DROP", "JITTER", "FRAME_DUP_DROP", "BLANK_FRAME")
+VIDEO_CODE_LABELS: dict[str, dict[str, str]] = {
+    "ja": {"COLOR_POP": "色パカ", "ELEMENT_DROP": "素材抜け", "JITTER": "ガタつき", "FRAME_DUP_DROP": "コマ重複・コマ落ち", "BLANK_FRAME": "空白フレーム"},
+    "en": {"COLOR_POP": "Colour pop", "ELEMENT_DROP": "Element drop", "JITTER": "Jitter", "FRAME_DUP_DROP": "Duplicated or dropped frame", "BLANK_FRAME": "Blank frame"},
+}
+VIDEO_CODE_MESSAGES: dict[str, dict[str, str]] = {
+    "ja": {
+        "COLOR_POP": "領域の色が1〜2コマだけ変わっています",
+        "ELEMENT_DROP": "前後のコマにある素材がこのコマだけ消えています",
+        "JITTER": "画面の一部がこのコマだけ位置ずれしています",
+        "FRAME_DUP_DROP": "撮影のコマ打ちと合わないコマがあります",
+        "BLANK_FRAME": "黒または無地のコマが挟まっています",
+    },
+    "en": {
+        "COLOR_POP": "A region changes colour for one or two frames",
+        "ELEMENT_DROP": "Something present before and after vanishes in this frame only",
+        "JITTER": "Part of the picture is out of place in this frame only",
+        "FRAME_DUP_DROP": "A frame does not fit the shot's timing",
+        "BLANK_FRAME": "A black or flat frame sits between normal frames",
+    },
+}
+VIDEO_SEVERITY: dict[str, str] = {"COLOR_POP": "medium", "ELEMENT_DROP": "high", "JITTER": "medium", "FRAME_DUP_DROP": "medium", "BLANK_FRAME": "high"}
+VIDEO_ANALYSIS_WIDTH: int = 320
+VIDEO_BLOCK_PX: int = 10  # block size of the region maps, at the analysis size
+VIDEO_MIN_REGION_SHARE: float = 0.015  # smallest region, as a share of the frame
+VIDEO_SAME_PICTURE_MAD: float = 0.6  # mean absolute grey difference (of 255) below which two frames are the same picture
+VIDEO_CUT_HIST: float = 0.45
+VIDEO_CUT_RATIO: float = 4.0
+VIDEO_CUT_HISTORY: int = 12
+VIDEO_MIN_SHOT_FRAMES: int = 3
+VIDEO_FLOW: dict[str, float] = {"pyr_scale": 0.5, "levels": 3, "winsize": 15, "iterations": 3, "poly_n": 5, "poly_sigma": 1.2}
+# COLOR_POP
+VIDEO_POP_DE: float = 12.0
+VIDEO_POP_NEIGHBOUR_DE: float = 4.0
+VIDEO_POP_EDGE_KEEP: float = 0.3
+VIDEO_POP_CONFIDENCE: float = 0.8
+VIDEO_POP_WHOLE_FRAME_SHARE: float = 0.6
+VIDEO_POP_WHOLE_FRAME_CONFIDENCE: float = 0.55
+# ELEMENT_DROP
+VIDEO_DROP_AGREE_DE: float = 6.0
+VIDEO_DROP_EDGE_AGREE: float = 0.6  # the weaker neighbour has at least this share of the stronger one's edges
+VIDEO_DROP_EDGE_MIN: float = 0.05
+VIDEO_DROP_EDGE_LEFT: float = 0.6
+VIDEO_DROP_CONFIDENCE: float = 0.8
+# JITTER
+VIDEO_JITTER_SUM_PX: float = 3.0
+VIDEO_JITTER_AGREE: float = 0.35
+VIDEO_JITTER_TEXTURE: float = 6.0  # mean gradient magnitude a block needs before its motion counts
+VIDEO_JITTER_CONFIDENCE: float = 0.8
+VIDEO_JITTER_RESIDUAL: float = 12.0  # after warping, a block must match both neighbours this closely (grey levels) or the flow is not a real correspondence
+VIDEO_JITTER_WHOLE_SHARE: float = 0.5  # share of the trackable blocks that moved for it to count as the whole frame
+VIDEO_JITTER_WHOLE_FRAME_CONFIDENCE: float = 0.6
+# FRAME_DUP_DROP
+VIDEO_CADENCE_MIN_PICTURES: int = 8
+VIDEO_CADENCE_COVER: float = 0.8
+VIDEO_CADENCE_CONFIDENCE: float = 0.65
+VIDEO_SKIP_RATIO: tuple[float, float] = (1.7, 2.3)
+VIDEO_SKIP_CONFIDENCE: float = 0.6
+VIDEO_SKIP_MIN_STEP_PX: float = 0.4  # a camera step shorter than this (analysis pixels) is not measured well enough to judge
+# BLANK_FRAME
+VIDEO_BLANK_STD: float = 2.0
+VIDEO_BLANK_NEIGHBOUR_STD: float = 8.0
+VIDEO_BLANK_BLACK_MEAN: float = 16.0
+VIDEO_BLANK_BLACK_CONFIDENCE: float = 0.9
+VIDEO_BLANK_FLAT_CONFIDENCE: float = 0.8

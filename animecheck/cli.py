@@ -149,6 +149,99 @@ def check_cmd(
     typer.echo(f"Report: {html_path}  JSON: {json_path}")
 
 
+@app.command("check-video")
+def check_video_cmd(
+    video: Annotated[Path, typer.Argument(help="Finished footage, .mp4 or .mov (never modified).")],
+    out: Annotated[Path, typer.Option("--out", help="Folder for video_report.json and the crops (created).")],
+    no_crops: Annotated[bool, typer.Option("--no-crops", help="Skip the side-by-side frame crops.")] = False,
+) -> None:
+    """Check finished footage: colour pops, dropped elements, jitter, duplicated or skipped frames, blank frames (SPEC 15)."""
+    from animecheck.video.clip import VideoError
+    from animecheck.video.runner import check_video
+
+    try:
+        report = check_video(video, out, crops=not no_crops)
+    except (VideoError, ValueError) as e:
+        _log_error("check-video", e)
+        typer.echo(str(e), err=True)
+        raise typer.Exit(1) from e
+    info = report.info
+    typer.echo(f"{info.name}: {info.width}x{info.height} {info.fps:g} fps, {info.frame_count} frames, {len(report.shots)} shot(s)")
+    for s in report.shots:
+        typer.echo(f"  shot {s.index + 1}: {s.start_tc} - {s.end_tc} (frames {s.start}-{s.end})")
+    shown = [f for f in report.flags if f.confidence >= config.REPORT_MIN_CONFIDENCE]
+    typer.echo(f"{len(shown)} problems found ({len(report.flags) - len(shown)} low-confidence). {report.seconds:.1f}s")
+    for f in report.flags:
+        ja = config.VIDEO_CODE_LABELS["ja"][f.code]
+        typer.echo(f"  {f.time} #{f.frame} {f.code} {ja} {f.confidence:.2f}{'' if f.confidence >= config.REPORT_MIN_CONFIDENCE else ' (low)'}: {f.message_en}")
+    typer.echo(f"Report: {out / 'video_report.json'}")
+
+
+@app.command("make-clips")
+def make_clips_cmd(
+    out: Annotated[Path, typer.Option("--out", help="Folder for the clips (created).")],
+    count: Annotated[int, typer.Option("--count", help="How many clips.")] = 3,
+    seed: Annotated[int, typer.Option("--seed", help="First seed; clip i uses seed + i.")] = 1,
+    seconds: Annotated[float, typer.Option("--seconds", help="Seconds per shot (three shots per clip).")] = 6.0,
+) -> None:
+    """Make clean synthetic test clips from the production cel generator (SPEC 15.6). Nothing is downloaded."""
+    from animecheck.video.clips import make_clip
+
+    for i in range(count):
+        path = make_clip(out / f"clean_{seed + i:03d}.mp4", seed=seed + i, seconds_per_shot=seconds)
+        typer.echo(f"wrote {path}")
+
+
+@app.command("inject-video")
+def inject_video_cmd(
+    clip: Annotated[Path, typer.Argument(help="Clean clip (never modified).")],
+    out: Annotated[Path, typer.Option("--out", help="Damaged clip to write; the answer key goes next to it as <name>.truth.json.")],
+    errors: Annotated[int, typer.Option("--errors", help="How many errors to plant.")] = 20,
+    seed: Annotated[int, typer.Option("--seed")] = 7,
+) -> None:
+    """Plant known video errors in a clean clip, with an answer key (SPEC 15.9)."""
+    from animecheck.video.clip import VideoError
+    from animecheck.video.inject import VideoInjectionError, inject_video
+
+    try:
+        truth = inject_video(clip, out, errors=errors, seed=seed)
+    except (VideoError, VideoInjectionError, FileExistsError) as e:
+        _log_error("inject-video", e)
+        typer.echo(str(e), err=True)
+        raise typer.Exit(1) from e
+    typer.echo(f"wrote {out} with {len(truth.errors)} errors; answers in {out.with_name(out.name + '.truth.json')}")
+
+
+@app.command("eval-video")
+def eval_video_cmd(
+    clips: Annotated[list[Path], typer.Argument(help="Clean clips. Each is checked as it is (the clean test), then damaged and checked again.")],
+    work: Annotated[Path, typer.Option("--work", help="Folder for the damaged clips and reports (created).")],
+    errors: Annotated[int, typer.Option("--errors", help="Errors per clip.")] = 20,
+    seed: Annotated[int, typer.Option("--seed")] = 7,
+) -> None:
+    """The clean test and the injected eval on video: flags on clean footage, then recall and precision per code (SPEC 15.8)."""
+    from animecheck.video.eval import format_table, merge, score
+    from animecheck.video.inject import inject_video
+    from animecheck.video.runner import check_video
+
+    work.mkdir(parents=True, exist_ok=True)
+    parts, clean_shown, clean_low = [], 0, 0
+    for path in clips:
+        clean = check_video(path, work / f"{path.stem}_clean", crops=False)
+        shown = [f for f in clean.flags if f.confidence >= config.REPORT_MIN_CONFIDENCE]
+        clean_shown, clean_low = clean_shown + len(shown), clean_low + len(clean.flags) - len(shown)
+        for f in shown:
+            typer.echo(f"  clean-footage false alarm: {path.name} {f.time} #{f.frame} {f.code} {f.confidence:.2f}")
+        damaged = work / f"{path.stem}_injected.mp4"
+        if damaged.exists():
+            damaged.unlink()
+        truth = inject_video(path, damaged, errors=errors, seed=seed)
+        rep = check_video(damaged, work / f"{path.stem}_injected", crops=False)
+        parts.append(score(truth, rep.flags))
+    typer.echo(f"clean footage: {len(clips)} clip(s), flags at or above {config.REPORT_MIN_CONFIDENCE}: {clean_shown}, below: {clean_low}")
+    typer.echo(format_table(merge(parts)))
+
+
 @app.command("batch")
 def batch_cmd(
     episode: Annotated[Path, typer.Argument(help="Folder whose sub-folders are cut folders (never modified).")],
@@ -353,6 +446,54 @@ def fix_cmd(
         typer.echo(str(e), err=True)
         raise typer.Exit(1) from e
     typer.echo(f"{len(log.fixes)} fixes applied, {len(log.unfixed)} left as flags for a person. Wrote {out} (see fixes.json)")
+
+
+@app.command("serve-video")
+def serve_video_cmd(
+    video: Annotated[Path, typer.Argument(help="Clip to open (never modified).")],
+    report: Annotated[Optional[Path], typer.Option("--report", help="Folder with video_report.json from check-video; the clip is checked first when there is none.")] = None,
+    credit: Annotated[str, typer.Option("--credit", help="Attribution line shown under the player (for example a CC BY-SA credit).")] = "",
+    port: Annotated[int, typer.Option(help="Port on 127.0.0.1.")] = 8766,
+    open_browser: Annotated[bool, typer.Option("--open/--no-open", help="Open the player in your browser.")] = True,
+) -> None:
+    """Open the video player: play, step frames, a timeline with problem markers, frames n-1/n/n+1 side by side (SPEC 15.7). Local only."""
+    import tempfile
+
+    from animecheck.video.clip import VideoError
+    from animecheck.video.runner import check_video
+    from animecheck.video.schemas import VideoReport
+
+    scratch: Path | None = None
+    try:
+        if report is not None and (report / "video_report.json").is_file():
+            data = VideoReport.model_validate_json((report / "video_report.json").read_text(encoding="utf-8"))
+        else:
+            scratch = Path(tempfile.mkdtemp(prefix="animecheck-video-"))
+            typer.echo("checking the clip first (this can take a while for a long video)...")
+            data = check_video(video, report or scratch, crops=False)
+        import uvicorn
+
+        from animecheck.web.app import create_app
+    except (VideoError, ValueError) as e:
+        _log_error("serve-video", e)
+        typer.echo(str(e), err=True)
+        raise typer.Exit(1) from e
+    except ImportError as e:
+        typer.echo('The web UI needs its optional packages: pip install -e ".[web]"', err=True)
+        raise typer.Exit(1) from e
+    import threading
+    import webbrowser
+
+    url = f"http://127.0.0.1:{port}/video"
+    typer.echo(f"AnimeCheck video player on {url} (this computer only). Press Ctrl+C to stop.")
+    if open_browser:
+        threading.Timer(0.8, webbrowser.open, [url]).start()
+    try:
+        web = create_app(video=video, video_report=data.model_dump(mode="json"), video_credit=credit)
+        uvicorn.Server(uvicorn.Config(web, host="127.0.0.1", port=port, log_level="warning")).run()
+    finally:
+        if scratch is not None:
+            shutil.rmtree(scratch, ignore_errors=True)
 
 
 @app.command("notes")

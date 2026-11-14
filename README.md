@@ -14,6 +14,22 @@ pip install -e ".[dev]"
 
 Dependencies are numpy, opencv-python-headless, Pillow, scikit-image, pydantic, typer, jinja2 (and pytest for development). The optional web UI adds fastapi and uvicorn (`pip install -e ".[web]"`), and the optional PSD adapter adds psd-tools (`pip install -e ".[psd]"`). Nothing in the program makes an outbound network call.
 
+## Video QC on finished footage (second layer, SPEC 15)
+
+The cel checks above are the core. For footage that has already been composited (an .mp4 or .mov) there is a second, smaller layer. It
+reads the file with OpenCV, never writes it, and flags only changes that are isolated in time with the neighbouring frames in agreement.
+
+```
+animecheck check-video clip.mp4 --out clip_out          # shots with timecodes, flags, crops of frames n-1, n, n+1
+animecheck serve-video clip.mp4 --report clip_out       # the player: play, step, timeline with problem markers (Japanese by default)
+animecheck make-clips --out clips --count 3             # clean synthetic test clips (nothing is downloaded)
+animecheck inject-video clips/clean_001.mp4 --out bad.mp4 --errors 20   # plants errors, writes bad.mp4.truth.json
+animecheck eval-video clips/clean_001.mp4 --work eval_work --errors 20  # the clean test, then recall and precision per code
+```
+
+Codes: COLOR_POP (色パカ), ELEMENT_DROP (素材抜け), JITTER (ガタつき), FRAME_DUP_DROP (コマ重複・コマ落ち), BLANK_FRAME (空白フレーム). Footage is
+never committed. Limits are in KNOWN_LIMITS.md.
+
 ## The five commands
 
 ### 1. `generate`: make a clean test cut

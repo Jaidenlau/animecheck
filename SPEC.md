@@ -564,6 +564,9 @@ Analysed, not changed: LINE_GAP recall 0.47 (0.86 for gaps where paint leaks) an
 **Step 25: SHAPE_JUMP (影・ハイライトの形飛び).**
 7.16: a shadow, second shadow or highlight that changes shape, jumps or vanishes in one drawing while the line art is steady and the drawings before and after agree. Own class `checks/shape_jump.py`, JA/EN labels, injector `synthetic/inject_shape.py`, eval `scripts/eval_shape_jump.py`. Done when: `tests/test_shape_jump.py` passes (steady, jump, vanish, add, small change, travelling shadow, hopping highlight, moving or redrawn line art, first/last drawing, both extra planes, injector touches only plane files) and no clean set raises it at 0.6 or above. Numbers in KNOWN_LIMITS.md: recall is low by design (confidence is 0.5 unless the evidence is clear).
 
+**Step 26: video QC on finished footage.**
+Section 15: `check-video`, shot detection, Farneback alignment, five checks (COLOR_POP, ELEMENT_DROP, JITTER, FRAME_DUP_DROP, BLANK_FRAME) in `animecheck/video/`, `make-clips`, `inject-video`, `eval-video`, and the player (`serve-video`, `/video`). Done when: `tests/test_video_checks.py`, `test_video_inject.py` and `test_video_web.py` pass (shots and timecodes, each check on hand-made and rendered clips, the clean synthetic clip has no flag at 0.6 or above, injected errors are found, the player page has play, frame stepping, a timeline with markers and the three-frame view in both languages, the page cannot choose a file, the source is never changed). Real-footage numbers are NOT part of this step's record: they are run by the owner (KNOWN_LIMITS.md).
+
 **Step 16: notes mode and live reload (developer only).**
 `animecheck serve --demo --notes` adds a floating 「メモ」 button: click it, click any element, type a note, save. A note stores the screen, the element's CSS selector and visible text, a PNG crop of that area (in `ui_notes/`, drawn in the browser from the page's own DOM, no library), the text and a timestamp, in `ui_notes.json` at the repo root (git-tracked: no studio data). Notes show as numbered pins and can be edited, deleted, marked done with a one-line reply. In notes mode the page reloads itself when any UI file changes. `animecheck notes` prints the open notes. The Mac app starts with `--notes`. Never on without the flag: no endpoint and no script exist otherwise.
 Done when: `tests/test_notes.py` passes (saving, editing, deleting, bad input refused, token required, page script only in notes mode, live-reload version changes with a UI file, the notes command, the Mac app flag).
@@ -603,6 +606,45 @@ Write every answer in a shared doc the same day. The first two studios' answers 
 - [ ] Originals never modified (test: checksum before and after `fix`).
 - [ ] README has the five commands and a 60-second demo video.
 - [ ] Everything committed, no secrets, no AI attribution lines.
+
+---
+
+## 15. Video QC on finished footage (Step 26)
+
+The cel checks (Sections 7 to 8) stay the core of the product: they read layers, which only exist before compositing. Video checks are a **second layer for finished footage** (an .mp4 or .mov that has come back from finishing, where there are no layers, only pixels over time). The same rules hold: local only, the original is never written, precision over recall (a flag only when the change is isolated in time and the neighbours agree), nothing is drawn or repaired (video has no fixes), every check is a class with tests and JA/EN labels.
+
+### 15.1 Input and output
+`animecheck check-video <file.mp4|.mov> --out <dir>` reads the file with OpenCV (no new dependency; H.264 and mp4v inside mp4 or mov) and writes, **only into `<dir>`**: `video_report.json` (clip facts, shots with timecodes, flags), a `crops/` folder with frames n-1, n and n+1 side by side for every flag with the problem outlined, and a thumbnail strip for the player. Analysis runs on a downscaled copy (width 320, kept in a temporary file that is deleted afterwards); boxes are mapped back to the file's own size. Timecodes are `HH:MM:SS:FF` at the file's frame rate. `animecheck inject-video` plants errors into a clean clip (15.9). Clips that cannot be read, or have fewer than 3 frames, are reported in both languages and nothing is written.
+
+### 15.2 Shots
+A cut between shots is the frame where the colour histogram distance (Bhattacharyya on a 8x8x8 HSV histogram) to the previous frame exceeds 0.45 **and** exceeds 4 times the median of the distances in the previous 12 frames, **and** the next frame is close to the cut frame (a single odd frame is not a cut: that is a pop or a blank). Shots shorter than 3 frames are merged into the previous shot. The report lists every shot with start and end frame and timecode. A check never looks across a shot boundary: frames n-1, n, n+1 must all be in one shot.
+
+### 15.3 Alignment
+Inside a shot each frame is aligned to its neighbours with Farneback optical flow (OpenCV, on the 320-wide grey) so that camera moves and ordinary animation do not count as errors: the flow from n to n-1 and from n to n+1 is computed, the neighbours are warped onto n (**P**, **Q**), and the checks look at what is left over. Frames that are near-identical (mean absolute difference below 0.6 of 255) are one **picture** (a drawing held on twos or threes); checks compare pictures, so a hold is judged once and a two-frame run of the same picture counts as isolated. A picture next to a blank frame is not compared (BLANK_FRAME's finding). A pixel where P and Q **agree** (their difference is below the limit of the check) and n differs is an isolated change. Where P and Q disagree, motion is real and nothing is flagged.
+
+### 15.4 Checks
+Codes: COLOR_POP (色パカ), ELEMENT_DROP (素材抜け), JITTER (ガタつき), FRAME_DUP_DROP (コマ重複・コマ落ち), BLANK_FRAME (空白フレーム). Each is its own class in `animecheck/video/checks/` with `run(clip) -> list[VideoFlag]`, and is judged on three consecutive frames of one shot (n-1, n, n+1) unless stated. A change that lasts two frames (n and n+1 differ, n-1 and n+2 agree) counts as isolated for COLOR_POP and JITTER. Display threshold 0.6 as in 7.
+
+* **COLOR_POP.** On the 3x3-block-merged grid (24 px cells at the analysis size), a region of at least 1.5% of the frame whose mean colour in n is more than 12 ΔE (CIE76 in Lab) away from both P and Q, while P and Q differ by less than 4 ΔE there, and whose **edges stay** (edge density within 30% of P and Q). Confidence 0.8 (0.7 for a 2-frame run). A whole-frame change is judged the same way but capped at 0.55 (a flash is usually intended; Step 27 handles effects properly).
+* **ELEMENT_DROP.** A region of at least 1.5% of the frame where P and Q agree in colour (below 6 ΔE), both have structure (edge density at least 0.05) and the weaker of the two has at least 60% of the stronger one's edges (both neighbours show the element), while n at the same place has less than 60% of that edge density: the element is gone. The mean colour is not asked to change (removing a small element leaves the mean almost as it was). Confidence 0.8.
+* **JITTER.** Block-wise median flow from n to n-1 (**fp**) and from n to n+1 (**fq**): for steady motion fp is about minus fq; a picture out of place has both pointing the same way. A block counts when it has texture, |fp + fq| is at least 3 px (analysis size), |fp - fq| is below 35% of |fp + fq| (the neighbours agree where the content really is) and, after warping, the block matches both neighbours (mean grey difference below 12): the flow must be a real correspondence, so a drawing that changes between pictures is not a jump. Regions of at least 1.5% of the frame are flagged, 0.8. A JITTER box that lies at least half inside a COLOR_POP or ELEMENT_DROP box (grown by 60% of its short side) on the same frames is dropped (a recoloured or emptied region confuses the flow; the other flag already explains it). When at least half of all trackable blocks moved the frame itself jumped: one whole-frame flag, 0.6.
+* **FRAME_DUP_DROP.** Per shot: frame-to-frame difference (mean absolute difference of the analysis grey) separates "same picture" (below 0.6) from "new picture". The runs of identical pictures give the shot's hold length (1, 2, 3 or mixed). A shot is judged only when it has at least 8 runs and one hold length covers at least 80% of them. A run of another length, isolated between runs of the regular length, is a duplicate (longer run) or a drop (shorter run), confidence 0.65. For a shot on ones with smooth global motion, a step whose motion is 1.8 to 2.2 times both neighbouring steps (a skipped frame) is a drop, 0.6. (Step 27 replaces this with full cadence inference. Under a moving camera every frame is a new picture, so the cadence of the animation is not visible to this check: that also waits for Step 27.)
+* **BLANK_FRAME.** A frame whose grey standard deviation is below 2.0 (uniform) while both neighbours have standard deviation above 8: black (mean below 16) 0.9, any other uniform colour 0.8. First and last frames of the clip and of a shot are not judged (a fade or black leader is intended).
+
+### 15.5 Not covered by Step 26 (Step 27)
+Intentional effects (impact frames, flashes, strobes, sparkles, lightning, smear frames, camera shake), cadence inference with pulldown, crossfades, static overlays, compression robustness, long-episode speed, retake list export. Until then a deliberate flash can raise COLOR_POP at low confidence.
+
+### 15.6 Test footage
+The repo never contains footage. `~/Desktop/passato-data/video/` holds **synthetic clips** made from the production cel generator (`animecheck make-clips`), with their own provenance note (`SOURCES.md`: generated by AnimeCheck, no third-party material). Morevna Project episodes (CC BY-SA 4.0, morevnaproject.org) are the planned real footage; they were unreachable on 2026-11-14 and nothing was downloaded. If they are downloaded, `SOURCES.md` records title, URL, licence and date, and `serve-video --credit "..."` shows the attribution under the player wherever a Morevna frame is shown. `~/Desktop/passato-data/video/real/` is for the owner's own real clips: internal tests only, never committed, never used in the demo; every run on it is reported separately.
+
+### 15.7 Report and player
+Shots, flags and timecodes go to `video_report.json`. The web UI has a video view: play and pause, frame stepping (left and right), a timeline with a marker per flag (colours as in 7), and a click on a marker shows frames n-1, n and n+1 side by side with the problem outlined. Japanese is the default.
+
+### 15.8 Eval and clean test
+Clean footage (synthetic clips with real camera moves and animation on ones and twos): zero flags at or above 0.6 is a required passing test. Injected eval: 20 errors per clip with an answer key; recall and precision per code. A flag hits when code matches, a frame of the flag is a frame of the error and, where the error has a box, the boxes overlap by at least 30% of the smaller.
+
+### 15.9 Injector
+`animecheck inject-video <clean> --out <file> --errors 20 --seed N` writes the damaged clip and `<file>.truth.json`. Errors: COLOR_POP (a region hue-shifted for 1 to 2 frames), ELEMENT_DROP (a busy region filled in from its surroundings, so its edges are gone), JITTER (the whole frame, or a region, moved by 3 to 5% of the frame width for the frames of one picture), FRAME_DUP_DROP (a frame duplicated over the next, or removed with the sequence closed), BLANK_FRAME (a frame replaced by black or a flat colour). Injection never touches the first or last 3 frames of a shot, and errors are at least 12 frames apart.
 
 ---
 
@@ -654,6 +696,11 @@ Read SPEC.md before any task. It is the source of truth. If a task conflicts wit
 | NAMING | 命名規則違反 | 名前が命名規則に合っていません |
 | LAYER_COUNT | レイヤー数の不一致 | レイヤーの数がタイムシートと合っていません |
 | SHAPE_JUMP | 影・ハイライトの形飛び | 影やハイライトの形・位置がこの動画だけ前後と合っていません |
+| COLOR_POP | 色パカ | 領域の色が1〜2コマだけ変わっています |
+| ELEMENT_DROP | 素材抜け | 前後のコマにある素材がこのコマだけ消えています |
+| JITTER | ガタつき | 画面の一部がこのコマだけ位置ずれしています |
+| FRAME_DUP_DROP | コマ重複・コマ落ち | 撮影のコマ打ちと合わないコマがあります |
+| BLANK_FRAME | 空白フレーム | 黒または無地のコマが挟まっています |
 
 Confidence words: ≥ 0.9 確実, 0.7 to 0.9 おそらく, 0.6 to 0.7 要確認.
 

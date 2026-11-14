@@ -42,6 +42,13 @@ from animecheck.web import page as page_mod
 from animecheck.web.notes import NoteEdit, NoteError, NoteIn, NoteStore
 from animecheck.web.notes_ui import NOTES_SNIPPET
 from animecheck.web.page import PAGE
+from animecheck.web.video_page import VIDEO_PAGE
+from animecheck.video.frames import read_jpegs
+
+class VideoFramesBody(BaseModel):
+    indices: list[int] = Field(max_length=96)
+    width: int = Field(default=640, ge=120, le=1920)
+
 
 ALLOWED_HOSTS = {"127.0.0.1", "localhost"}
 MAX_BROWSE_ENTRIES = 500
@@ -190,6 +197,7 @@ def demo_closed(app: FastAPI, grace: float = CLOSE_GRACE_SECONDS) -> bool:
 def create_app(
     token: str | None = None, start_dir: str | Path | None = None, demo: str | Path | None = None, demo_alt: str | Path | None = None,
     notes: bool = False, notes_path: str | Path | None = None, watch: list[Path] | None = None,
+    video: str | Path | None = None, video_report: dict | None = None, video_credit: str = "",
 ) -> FastAPI:
     app = FastAPI(title="AnimeCheck", docs_url=None, redoc_url=None, openapi_url=None)
     app.state.token = token or secrets.token_urlsafe(24)
@@ -346,6 +354,30 @@ def create_app(
         except (ValueError, OSError) as e:  # TgaError, PsdImportError, DeliveryError and bad JSON are all ValueErrors
             raise HTTPException(400, str(e)) from e
         raise HTTPException(400, _bilingual("カットのフォルダではありません（cut.json、または TGA / PSD のフォルダが必要です）", "not a cut folder (it needs cut.json, or TGA / PSD files)"))
+
+    # -- the video view (SPEC 15.7): serves ONE clip chosen on the command line; the page can never name a path -------------------------
+    video_path = Path(video).expanduser().resolve() if video else None
+
+    @app.get("/video", response_class=HTMLResponse)
+    def video_page() -> str:
+        if video_path is None:
+            raise HTTPException(404, "no video was given; start with: animecheck serve-video <clip>")
+        return VIDEO_PAGE.replace("__TOKEN__", app.state.token)
+
+    @app.post("/api/video/info", dependencies=[Depends(need_token)])
+    def video_info() -> dict:
+        if video_path is None or video_report is None:
+            raise HTTPException(404, "no video was given")
+        return {"info": video_report["info"], "report": video_report,
+                "labels": config.VIDEO_CODE_LABELS, "severity": config.SEVERITY_LABELS, "credit": video_credit}
+
+    @app.post("/api/video/frames", dependencies=[Depends(need_token)])
+    def video_frames(body: VideoFramesBody) -> dict:
+        """JPEG data URIs of the asked frames (a throwaway read of the clip; nothing is written)."""
+        if video_path is None:
+            raise HTTPException(404, "no video was given")
+        jpegs = read_jpegs(video_path, body.indices, body.width)
+        return {"images": ["data:image/jpeg;base64," + base64.b64encode(j).decode("ascii") if j else "" for j in jpegs]}
 
     @app.post("/api/ping", dependencies=[Depends(need_token)])
     def ping() -> dict:

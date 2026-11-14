@@ -1,0 +1,38 @@
+"""15.4 COLOR_POP (色パカ): a region's colour changes for one picture and returns, while its edges stay."""
+
+from __future__ import annotations
+
+import cv2
+import numpy as np
+
+from animecheck import config
+from animecheck.video import align
+from animecheck.video.align import Triplet
+from animecheck.video.checks.base import VideoCheck, make_flag
+from animecheck.video.schemas import VideoFlag
+
+
+class ColorPopCheck(VideoCheck):
+    code = "COLOR_POP"
+    needs_triplets = True
+
+    def judge(self, tri: Triplet) -> list[VideoFlag]:
+        clip = tri.clip
+        lab_n, lab_p, lab_q = align.lab_blocks(tri.N), align.lab_blocks(tri.P), align.lab_blocks(tri.Q)
+        d_np, d_nq, d_pq = align.delta_e(lab_n, lab_p), align.delta_e(lab_n, lab_q), align.delta_e(lab_p, lab_q)
+        gray = lambda a: cv2.cvtColor(a, cv2.COLOR_BGR2GRAY)  # noqa: E731
+        e_n, e_p, e_q = align.edge_blocks(gray(tri.N)), align.edge_blocks(gray(tri.P)), align.edge_blocks(gray(tri.Q))
+        keep = lambda e, ref: np.abs(e - ref) <= config.VIDEO_POP_EDGE_KEEP * np.maximum(e, ref) + 0.03  # noqa: E731
+        mask = (d_np > config.VIDEO_POP_DE) & (d_nq > config.VIDEO_POP_DE) & (d_pq < config.VIDEO_POP_NEIGHBOUR_DE) & keep(e_n, e_p) & keep(e_n, e_q)
+        flags = []
+        b = config.VIDEO_BLOCK_PX
+        for x0, y0, x1, y1, blocks_ in align.regions(mask):
+            whole = blocks_ >= config.VIDEO_POP_WHOLE_FRAME_SHARE * mask.size
+            cell = np.s_[y0:y1, x0:x1]
+            shift = float(np.median(np.minimum(d_np[cell], d_nq[cell])[mask[cell]]))
+            flags.append(make_flag(
+                clip, self.code, tri.pic.frames, config.VIDEO_POP_WHOLE_FRAME_CONFIDENCE if whole else config.VIDEO_POP_CONFIDENCE,
+                "the colour of the frames before and after", f"colour differs by about {shift:.0f} ΔE", None if whole else (x0 * b, y0 * b, x1 * b, y1 * b),
+                detail_ja=f"前後と約{shift:.0f}ΔE違い" + ("・画面全体" if whole else ""), detail_en=f"about {shift:.0f} ΔE from both neighbours" + (", whole frame" if whole else ""),
+            ))
+        return flags
