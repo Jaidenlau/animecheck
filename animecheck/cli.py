@@ -256,6 +256,29 @@ def eval_video_cmd(
     typer.echo(format_table(merge(parts)))
 
 
+@app.command("tvbd")
+def tvbd_cmd(
+    tv: Annotated[Path, typer.Argument(help="The TV (broadcast) version, or a folder holding name_tv.mp4 / name_bd.mp4 pairs.")],
+    bd: Annotated[Path | None, typer.Argument(help="The BD (corrected) version of the same footage. Not needed when the first argument is a folder.")] = None,
+    out: Annotated[Path, typer.Option("--out", help="Folder for the report (created).")] = Path("tvbd_out"),
+) -> None:
+    """TV-vs-BD harness: the differences between two versions are the fixes somebody made; score what Passato shows on the TV version against them (SPEC 15.10)."""
+    from animecheck.video import tvbd
+
+    if tv.is_dir():
+        pairs = tvbd.find_pairs(tv)
+        if not pairs:
+            typer.echo(f"no name_tv.mp4 / name_bd.mp4 pairs in {tv}")
+            raise typer.Exit(1)
+    elif bd is not None:
+        pairs = [(tv, bd)]
+    else:
+        typer.echo("give the BD version too, or a folder of pairs")
+        raise typer.Exit(1)
+    for a, b in pairs:
+        typer.echo(tvbd.format_result(tvbd.run_pair(a, b, out / a.stem)))
+
+
 @app.command("batch")
 def batch_cmd(
     episode: Annotated[Path, typer.Argument(help="Folder whose sub-folders are cut folders (never modified).")],
