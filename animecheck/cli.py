@@ -498,6 +498,7 @@ def demo_assets_cmd(
 def studio_cmd(
     port: Annotated[int, typer.Option(help="Port on 127.0.0.1.")] = 8771,
     open_browser: Annotated[bool, typer.Option("--open/--no-open", help="Open the page in your browser.")] = True,
+    cut: Annotated[Optional[list[Path]], typer.Option("--cut", help="A cut folder to offer on the page as part of the episode (never modified), repeatable.")] = None,
 ) -> None:
     """The video workflow in the browser: drop a clip, check it, click through the problems, mark them into the retake list, export it, verify the retake."""
     import threading
@@ -509,6 +510,8 @@ def studio_cmd(
     from animecheck.web.app import create_app
 
     st = Studio()
+    for c in cut or []:
+        st.offer_cut(c)
     url = f"http://127.0.0.1:{port}/studio"
     typer.echo(f"Passato studio on {url} (this computer only). Press Ctrl+C to stop.")
     if open_browser:

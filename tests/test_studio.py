@@ -187,7 +187,7 @@ def test_the_whole_workflow_over_http_needs_the_token_and_refuses_what_it_should
     port, _ = server
     root, _ = clips
     status, page = _req(port, "GET", "/studio", token=None)
-    assert status == 200 and b'const T="st"' in page
+    assert status == 200 and b'const TK="st"' in page
     assert _req(port, "PUT", "/api/studio/upload?name=a.mp4", b"x", token=None)[0] == 403
     assert _req(port, "PUT", "/api/studio/upload?name=a.exe", b"x")[0] == 400
     status, raw = _req(port, "PUT", "/api/studio/upload?name=bad.mp4", (root / "bad.mp4").read_bytes())
@@ -229,8 +229,8 @@ def test_without_a_studio_the_page_and_the_api_are_404(tmp_path: Path) -> None:
 
 def test_the_page_is_japanese_first_self_contained_and_has_the_whole_workflow() -> None:
     assert 'lang="ja"' in STUDIO_PAGE and 'let L="ja"' in STUDIO_PAGE and not re.search(r"https?://", STUDIO_PAGE)
-    for needle in ("ここに動画をドラッグ＆ドロップ", "フレーム検査中", "要修正", "リテイク表を出力", "修正版をここにドロップ", "修正済み", "合格", "全件 修正済み", "前のコマ", "正しい", "誤検出",
-                   'id="dz"', 'id="vz"', 'id="tl"', 'id="banner"', 'id="modal"', "/api/studio/check", "/api/studio/verify", "/api/studio/export", "dragover", "XMLHttpRequest", "e.key===\"j\""):
+    for needle in ("ここに動画をドラッグ＆ドロップ", "全フレーム検査中", "要修正", "リテイク表を出力", "修正版をここにドロップ", "修正済み", "合格", "全件 修正済み", "自動修正", "前のコマ", "正しい", "誤検出",
+                   'id="dz"', 'id="vz"', 'id="tl"', 'id="pass"', 'id="modal"', 'id="slider"', 'id="heat"', "/api/studio/check", "/api/studio/verify", "/api/studio/export", "dragover", "XMLHttpRequest", "k===\"j\""):
         assert needle in STUDIO_PAGE, needle
     assert "Drag and drop a clip here" in STUDIO_PAGE and "Retake list" in STUDIO_PAGE
 

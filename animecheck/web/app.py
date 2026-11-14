@@ -71,11 +71,36 @@ class StudioFramesBody(BaseModel):
     width: int = Field(default=960, ge=120, le=1920)
 
 
+class StudioStatusBody(BaseModel):
+    job: str
+    since: int = Field(default=0, ge=0)
+
+
+class StudioCutBody(BaseModel):
+    id: str = Field(max_length=40)
+
+
+class StudioCutFrameBody(BaseModel):
+    job: str
+    frame: int = Field(ge=0)
+    width: int = Field(default=960, ge=120, le=1920)
+    bbox: list[int] | None = None
+    version: Literal["orig", "fixed"] = "orig"
+    crop: bool = False
+
+
+class StudioUndoBody(BaseModel):
+    job: str
+    fix: str | None = None
+
+
 class StudioMarkBody(BaseModel):
     job: str
     code: str
     frame: int
     bbox: list[int] | None = None
+    layer: str = ""
+    drawing: str = ""
     verdict: Literal["correct", "false_alarm"] | None = None
 
 
@@ -493,8 +518,36 @@ def create_app(
         return studio_call(lambda: {"job": s.start_verify(body.job, body.upload).id})
 
     @app.post("/api/studio/status", dependencies=[Depends(need_token)])
-    def studio_status(body: StudioJobBody) -> dict:
-        return studio_call(lambda: need_studio().status(body.job))
+    def studio_status(body: StudioStatusBody) -> dict:
+        return studio_call(lambda: need_studio().status(body.job, body.since))
+
+    @app.post("/api/studio/cut", dependencies=[Depends(need_token)])
+    def studio_cut(body: StudioCutBody) -> dict:
+        s = need_studio()
+        return studio_call(lambda: {"job": s.start_offered(body.id).id})
+
+    @app.post("/api/studio/offered", dependencies=[Depends(need_token)])
+    def studio_offered() -> dict:
+        return {"items": need_studio().offers()}
+
+    @app.post("/api/studio/cut-frame", dependencies=[Depends(need_token)])
+    def studio_cut_frame(body: StudioCutFrameBody) -> dict:
+        s = need_studio()
+        if body.crop and body.bbox:
+            return studio_call(lambda: {"image": s.cut_crop(body.job, body.frame, body.bbox, body.version, body.width)})  # type: ignore[arg-type]
+        return studio_call(lambda: {"image": s.cut_frame(body.job, body.frame, body.width, body.bbox, body.version)})
+
+    @app.post("/api/studio/cut-fix", dependencies=[Depends(need_token)])
+    def studio_cut_fix(body: StudioJobBody) -> dict:
+        return studio_call(lambda: need_studio().cut_fix(body.job))
+
+    @app.post("/api/studio/cut-undo", dependencies=[Depends(need_token)])
+    def studio_cut_undo(body: StudioUndoBody) -> dict:
+        return studio_call(lambda: need_studio().cut_undo(body.job, body.fix))
+
+    @app.post("/api/studio/cut-verify", dependencies=[Depends(need_token)])
+    def studio_cut_verify(body: StudioJobBody) -> dict:
+        return studio_call(lambda: need_studio().cut_verify(body.job))
 
     @app.post("/api/studio/frames", dependencies=[Depends(need_token)])
     def studio_frames(body: StudioFramesBody) -> dict:
@@ -502,7 +555,7 @@ def create_app(
 
     @app.post("/api/studio/mark", dependencies=[Depends(need_token)])
     def studio_mark(body: StudioMarkBody) -> dict:
-        return studio_call(lambda: {"marks": need_studio().mark(body.job, body.code, body.frame, body.bbox, body.verdict)})
+        return studio_call(lambda: {"marks": need_studio().mark(body.job, body.code, body.frame, body.bbox, body.verdict, body.layer, body.drawing)})
 
     @app.post("/api/studio/export", dependencies=[Depends(need_token)])
     def studio_export(body: StudioExportBody) -> dict:

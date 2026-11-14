@@ -48,7 +48,7 @@ ALL_CHECKS: tuple[type[Check], ...] = (
 )
 
 
-def run_all(cut: Cut, checks: tuple[type[Check], ...] = ALL_CHECKS) -> Report:
+def run_all(cut: Cut, checks: tuple[type[Check], ...] = ALL_CHECKS, on_check=None) -> Report:  # type: ignore[no-untyped-def]
     started = time.perf_counter()
     flags = []
     for check in checks:
@@ -59,6 +59,8 @@ def run_all(cut: Cut, checks: tuple[type[Check], ...] = ALL_CHECKS) -> Report:
             log.exception("check %s failed on cut %s", check.__name__, cut.root.name)
             raise
         flags += found
+        if on_check is not None:
+            on_check(check, found, len(checks))
         log.info("check %s cut=%s seconds=%.3f flags=%d", check.__name__, cut.root.name, time.perf_counter() - t0, len(found))
     report = build_report(cut, flags, seconds=time.perf_counter() - started, created=date.today().isoformat())
     shown = sum(f.confidence >= config.REPORT_MIN_CONFIDENCE for f in flags)

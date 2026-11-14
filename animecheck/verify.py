@@ -119,7 +119,7 @@ def _crop(img: Image.Image, box: tuple[int, int, int, int] | None, outline: tupl
 # ==================================================================================================================
 # cels
 # ==================================================================================================================
-def verify_cut(old: str | Path, new: str | Path, report=None, with_pictures: bool = True) -> VerifyReport:  # type: ignore[no-untyped-def]
+def verify_cut(old: str | Path, new: str | Path, report=None, with_pictures: bool = True, only: set[tuple[str, str, str]] | None = None) -> VerifyReport:  # type: ignore[no-untyped-def]
     from animecheck.checks import _regions as rg
     from animecheck.checks.runner import run_all
     from animecheck.io.cut_folder import CutFormatError, KINDS, load_cut
@@ -133,7 +133,7 @@ def verify_cut(old: str | Path, new: str | Path, report=None, with_pictures: boo
         raise VerifyError("古い版と新しい版が同じフォルダです / The old and the new version are the same folder")
     old_report = report or run_all(old_cut)
     new_report = run_all(new_cut)
-    old_flags = [f for f in old_report.flags if f.confidence >= config.REPORT_MIN_CONFIDENCE]
+    old_flags = [f for f in old_report.flags if f.confidence >= config.REPORT_MIN_CONFIDENCE and (only is None or (f.code, f.layer, f.drawing) in only)]
     new_flags = [f for f in new_report.flags if f.confidence >= config.REPORT_MIN_CONFIDENCE]
     W, H = new_cut.meta.width, new_cut.meta.height
     cache: dict[tuple[str, str, str], Image.Image] = {}

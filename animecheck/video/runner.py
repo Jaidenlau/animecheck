@@ -29,7 +29,7 @@ log = logging.getLogger("animecheck")
 ALL_VIDEO_CHECKS: tuple[type[VideoCheck], ...] = (ColorPopCheck, ElementDropCheck, JitterCheck, FrameDupDropCheck, BlankFrameCheck)
 
 
-def run_checks(clip: Clip, checks: tuple[type[VideoCheck], ...] = ALL_VIDEO_CHECKS, profile: str | Path | None = None, use_context: bool = True, progress=None) -> list[VideoFlag]:  # type: ignore[no-untyped-def]
+def run_checks(clip: Clip, checks: tuple[type[VideoCheck], ...] = ALL_VIDEO_CHECKS, profile: str | Path | None = None, use_context: bool = True, progress=None, on_flag=None) -> list[VideoFlag]:  # type: ignore[no-untyped-def]
     """All checks on one clip. The flow-based checks share one alignment per picture (the expensive part), and the footage context
     (transitions, effects, overlays, pulldown; SPEC 15.5) is built once and applied to what they find."""
     ctx = build_context(clip, profile, progress) if use_context else None
@@ -43,10 +43,18 @@ def run_checks(clip: Clip, checks: tuple[type[VideoCheck], ...] = ALL_VIDEO_CHEC
             if progress is not None:
                 progress("analysis", tri.n, clip.count)
             for c in flow_checks:
-                flags += c.judge(tri)
+                found = c.judge(tri)
+                flags += found
+                if on_flag is not None:
+                    for f in found:
+                        on_flag(f, tri.n)
     for c in instances:
         if not c.needs_triplets:
-            flags += c.run(clip)
+            found = c.run(clip)
+            flags += found
+            if on_flag is not None:
+                for f in found:
+                    on_flag(f, clip.count)
     flags = _without_explained_jitter(flags)
     if ctx is not None:
         flags = ctx.apply(flags, clip)
@@ -98,14 +106,14 @@ def write_crop(clip: Clip, flag: VideoFlag, path: Path, outline_all: bool = True
     return bool(cv2.imwrite(str(path), np.hstack(tiles)))
 
 
-def check_video(source: str | Path, out_dir: str | Path, checks: tuple[type[VideoCheck], ...] = ALL_VIDEO_CHECKS, crops: bool = True, profile: str | Path | None = None, progress=None) -> VideoReport:  # type: ignore[no-untyped-def]
+def check_video(source: str | Path, out_dir: str | Path, checks: tuple[type[VideoCheck], ...] = ALL_VIDEO_CHECKS, crops: bool = True, profile: str | Path | None = None, progress=None, on_flag=None) -> VideoReport:  # type: ignore[no-untyped-def]
     """Check ``source`` and write ``video_report.json`` (and crops) into ``out_dir``. The source file is never written."""
     src, out = Path(source), Path(out_dir)
     if src.resolve() == (out / "video_report.json").resolve() or out.resolve() == src.resolve():
         raise ValueError("--out must be a folder, not the video itself / --out は動画ファイルではなくフォルダにしてください")
     started = time.perf_counter()
     with Clip(src, progress) as clip:
-        flags = run_checks(clip, checks, profile, progress=progress)
+        flags = run_checks(clip, checks, profile, progress=progress, on_flag=on_flag)
         report = VideoReport(version=_version(), created=date.today().isoformat(), seconds=0.0, info=clip.info, shots=clip.shots, flags=flags)
         out.mkdir(parents=True, exist_ok=True)
         if crops:
