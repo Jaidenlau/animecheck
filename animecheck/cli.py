@@ -456,6 +456,7 @@ def demo_assets_cmd(
     seconds: Annotated[int, typer.Option("--seconds", help="Use the busiest stretch of this many seconds (the whole clip when it is shorter).")] = 60,
     count: Annotated[int, typer.Option("--count", help="Obvious mistakes to plant (each placement is checked to be caught).")] = 8,
     seed: Annotated[int, typer.Option("--seed")] = 7,
+    kinds: Annotated[Optional[str], typer.Option("--kinds", help="Comma list of kinds to plant, in order: color_patch, missing_element, jitter, dup, blank (overrides --count).")] = None,
     bold: Annotated[bool, typer.Option("--bold/--no-bold", help="Larger, brighter mistakes (colour patch, missing element, jump of 4-8 px at 320 px wide), no black frame: for presentations.")] = False,
 ) -> None:
     """Footage for the scripted product demo: the busiest stretch, a copy with obvious planted mistakes, and the fixed version (same stretch, no mistakes)."""
@@ -484,7 +485,7 @@ def demo_assets_cmd(
             _sh.copyfile(source, seg)
         for name in ("planted.mp4", "fixed.mp4", "planted.mp4.truth.json"):
             (out / name).unlink(missing_ok=True)
-        truth = inject_demo(seg, out / "planted.mp4", count=count, seed=seed, bold=bold)
+        truth = inject_demo(seg, out / "planted.mp4", count=count, seed=seed, bold=bold, kinds_list=[k.strip() for k in kinds.split(',')] if kinds else None)
         write_copy(seg, out / "fixed.mp4")
     except (VideoError, VideoInjectionError, FileExistsError, ValueError) as e:
         _log_error("demo-assets", e)

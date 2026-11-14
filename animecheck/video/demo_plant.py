@@ -28,9 +28,9 @@ from animecheck.video.subtle import _busy_point, _fit
 
 KINDS = ("color_patch", "missing_element", "color_patch", "jitter", "missing_element", "color_patch", "jitter", "blank")
 KINDS_BOLD = ("color_patch", "missing_element", "jitter", "color_patch", "missing_element", "jitter")  # the "bold" profile: no black frame, larger and brighter mistakes
-CODE_OF = {"color_patch": "COLOR_POP", "missing_element": "ELEMENT_DROP", "jitter": "JITTER", "blank": "BLANK_FRAME"}
+CODE_OF = {"dup": "FRAME_DUP_DROP", "color_patch": "COLOR_POP", "missing_element": "ELEMENT_DROP", "jitter": "JITTER", "blank": "BLANK_FRAME"}
 FALLBACK = ("color_patch", "jitter", "missing_element")
-MAX_LEN = {"color_patch": 3, "missing_element": 3, "jitter": 3, "blank": 2}  # frames of one picture; the mistake covers the whole picture, as a real one does
+MAX_LEN = {"dup": 3, "color_patch": 3, "missing_element": 3, "jitter": 3, "blank": 2}  # frames of one picture; the mistake covers the whole picture, as a real one does
 
 
 class Recipe(BaseModel):
@@ -46,7 +46,7 @@ class Recipe(BaseModel):
 
 def _plan_recipe(kind: str, frame: np.ndarray, first: int, n: int, rng: np.random.Generator, bold: bool = False) -> Recipe:
     h, w = frame.shape[:2]
-    if kind == "blank":
+    if kind in ("blank", "dup"):
         return Recipe(kind=kind, first=first, n=n, box=(0, 0, w, h))
     if kind == "jitter":
         if bold:  # a smaller region centred where the lines are strongest, so the shifted lines show as a clear double edge
@@ -80,7 +80,7 @@ def _plan_recipe(kind: str, frame: np.ndarray, first: int, n: int, rng: np.rando
         cx, cy = _busy_point(frame, rng, margin=max(80, w // 8))
         x, y, bw, bh = _fit(cx - rw // 2, cy - rh // 2, rw, rh, w, h)
         reg = frame[y : y + bh, x : x + bw]
-        if float(g[y : y + bh, x : x + bw].mean()) < (95 if bold else 70):
+        if float(g[y : y + bh, x : x + bw].mean()) < (60 if bold else 70):
             continue
         s = float(edges[y : y + bh, x : x + bw].mean())
         if s > score:
@@ -89,7 +89,7 @@ def _plan_recipe(kind: str, frame: np.ndarray, first: int, n: int, rng: np.rando
     return Recipe(kind=kind, first=first, n=n, box=(x, y, bw, bh), angle=int(rng.integers(85, 121) if bold else rng.integers(70, 111)), sat=80 if bold else 40)
 
 
-def apply_recipe(r: Recipe, frames: list[np.ndarray]) -> list[np.ndarray]:
+def apply_recipe(r: Recipe, frames: list[np.ndarray], prev: np.ndarray | None = None) -> list[np.ndarray]:
     x, y, w, h = r.box
     out = []
     for f in frames:
@@ -100,6 +100,8 @@ def apply_recipe(r: Recipe, frames: list[np.ndarray]) -> list[np.ndarray]:
             hsv = cv2.cvtColor(g[y : y + h, x : x + w], cv2.COLOR_BGR2HSV)
             hsv[..., 0] = (hsv[..., 0].astype(np.int16) + r.angle) % 180
             hsv[..., 1] = np.clip(hsv[..., 1].astype(np.int16) + r.sat, 0, 255).astype(np.uint8)
+            if r.sat > 40:  # the bold profile: a vivid, bright patch, not a dark one
+                hsv[..., 2] = np.clip(hsv[..., 2].astype(np.float32) * 1.35 + 55, 0, 255).astype(np.uint8)
             g[y : y + h, x : x + w] = cv2.cvtColor(hsv, cv2.COLOR_HSV2BGR)
         elif r.kind == "missing_element":
             mask = np.zeros(g.shape[:2], np.uint8)
@@ -108,6 +110,8 @@ def apply_recipe(r: Recipe, frames: list[np.ndarray]) -> list[np.ndarray]:
         elif r.kind == "jitter":
             g[y : y + h, x : x + w] = f[y - r.dy : y - r.dy + h, x - r.dx : x - r.dx + w]
         out.append(g)
+    if r.kind == "dup" and out:  # a picture held one frame too long: its last frame once more (the clip gets one frame longer)
+        out.append(out[-1].copy())
     return out
 
 
@@ -128,16 +132,16 @@ def _caught(frames: list[np.ndarray], r: Recipe, offset: int, fps: float, size: 
     path.unlink(missing_ok=True)
     w = open_writer(path, fps, size)
     planted = list(frames)
-    planted[offset : offset + r.n] = apply_recipe(r, frames[offset : offset + r.n])
+    planted[offset : offset + r.n] = apply_recipe(r, frames[offset : offset + r.n], frames[offset - 1])  # a dup is one frame longer than the picture it replaces
     for f in planted:
         w.write(f)
     w.release()
     rep = check_video(path, tmp / "snip_report", crops=False)
-    truth = VideoTruthError(code=CODE_OF[r.kind], frames=list(range(offset, offset + r.n)), bbox=None if r.kind == "blank" else r.box)  # type: ignore[arg-type]
+    truth = VideoTruthError(code=CODE_OF[r.kind], frames=list(range(offset, offset + r.n + (1 if r.kind == "dup" else 0))), bbox=None if r.kind in ("blank", "dup") else r.box)  # type: ignore[arg-type]
     return any(f.confidence >= config.REPORT_MIN_CONFIDENCE and hits(f, truth) for f in rep.flags)
 
 
-def inject_demo(src: str | Path, out: str | Path, count: int = 8, seed: int = 7, codec: str | None = None, rounds: int = 3, bold: bool = False) -> VideoTruth:
+def inject_demo(src: str | Path, out: str | Path, count: int = 8, seed: int = 7, codec: str | None = None, rounds: int = 3, bold: bool = False, kinds_list: list[str] | None = None) -> VideoTruth:
     src_p, out_p = Path(src), Path(out)
     if out_p.exists():
         raise FileExistsError(f"{out_p} already exists; refusing to overwrite")
@@ -153,7 +157,8 @@ def inject_demo(src: str | Path, out: str | Path, count: int = 8, seed: int = 7,
                 for fr in pic.frames:
                     pic_of[fr] = (pic.first, pic.last)
     base = KINDS_BOLD if bold else KINDS
-    kinds = list(base[:count]) if count <= len(base) else [base[i % len(base)] for i in range(count)]
+    kinds = list(kinds_list) if kinds_list else (list(base[:count]) if count <= len(base) else [base[i % len(base)] for i in range(count)])
+    count = len(kinds)
     slot = info.frame_count / count
     cap = cv2.VideoCapture(str(src_p))
     tmp = Path(tempfile.mkdtemp(prefix="animecheck-demo-plant-"))
@@ -171,8 +176,8 @@ def inject_demo(src: str | Path, out: str | Path, count: int = 8, seed: int = 7,
             for i, kind in enumerate(kinds):
                 if i in recipes:
                     continue
-                for attempt in range(28):
-                    kind_now = kind if attempt < 14 else FALLBACK[attempt % len(FALLBACK)]  # a stretch where this kind is never caught gets another kind
+                for attempt in range(70 if kinds_list else 28):
+                    kind_now = kind if (attempt < 14 or kinds_list) else FALLBACK[attempt % len(FALLBACK)]  # a stretch where this kind is never caught gets another kind
                     f, n = _pick(int((i + rng.uniform(0.15, 0.85)) * slot), kind_now, pic_of)
                     if not usable(f, n) or any(abs(f - r.first) < 24 for r in recipes.values()):
                         continue
@@ -252,8 +257,12 @@ def kinds_slot(r: Recipe, kinds: list[str], slot: float) -> int:
 
 def _truth(plan: list[Recipe]) -> VideoTruth:
     t = VideoTruth(source="")
-    for r in plan:
-        t.errors.append(VideoTruthError(code=CODE_OF[r.kind], frames=list(range(r.first, r.first + r.n)), bbox=None if r.kind == "blank" else r.box, note=f"demo {r.kind}"))  # type: ignore[arg-type]
+    shift = 0  # a dup makes the clip one frame longer: everything after it moves up by one in the planted clip
+    for r in sorted(plan, key=lambda r: r.first):
+        first = r.first + shift
+        n = r.n + (1 if r.kind == "dup" else 0)
+        t.errors.append(VideoTruthError(code=CODE_OF[r.kind], frames=list(range(first, first + n)), bbox=None if r.kind in ("blank", "dup") else r.box, note=f"demo {r.kind}"))  # type: ignore[arg-type]
+        shift += 1 if r.kind == "dup" else 0
     return t
 
 
@@ -263,6 +272,7 @@ def _write(cap: cv2.VideoCapture, src: Path, out: Path, plan: list[Recipe], info
     by_first = {r.first: r for r in plan}
     cap.set(cv2.CAP_PROP_POS_FRAMES, 0)
     i = 0
+    last = None
     try:
         while i < info.frame_count:
             r = by_first.get(i)
@@ -273,14 +283,16 @@ def _write(cap: cv2.VideoCapture, src: Path, out: Path, plan: list[Recipe], info
                     if not ok:
                         break
                     frames.append(f)
-                for f in apply_recipe(r, frames):
+                for f in apply_recipe(r, frames, last):
                     writer.write(f)
+                    last = f
                 i += r.n
                 continue
             ok, f = cap.read()
             if not ok:
                 break
             writer.write(f)
+            last = f
             i += 1
     finally:
         writer.release()

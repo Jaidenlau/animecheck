@@ -100,7 +100,41 @@ def end(rng: np.random.Generator) -> np.ndarray:
     return (np.sin(2 * np.pi * 261.63 * t) + 0.6 * np.sin(2 * np.pi * 392.0 * t)) * _env(len(t), 0.05, 0.5) * 0.25
 
 
-KINDS = {"click": click, "key": key, "tick": tick, "pop": pop, "whoosh": whoosh, "zap": zap, "chime": chime, "end": end}
+def hit(rng: np.random.Generator) -> np.ndarray:
+    """An impact: a low sine that drops, a burst of noise, a short bright crack."""
+    d = 1.1
+    t = _t(d)
+    f = 44 + 90 * np.exp(-t / 0.05)
+    boom = np.sin(2 * np.pi * np.cumsum(f) / SR) * _env(len(t), 0.001, 0.28)
+    noise = rng.standard_normal(len(t))
+    noise = np.convolve(noise, np.ones(5) / 5, mode="same") * _env(len(t), 0.0005, 0.07)
+    crack = np.sin(2 * np.pi * 1900 * t) * _env(len(t), 0.0005, 0.012) * 0.5
+    return (boom * 1.0 + noise * 0.55 + crack) * 0.95
+
+
+def riser(rng: np.random.Generator) -> np.ndarray:
+    """A rising swell of filtered noise and a climbing tone, about a second."""
+    d = 1.0
+    n = int(SR * d)
+    t = np.arange(n) / SR
+    noise = rng.standard_normal(n)
+    out = np.zeros(n)
+    lp = 0.0
+    cut = 0.01 + 0.5 * (t / d) ** 2
+    for i in range(n):
+        lp += cut[i] * (noise[i] - lp)
+        out[i] = lp
+    tone = np.sin(2 * np.pi * np.cumsum(180 * 2 ** (t / d * 3.2)) / SR) * 0.25
+    return (out * 2.4 + tone) * (t / d) ** 1.8 * 0.6
+
+
+def count(rng: np.random.Generator) -> np.ndarray:
+    """A very small tick for a fast counter."""
+    t = _t(0.03)
+    return np.sin(2 * np.pi * 2200 * t) * _env(len(t), 0.0004, 0.006) * 0.35
+
+
+KINDS = {"hit": hit, "riser": riser, "count": count, "click": click, "key": key, "tick": tick, "pop": pop, "whoosh": whoosh, "zap": zap, "chime": chime, "end": end}
 
 
 def render(events: list[dict], seconds: float | None = None, seed: int = 3) -> np.ndarray:
