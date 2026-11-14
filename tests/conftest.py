@@ -18,4 +18,11 @@ def _plain_wide_terminal(monkeypatch: pytest.MonkeyPatch):  # type: ignore[no-un
     monkeypatch.setenv("NO_COLOR", "1")
     monkeypatch.setenv("COLUMNS", "200")
     monkeypatch.delenv("FORCE_COLOR", raising=False)
+    try:  # typer decides at import time (GitHub Actions, FORCE_COLOR) to force colour and a fixed width
+        import typer.rich_utils as ru
+
+        monkeypatch.setattr(ru, "FORCE_TERMINAL", False, raising=False)
+        monkeypatch.setattr(ru, "MAX_WIDTH", 200, raising=False)
+    except ImportError:
+        pass
     yield
