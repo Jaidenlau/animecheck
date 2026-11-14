@@ -154,13 +154,14 @@ def check_video_cmd(
     video: Annotated[Path, typer.Argument(help="Finished footage, .mp4 or .mov (never modified).")],
     out: Annotated[Path, typer.Option("--out", help="Folder for video_report.json and the crops (created).")],
     no_crops: Annotated[bool, typer.Option("--no-crops", help="Skip the side-by-side frame crops.")] = False,
+    profile: Annotated[Optional[Path], typer.Option("--profile", help="studio_profile.json with video.ignore_boxes (logos, subtitles, credits to leave out).")] = None,
 ) -> None:
     """Check finished footage: colour pops, dropped elements, jitter, duplicated or skipped frames, blank frames (SPEC 15)."""
     from animecheck.video.clip import VideoError
     from animecheck.video.runner import check_video
 
     try:
-        report = check_video(video, out, crops=not no_crops)
+        report = check_video(video, out, crops=not no_crops, profile=profile)
     except (VideoError, ValueError) as e:
         _log_error("check-video", e)
         typer.echo(str(e), err=True)

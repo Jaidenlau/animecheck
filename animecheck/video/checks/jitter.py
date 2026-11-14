@@ -35,14 +35,19 @@ class JitterCheck(VideoCheck):
         textured = align.texture_blocks(clip.gray(tri.n)) >= config.VIDEO_JITTER_TEXTURE
         gn = clip.gray(tri.n).astype(np.float32)
         gp, gq = cv2.cvtColor(tri.P, cv2.COLOR_BGR2GRAY).astype(np.float32), cv2.cvtColor(tri.Q, cv2.COLOR_BGR2GRAY).astype(np.float32)
-        matched = (align.blocks(np.abs(gn - gp)) < config.VIDEO_JITTER_RESIDUAL) & (align.blocks(np.abs(gn - gq)) < config.VIDEO_JITTER_RESIDUAL)
+        res = np.maximum(align.blocks(np.abs(gn - gp)), align.blocks(np.abs(gn - gq)))
+        matched = res < config.VIDEO_JITTER_RESIDUAL
         moved = textured & (total >= config.VIDEO_JITTER_SUM_PX) & (gap < config.VIDEO_JITTER_AGREE * total)
+        moved &= tri.valid
         mask = moved & matched
+        # the same content moved reads close to zero; a redrawn pose or a moving character does not (SPEC 15.4): anything less solid is capped
+        solid = bool(mask.any()) and float(np.percentile(res[mask], 10)) < config.VIDEO_JITTER_SOLID
+        fast = tri.global_motion > config.VIDEO_JITTER_MAX_GLOBAL_PX or not solid
         flags = []
         found = align.regions(mask)
         if found and int(moved.sum()) >= config.VIDEO_JITTER_WHOLE_SHARE * max(1, int(textured.sum())):  # most of what can be tracked moved: the frame jumped
             move = float(np.median(total[moved])) / 2.0 * clip.scale
-            return [make_flag(clip, self.code, tri.pic.frames, config.VIDEO_JITTER_WHOLE_FRAME_CONFIDENCE, "the position the frames before and after agree on",
+            return [make_flag(clip, self.code, tri.pic.frames, min(config.VIDEO_JITTER_WHOLE_FRAME_CONFIDENCE, config.VIDEO_EFFECT_CAP) if fast else config.VIDEO_JITTER_WHOLE_FRAME_CONFIDENCE, "the position the frames before and after agree on",
                               f"the whole frame is out of place by about {move:.0f} px", None, detail_ja=f"約{move:.0f}px位置がずれています・画面全体",
                               detail_en=f"about {move:.0f} px out of place, whole frame")]
         for x0, y0, x1, y1, blocks_ in found:
@@ -50,7 +55,7 @@ class JitterCheck(VideoCheck):
             cell = np.s_[y0:y1, x0:x1]
             move = float(np.median(total[cell][mask[cell]])) / 2.0 * clip.scale
             flags.append(make_flag(
-                clip, self.code, tri.pic.frames, config.VIDEO_JITTER_WHOLE_FRAME_CONFIDENCE if whole else config.VIDEO_JITTER_CONFIDENCE,
+                clip, self.code, tri.pic.frames, min(config.VIDEO_JITTER_CONFIDENCE, config.VIDEO_EFFECT_CAP) if fast else config.VIDEO_JITTER_CONFIDENCE,
                 "the position the frames before and after agree on", f"out of place by about {move:.0f} px", None if whole else (x0 * b, y0 * b, x1 * b, y1 * b),
                 detail_ja=f"約{move:.0f}px位置がずれています" + ("・画面全体" if whole else ""), detail_en=f"about {move:.0f} px out of place" + (", whole frame" if whole else ""),
             ))

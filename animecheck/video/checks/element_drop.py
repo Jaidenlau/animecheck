@@ -28,6 +28,7 @@ class ElementDropCheck(VideoCheck):
             & (np.minimum(e_p, e_q) >= config.VIDEO_DROP_EDGE_AGREE * np.maximum(e_p, e_q))  # both neighbours have the element
             & (e_n < config.VIDEO_DROP_EDGE_LEFT * ref)  # and it is gone here
         )
+        mask &= tri.valid
         b = config.VIDEO_BLOCK_PX
         return [
             make_flag(clip, self.code, tri.pic.frames, config.VIDEO_DROP_CONFIDENCE, "the element seen before and after", "the element is gone", (x0 * b, y0 * b, x1 * b, y1 * b),

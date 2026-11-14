@@ -111,3 +111,139 @@ def make_clip(out_path: str | Path, seed: int = 1, shots: int = 3, seconds_per_s
     finally:
         shutil.rmtree(tmp, ignore_errors=True)
     return out
+
+
+# -- intentional effects, transitions, overlays, holds, telecine (SPEC 15.5): synthetic versions for the clean test ---------------------
+EXTRAS_KEY = "extras.json"
+
+
+def _flash(f: np.ndarray, gain: int = 90) -> np.ndarray:
+    return np.clip(f.astype(np.int16) + gain, 0, 255).astype(np.uint8)
+
+
+def _smear(f: np.ndarray) -> np.ndarray:
+    k = max(9, f.shape[1] // 20) | 1
+    return cv2.blur(f, (k, 1))
+
+
+def _sparkles(f: np.ndarray, rng: np.random.Generator) -> np.ndarray:
+    g = f.copy()
+    h, w = f.shape[:2]
+    for _ in range(14):
+        cv2.circle(g, (int(rng.integers(w // 8, w - w // 8)), int(rng.integers(h // 8, h - h // 8))), max(2, w // 160), (255, 255, 255), -1)
+    return g
+
+
+def _lightning(f: np.ndarray, rng: np.random.Generator) -> np.ndarray:
+    g = _flash(f, 45)
+    h, w = f.shape[:2]
+    pts, x = [], int(rng.integers(w // 4, 3 * w // 4))
+    for y in range(0, h, max(4, h // 12)):
+        pts.append((x, y))
+        x += int(rng.integers(-w // 14, w // 14))
+    cv2.polylines(g, [np.array(pts, np.int32)], False, (255, 255, 255), max(2, w // 160))
+    return g
+
+
+def _burn_overlays(frames: list[np.ndarray]) -> None:
+    """A subtitle line along the bottom and a corner logo, on every frame, always at the same place."""
+    for f in frames:
+        h, w = f.shape[:2]
+        cv2.putText(f, "This long battle may finally end tonight.", (w // 8, h - h // 14), cv2.FONT_HERSHEY_DUPLEX, max(0.5, w / 900), (0, 0, 0), max(3, w // 200) + 2, cv2.LINE_AA)
+        cv2.putText(f, "This long battle may finally end tonight.", (w // 8, h - h // 14), cv2.FONT_HERSHEY_DUPLEX, max(0.5, w / 900), (255, 255, 255), max(1, w // 300), cv2.LINE_AA)
+        x0, y0 = w - w // 6, h // 14
+        cv2.rectangle(f, (x0, y0), (x0 + w // 8, y0 + h // 8), (30, 30, 200), -1)
+        cv2.putText(f, "ABC", (x0 + w // 70, y0 + h // 11), cv2.FONT_HERSHEY_DUPLEX, max(0.5, w / 700), (255, 255, 255), max(1, w // 300), cv2.LINE_AA)
+
+
+def apply_extras(shots: list[list[np.ndarray]], rng: np.random.Generator) -> tuple[list[np.ndarray], dict[str, list[int]]]:
+    """Joins the shots, planting every kind of intentional effect. Returns the frames and ``{kind: [first frames]}``.
+
+    Per shot (positions are fractions of the shot, so any clip length works): shot 0 gets a flash (2 frames), an impact frame, lightning, a
+    strobe (4 frames) and sparkles; shot 1 a smear frame, a camera shake (6 frames) and a deliberate hold (12 frames); the boundary between
+    shots 0 and 1 is a crossfade of 8 frames, the one between 1 and 2 a fade through black of 8 frames. Every frame carries the subtitle and logo.
+    """
+    marks: dict[str, list[int]] = {k: [] for k in ("flash", "impact", "lightning", "strobe", "sparkle", "smear", "shake", "hold", "crossfade", "fade")}
+    shots = [[f.copy() for f in s] for s in shots]  # never touch the caller's frames
+    for s in shots:
+        _burn_overlays(s)
+    offsets = np.cumsum([0] + [len(s) for s in shots])
+    a = shots[0]
+    n = len(a)
+    for kind, pos in (("flash", 0.20), ("impact", 0.32), ("lightning", 0.44), ("strobe", 0.56), ("sparkle", 0.70)):
+        i = int(n * pos)
+        if kind == "flash":
+            a[i], a[i + 1] = _flash(a[i]), _flash(a[i + 1])
+        elif kind == "impact":
+            a[i] = 255 - a[i]
+        elif kind == "lightning":
+            a[i] = _lightning(a[i], rng)
+        elif kind == "strobe":
+            for j in range(4):
+                a[i + j] = _flash(a[i + j], 80) if j % 2 == 0 else np.clip(a[i + j].astype(np.int16) - 70, 0, 255).astype(np.uint8)
+        else:
+            for j in range(3):
+                a[i + j] = _sparkles(a[i + j], rng)
+        marks[kind].append(int(offsets[0] + i))
+    b = shots[1]
+    nb = len(b)
+    i = int(nb * 0.25)
+    b[i] = _smear(b[i])
+    marks["smear"].append(int(offsets[1] + i))
+    i = int(nb * 0.45)
+    h, w = b[i].shape[:2]
+    for j in range(6):
+        m = np.float32([[1, 0, (w // 40) * (1 if j % 2 == 0 else -1)], [0, 1, (h // 40) * (1 if j % 2 == 0 else -1)]])
+        b[i + j] = cv2.warpAffine(b[i + j], m, (w, h), borderMode=cv2.BORDER_REPLICATE)
+    marks["shake"].append(int(offsets[1] + i))
+    i = int(nb * 0.65)
+    for j in range(1, 12):
+        b[i + j] = b[i].copy()
+    marks["hold"].append(int(offsets[1] + i))
+    k = 8
+    for s_idx, kind in ((0, "crossfade"), (1, "fade")):
+        if s_idx + 1 >= len(shots):
+            break
+        src, dst = shots[s_idx], shots[s_idx + 1]
+        marks[kind].append(int(offsets[s_idx + 1]) - k)
+        for j in range(k):
+            t = (j + 1) / (k + 1)
+            end = src[-k + j].astype(np.float32)
+            if kind == "crossfade":
+                src[-k + j] = np.clip(end * (1 - t) + dst[j].astype(np.float32) * t, 0, 255).astype(np.uint8)
+            else:  # fade out through black, then the next shot fades in over its first frames
+                src[-k + j] = (end * (1 - t)).astype(np.uint8)
+                dst[j] = (dst[j].astype(np.float32) * t).astype(np.uint8)
+    return [f for s in shots for f in s], marks
+
+
+def telecine(frames: list[np.ndarray]) -> list[np.ndarray]:
+    """3:2 pulldown on a frame basis: four film frames A B C D become five video frames A B C C D (one repeat, fixed phase). Meant for 29.97 fps."""
+    out: list[np.ndarray] = []
+    for i in range(0, len(frames) - 3, 4):
+        a, b, c, d = frames[i : i + 4]
+        out += [a, b, c, c, d]
+    return out
+
+
+def make_extras_clip(out_path: str | Path, seed: int = 1, size: tuple[int, int] = (480, 270), fps: float = 24.0, seconds_per_shot: float = 5.0) -> Path:
+    """A clean synthetic clip that carries every intentional effect, both transitions, burned-in overlays and a deliberate hold (nothing in it is an error)."""
+    out = Path(out_path)
+    if out.exists():
+        raise FileExistsError(f"{out} already exists; refusing to overwrite")
+    out.parent.mkdir(parents=True, exist_ok=True)
+    rng = np.random.default_rng(seed)
+    tmp = Path(tempfile.mkdtemp(prefix="animecheck_clip_"))
+    try:
+        shots = [render_shot(seed * 100 + s, int(seconds_per_shot * fps), 2 if s != 1 else 1, CAMERAS[s % len(CAMERAS)], size, tmp) for s in range(3)]
+        frames, marks = apply_extras(shots, rng)
+        writer = open_writer(out, fps, size, None)
+        for f in frames:
+            writer.write(f)
+        writer.release()
+        import json as _json
+
+        out.with_name(out.name + ".extras.json").write_text(_json.dumps(marks), encoding="utf-8")
+    finally:
+        shutil.rmtree(tmp, ignore_errors=True)
+    return out

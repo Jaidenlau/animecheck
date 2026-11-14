@@ -111,6 +111,32 @@ class Triplet:
     def N(self) -> np.ndarray:
         return self.clip.bgr(self.n)
 
+    @property
+    def valid(self) -> np.ndarray:
+        """Blocks whose warped samples (from both neighbours) mostly came from inside the neighbour frame. Content that enters the picture
+        (a camera move, a wipe) has no counterpart in the neighbour and cannot be compared."""
+        if "valid" not in self._cache:
+            h, w = self.flow_p.shape[:2]
+            gx, gy = np.meshgrid(np.arange(w, dtype=np.float32), np.arange(h, dtype=np.float32))
+            ok = np.ones((h, w), np.float32)
+            for fl in (self.flow_p, self.flow_q):
+                x, y = gx + fl[..., 0], gy + fl[..., 1]
+                ok *= ((x >= 0) & (x <= w - 1) & (y >= 0) & (y <= h - 1)).astype(np.float32)
+            share = blocks(ok)
+            self._cache["valid"] = (cv2.erode((share >= config.VIDEO_VALID_SHARE).astype(np.uint8), np.ones((3, 3), np.uint8)) > 0)
+        return self._cache["valid"]  # type: ignore[return-value]
+
+    @property
+    def global_motion(self) -> float:
+        """The picture's own speed (analysis px per frame): half the difference between the flows to the two neighbours, which is the speed
+        of steady motion and zero for a pure jump (both neighbours then lie the same way)."""
+        if "g" not in self._cache:
+            mag = np.hypot(*np.moveaxis(self.flow_p - self.flow_q, -1, 0)) / 2
+            tex = texture_blocks(self.clip.gray(self.n)) >= config.VIDEO_JITTER_TEXTURE
+            bm = blocks(mag)
+            self._cache["g"] = np.array(float(np.median(bm[tex])) if tex.any() else 0.0)
+        return float(self._cache["g"])
+
 
 def triplets(clip: Clip):  # type: ignore[no-untyped-def]
     """Every picture that has a picture on each side inside its shot."""

@@ -24,15 +24,25 @@ class ColorPopCheck(VideoCheck):
         e_n, e_p, e_q = align.edge_blocks(gray(tri.N)), align.edge_blocks(gray(tri.P)), align.edge_blocks(gray(tri.Q))
         keep = lambda e, ref: np.abs(e - ref) <= config.VIDEO_POP_EDGE_KEEP * np.maximum(e, ref) + 0.03  # noqa: E731
         mask = (d_np > config.VIDEO_POP_DE) & (d_nq > config.VIDEO_POP_DE) & (d_pq < config.VIDEO_POP_NEIGHBOUR_DE) & keep(e_n, e_p) & keep(e_n, e_q)
+        mask &= tri.valid
         flags = []
         b = config.VIDEO_BLOCK_PX
         for x0, y0, x1, y1, blocks_ in align.regions(mask):
             whole = blocks_ >= config.VIDEO_POP_WHOLE_FRAME_SHARE * mask.size
             cell = np.s_[y0:y1, x0:x1]
             shift = float(np.median(np.minimum(d_np[cell], d_nq[cell])[mask[cell]]))
+            d_l = np.abs(lab_n[..., 0] - (lab_p[..., 0] + lab_q[..., 0]) / 2)[cell][mask[cell]]
+            signed = (lab_n[..., 0] - (lab_p[..., 0] + lab_q[..., 0]) / 2)[cell][mask[cell]]
+            light = (float(np.median(d_l)) / max(shift, 1e-6) >= config.VIDEO_EFFECT_LIGHT_SHARE  # mostly a change of brightness: a glow or flare
+                     or (float(np.median(signed)) >= config.VIDEO_BRIGHTEN and float(np.median(((lab_p[..., 0] + lab_q[..., 0]) / 2)[cell][mask[cell]])) < config.VIDEO_DARK_L)  # or light added in the dark: a glow, flare or sparkle
+                     or tri.global_motion > config.VIDEO_COLOR_MAX_GLOBAL_PX)  # or the picture moves too fast for the neighbours to line up
+            conf = config.VIDEO_POP_WHOLE_FRAME_CONFIDENCE if whole else config.VIDEO_POP_CONFIDENCE
+            if light:
+                conf = min(conf, config.VIDEO_EFFECT_CAP)
             flags.append(make_flag(
-                clip, self.code, tri.pic.frames, config.VIDEO_POP_WHOLE_FRAME_CONFIDENCE if whole else config.VIDEO_POP_CONFIDENCE,
+                clip, self.code, tri.pic.frames, conf,
                 "the colour of the frames before and after", f"colour differs by about {shift:.0f} ΔE", None if whole else (x0 * b, y0 * b, x1 * b, y1 * b),
-                detail_ja=f"前後と約{shift:.0f}ΔE違い" + ("・画面全体" if whole else ""), detail_en=f"about {shift:.0f} ΔE from both neighbours" + (", whole frame" if whole else ""),
+                detail_ja=f"前後と約{shift:.0f}ΔE違い" + ("・画面全体" if whole else "") + ("・光の演出または速い動きの可能性" if light else ""),
+                detail_en=f"about {shift:.0f} ΔE from both neighbours" + (", whole frame" if whole else "") + (", brightening or fast motion: possibly a glow or flare" if light else ""),
             ))
         return flags

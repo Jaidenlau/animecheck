@@ -13,6 +13,7 @@ from animecheck.video.schemas import VideoFlag
 class VideoCheck(ABC):
     code: str
     needs_triplets: bool = False
+    context = None  # a video.context.Context, set by the runner; a check run alone builds its own when it needs one
 
     def judge(self, tri: Triplet) -> list[VideoFlag]:
         return []

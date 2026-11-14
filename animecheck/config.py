@@ -558,23 +558,57 @@ VIDEO_DROP_EDGE_MIN: float = 0.05
 VIDEO_DROP_EDGE_LEFT: float = 0.6
 VIDEO_DROP_CONFIDENCE: float = 0.8
 # JITTER
-VIDEO_JITTER_SUM_PX: float = 3.0
+VIDEO_JITTER_SUM_PX: float = 10.0  # |fp + fq| (twice the displacement): about 1.6% of the frame width
 VIDEO_JITTER_AGREE: float = 0.35
 VIDEO_JITTER_TEXTURE: float = 6.0  # mean gradient magnitude a block needs before its motion counts
 VIDEO_JITTER_CONFIDENCE: float = 0.8
-VIDEO_JITTER_RESIDUAL: float = 12.0  # after warping, a block must match both neighbours this closely (grey levels) or the flow is not a real correspondence
+VIDEO_JITTER_RESIDUAL: float = 20.0
+VIDEO_JITTER_SOLID: float = 9.0  # 10th percentile of the residual over the moved blocks: identical content moved reads low, a redrawn character does not  # after warping, a block must match both neighbours this closely (grey levels) or the flow is not a real correspondence
 VIDEO_JITTER_WHOLE_SHARE: float = 0.5  # share of the trackable blocks that moved for it to count as the whole frame
 VIDEO_JITTER_WHOLE_FRAME_CONFIDENCE: float = 0.6
 # FRAME_DUP_DROP
-VIDEO_CADENCE_MIN_PICTURES: int = 8
-VIDEO_CADENCE_COVER: float = 0.8
 VIDEO_CADENCE_CONFIDENCE: float = 0.65
 VIDEO_SKIP_RATIO: tuple[float, float] = (1.7, 2.3)
 VIDEO_SKIP_CONFIDENCE: float = 0.6
-VIDEO_SKIP_MIN_STEP_PX: float = 0.4  # a camera step shorter than this (analysis pixels) is not measured well enough to judge
 # BLANK_FRAME
 VIDEO_BLANK_STD: float = 2.0
 VIDEO_BLANK_NEIGHBOUR_STD: float = 8.0
 VIDEO_BLANK_BLACK_MEAN: float = 16.0
 VIDEO_BLANK_BLACK_CONFIDENCE: float = 0.9
 VIDEO_BLANK_FLAT_CONFIDENCE: float = 0.8
+
+
+# SPEC 15.5 footage context (Step 27). Set on the Demon Slayer trailer only.
+VIDEO_THUMB: tuple[int, int] = (32, 18)
+VIDEO_TRANSITION_WINDOWS: tuple[int, ...] = (3, 5, 8, 12, 16)
+VIDEO_TRANSITION_ENDS_DIFF: float = 15.0  # the two ends of a blend must differ at least this much (grey levels, thumbnails)
+VIDEO_TRANSITION_RESIDUAL: float = 3.0
+VIDEO_TRANSITION_T: tuple[float, float] = (0.08, 0.92)
+VIDEO_EFFECT_LUMA_JUMP: float = 12.0  # a run of 1 to 3 frames that differs from both sides by this (grey levels) while the sides agree
+VIDEO_EFFECT_SAT_JUMP: float = 0.10  # same for the share of near-white pixels
+VIDEO_EFFECT_SIDES_AGREE: float = 0.5  # the sides agree when they differ by less than this share of the jump
+VIDEO_EFFECT_PICTURE_JUMP: float = 25.0  # a whole picture unlike both sides by this much (mean grey difference of thumbnails)
+VIDEO_EFFECT_SMEAR: float = 0.7
+VIDEO_EFFECT_STROBE_JUMP: float = 8.0
+VIDEO_EFFECT_CAP: float = 0.5
+VIDEO_EFFECT_LIGHT_SHARE: float = 0.7  # luminance part of a colour change at or above this: light (glow, flare), not a colour error
+VIDEO_VIOLENT_RATIO: float = 4.0
+VIDEO_SHAKE_COUNT: int = 3
+VIDEO_SHAKE_WINDOW: int = 24
+VIDEO_COLOR_MAX_GLOBAL_PX: float = 4.0  # alignment is unreliable when the whole picture moves this fast
+VIDEO_BRIGHTEN: float = 4.0  # a region brighter than both neighbours by this (L*) ...
+VIDEO_DARK_L: float = 35.0  # ... where the neighbours are dark (L* below this): a glow, flare or sparkle, not a wrong colour
+VIDEO_JITTER_MAX_GLOBAL_PX: float = 4.0  # when the whole picture moves more than this per frame a local jump cannot be told from the motion
+VIDEO_VALID_SHARE: float = 0.9  # a block counts only when this share of its warped samples came from inside the neighbour frame
+VIDEO_OVERLAY_STD: float = 2.5
+VIDEO_OVERLAY_OTHER_STD: float = 8.0
+VIDEO_OVERLAY_STROKE_SHARE: float = 0.04  # share of a block's pixels that are static strokes for it to belong to an overlay
+VIDEO_OVERLAY_MIN_FRAMES: int = 12
+VIDEO_OVERLAY_INSIDE: float = 0.5
+VIDEO_CADENCE_MIN_PICTURES: int = 16
+VIDEO_CADENCE_COVER: float = 0.95
+VIDEO_DELIBERATE_HOLD: int = 5  # a picture held this many frames or more is a deliberate hold
+VIDEO_SKIP_MIN_STEP_PX: float = 0.8  # a camera step shorter than this (analysis pixels) is not measured well enough to judge
+VIDEO_SKIP_STEADY_CV: float = 0.2
+VIDEO_PULLDOWN_FPS: tuple[float, float] = (29.9, 30.1)
+VIDEO_PULLDOWN_COVER: float = 0.8

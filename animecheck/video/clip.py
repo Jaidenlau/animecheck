@@ -55,6 +55,10 @@ def detect_shots(hist: np.ndarray, fps: float) -> list[Shot]:
             continue
         if hist_distance(hist[c - 2], hist[c]) < config.VIDEO_CUT_HIST or d1[c + 1] >= config.VIDEO_CUT_HIST:
             continue
+        if any(c - k >= 0 and hist_distance(hist[c - k], hist[c]) < config.VIDEO_CUT_HIST for k in (2, 3)):
+            continue  # the picture before the odd frames is this one again: an effect in the middle of a shot
+        if any(c + k < n and hist_distance(hist[c], hist[c + k]) >= config.VIDEO_CUT_HIST for k in (2, 3)):
+            continue  # the new picture does not last: a flash of two or three frames, not a new shot
         cuts.append(c)
     starts = [0]
     for c in cuts:
