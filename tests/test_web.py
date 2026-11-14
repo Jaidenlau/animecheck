@@ -87,7 +87,7 @@ def test_page_is_served_with_the_token_and_loads_nothing_from_elsewhere(srv) -> 
     assert status == 200 and TOKEN in html and "__TOKEN__" not in html
     assert "http://" not in PAGE and "https://" not in PAGE
     assert not re.search(r"<(script|link|img|iframe)[^>]+(src|href)=", PAGE), "everything must be inline"
-    assert set(re.findall(r'"(/api/[a-z]+)', PAGE)) == {"/api/browse", "/api/check", "/api/feedback", "/api/fix", "/api/frame", "/api/undo", "/api/upload", "/api/recent", "/api/settings"}
+    assert set(re.findall(r'"(/api/[a-z]+)', PAGE)) == {"/api/browse", "/api/check", "/api/feedback", "/api/fix", "/api/frame", "/api/undo", "/api/upload", "/api/recent", "/api/settings", "/api/support", "/api/update"}
     assert "default-src 'none'" in headers["content-security-policy"] and "connect-src 'self'" in headers["content-security-policy"]
     assert headers["cache-control"] == "no-store"
 

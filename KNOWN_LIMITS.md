@@ -574,3 +574,16 @@ Four synthetic presets (`textured`, `bg_animation`, `crowd`, `cg_mixed`) and a c
 * **The risk of the skip.** A layer is skipped only when it is mostly outside the colour model AND either covers 60% of the frame or is shaded rather than flat. A converted real screenshot (`from-frame`)
   or a cel whose `palette.json` is far from its paint could meet that and be listed as not checked instead of checked; the report always lists it, and `cut.json` `"detect_materials": false` checks it as a cel.
   Real 背景動画 and 3DCG layers were not available; the thresholds are set on synthetic ones.
+
+## Offline updates and the support bundle (Step 38, SPEC 17)
+
+* **An update carries thresholds and wording, not code.** A packaged (PyInstaller) app cannot replace its own code safely, and an overlay of Python modules would not even be loaded by the frozen importer, so a code
+  change is a new installer. The update format has a signed file list, so a third kind of file could be added later.
+* **Only settings that code reads as `config.NAME` take effect.** `DEFAULT_TOLERANCE_DELTA_E` is copied at import time and is refused; a test fails if another module starts importing a setting by name. A constant that other constants
+  in `config.py` were computed from (derived at import) would change only itself.
+* **The signature key is the licence key** (domain-separated, so a licence is never an update). One leaked private key would sign both. No key rotation or revocation exists: a bad package can only be undone with `update-rollback`.
+  The check of `serial` is against what is installed on this computer, so deleting the updates folder allows an old package again.
+* **Not tried in a real browser:** the buttons use a file input and a blob download from the page. The endpoints and the page text are tested against a real server; the click path (file chooser, the download of the zip under the page's
+  `default-src 'none'` policy) was not driven with Playwright here.
+* **The support bundle keeps cut folder names and the studio name of the licence** (support needs them); the README says so. Home folder and user name are removed by text replacement, so a user name of fewer than 3 characters is not
+  replaced by name (the home path still is). A traceback line from a studio's own scripts, if any, is not recognised as private.

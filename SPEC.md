@@ -686,6 +686,9 @@ Section 15: `check-video`, shot detection, Farneback alignment, five checks (COL
 **Step 37 (parallel branch): hard materials.**
 7.21: `materials.py` (classification in `load_cut`), `synthetic/materials.py` and the presets `textured`, `bg_animation`, `crowd`, `cg_mixed`. Done when: `tests/test_materials.py` passes (each kind on hand-made pictures, a cel painted in wrong colours stays a cel, every older preset and the production preset stay plain cels, a clean cut of every new preset has no flag at 0.6 or above, background and CG layers are listed and not checked, the cel layers of the same cut are still checked, the opt-out), and `animecheck eval` on `evalset50_v8` gives the same recall as before (KNOWN_LIMITS.md).
 
+**Step 38 (parallel branch): offline updates and the support bundle.**
+Section 17: `updates.py`, `support.py`, `scripts/make_update.py`, the commands `update-install`, `update-status`, `update-rollback`, `support-bundle` and the two buttons of the page. Done when: `tests/test_updates.py`, `tests/test_support.py` and `tests/test_web_updates.py` pass (a valid package installs and applies, every kind of bad package is refused with nothing written, a licence cannot pass as an update, serial and minimum version, protected and unknown settings, rollback, a tampered installed update is ignored, the bundle holds only the allowed files and no studio data, the home folder is removed from the logs, both endpoints need the token, neither module makes a network call).
+
 **Step 16: notes mode and live reload (developer only).**
 `animecheck serve --demo --notes` adds a floating 「メモ」 button: click it, click any element, type a note, save. A note stores the screen, the element's CSS selector and visible text, a PNG crop of that area (in `ui_notes/`, drawn in the browser from the page's own DOM, no library), the text and a timestamp, in `ui_notes.json` at the repo root (git-tracked: no studio data). Notes show as numbered pins and can be edited, deleted, marked done with a one-line reply. In notes mode the page reloads itself when any UI file changes. `animecheck notes` prints the open notes. The Mac app starts with `--notes`. Never on without the flag: no endpoint and no script exist otherwise.
 Done when: `tests/test_notes.py` passes (saving, editing, deleting, bad input refused, token required, page script only in notes mode, live-reload version changes with a UI file, the notes command, the Mac app flag).
@@ -773,6 +776,24 @@ Clean footage (synthetic clips with real camera moves and animation on ones and 
 
 ### 15.9 Injector
 `animecheck inject-video <clean> --out <file> --errors 20 --seed N` writes the damaged clip and `<file>.truth.json`. Errors: COLOR_POP (a region hue-shifted for 1 to 2 frames), ELEMENT_DROP (a busy region filled in from its surroundings, so its edges are gone), JITTER (the whole frame, or a region, moved by 3 to 5% of the frame width for the frames of one picture), FRAME_DUP_DROP (a frame duplicated over the next, or removed with the sequence closed), BLANK_FRAME (a frame replaced by black or a flat colour). Injection never touches the first or last 3 frames of a shot, and errors are at least 12 frames apart.
+
+---
+
+## 17. Offline updates and the support bundle (Step 38)
+
+Both are the person's own action on their own computer. The app makes no network call for either: an update arrives as a file somebody hands over, and the support data is a file the person saves and chooses whether to send.
+
+### 17.1 Update from file
+`animecheck update-install <file.passato-update>` (and the page's 「更新ファイルから更新…」 / Update from file… button, which posts the file's bytes to `/api/update-install`) installs a signed update package (`animecheck/updates.py`). The package is a zip: `update.json` (the signed description: format, id, `serial`, `min_app_version`, issue date, notes in ja / en / zh, and every file's name, size and SHA-256) and the files it lists. The signature is Ed25519 over the canonical JSON of the description, with the prefix `passato-update-v1\n` so a licence (Section 16) can never pass as an update; the key is the issuer's, whose public half is `licence.PUBLIC_KEY_HEX`. `scripts/make_update.py` signs on the issuer's computer and refuses to sign a package the app would refuse.
+
+Everything is checked before anything is written; a failure names the reason in Japanese and English and installs nothing: a damaged zip or bad CRC; entry names that are not plain file names (no folders, no `..`, no absolute paths, no backslashes, no duplicates); sizes (1 MB a file, 5 MB in all); the signature; the format number; that no entry is missing from or extra to the signed list; each file's size and hash; `serial` higher than every installed one (an older package cannot be installed over a newer one); `min_app_version` not above this app's; and each file's content.
+
+An update may carry data only, so it works in the packaged app and cannot run code. Two files are allowed: `config_overrides.json` (`{"NAME": number}`: a new value for an existing upper-case numeric constant of `animecheck.config`, of the same kind (a whole number for an integer setting); `REPORT_MIN_CONFIDENCE`, `VERSION` and `DEFAULT_TOLERANCE_DELTA_E` can never be changed) and `labels.json` (new wording for entries that already exist in `CODE_LABELS` or `CODE_MESSAGES`, in a language that already exists). A new version of the program itself is not an update package: a packaged app cannot replace itself safely, so that is a new installer.
+
+Installed updates live in `<settings>/updates/<serial>/` (the folder of the licence file; `ANIMECHECK_SETTINGS_DIR` overrides it) with `active.json` naming the one in force. At the start of every command the app applies the active update after verifying it again (signature and every file's hash); one that does not verify is ignored and logged, never fatal. `update-rollback` makes the previous update (or none) active and deletes nothing; `update-status` lists them.
+
+### 17.2 Support bundle
+`animecheck support-bundle --out file.zip` (and the page's 「サポート用データを書き出す」 / Write support data button, a download from `/api/support-bundle`) writes one zip (`animecheck/support.py`) holding only: `README.txt` (what is and is not inside, in Japanese and English), `system.json` (app version, OS, Python, library versions, CPU and memory, the names (not values) of `ANIMECHECK_*` variables that are set), `settings.json` (the licence's state, id, studio, plan, dates and features, never its signature; the active update and what it changed), `updates.json` (installed updates' ids and notes) and `logs/` (the app's rotating log, up to 5 files). Never: pictures, cut folders, drawings, timesheets, palettes, reports or any other studio file. The home folder and user name are replaced by `~` and `<user>` in everything written; cut folder names stay in the log and the README says so. The app never sends the file.
 
 ---
 

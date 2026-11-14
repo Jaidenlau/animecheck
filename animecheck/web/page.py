@@ -302,6 +302,7 @@ html[lang="ja"] .intro .tag { font-family:"Hiragino Mincho ProN","Yu Mincho","No
 .keys td:first-child { width:240px; white-space:nowrap; }
 .keys kbd { font-size:13px; padding:1px 8px; }
 @media (max-width:760px) { .recent .rc { grid-template-columns:1fr auto; } .recent .rc .pt, .recent .rc .tm { display:none; } .setrow { grid-template-columns:1fr; } .setrow .lvl { grid-row:auto; grid-column:1; } }
+  .maint { display:flex; flex-wrap:wrap; align-items:center; gap:8px; padding:12px 0; } .maint h3 { flex:1 0 100%; margin:0; font-size:14px; } .maint .lead { flex:1 0 100%; margin:4px 0 0; }
 </style>
 </head>
 <body>
@@ -352,6 +353,7 @@ html[lang="ja"] .intro .tag { font-family:"Hiragino Mincho ProN","Yu Mincho","No
 <div class="intro" id="intro" hidden></div>
 <div class="picker" id="picker" hidden></div>
 <div class="pop" id="settings" hidden></div>
+<input type="file" id="updfile" accept=".passato-update,.zip" hidden>
 <div class="pop" id="help" hidden></div>
 <div class="veil" id="veil" hidden></div>
 <div class="prog" id="prog" hidden role="status"><div class="card"><h2 id="progtitle"></h2><div class="bar" id="progbar"><i id="progfill"></i></div><div class="det" id="progdet"></div></div></div>
@@ -462,17 +464,17 @@ const T = {
 };
 const SEVERITIES = ["high", "medium", "low"];
 const T2 = {
-  ja: { recent:"最近のカット", recentNone:"まだ最近のカットはありません。上の枠にフォルダをドロップしてください。", recentFail:"要修正 {n}件", settingsBtn:"設定", helpBtn:"ショートカット",
+  ja: { maintTitle:"メンテナンス", updateBtn:"更新ファイルから更新…", supportBtn:"サポート用データを書き出す", maintNote:"どちらもこのパソコンの中だけで行います。何も送信されません。", updating:"更新をインストールしています…", updated:"更新をインストールしました。次回の起動から有効です。", updateFailed:"更新をインストールできませんでした。", supportDone:"サポート用データを保存しました。送信はされていません。送るかどうかはご自身で決めてください。", recent:"最近のカット", recentNone:"まだ最近のカットはありません。上の枠にフォルダをドロップしてください。", recentFail:"要修正 {n}件", settingsBtn:"設定", helpBtn:"ショートカット",
     setTitle:"検査の感度", setIntro:"チェックごとに、どこまで知らせるかを選べます。「標準」がおすすめです。感度を上げると見逃しは減りますが、間違った指摘（誤検出）が増えます。",
     setReset:"すべて標準に戻す", setNote:"変えたあとは、カットを自動で検査し直します。", setHow:"この感度では、確かさ{n}%以上の指摘を表示します。",
     helpTitle:"キーボードショートカット", helpNote:"文字を入力しているときは使えません。",
     kPlay:"再生 / 一時停止", kFrame:"前 / 次のコマ", kFlag:"前 / 次の問題", kRight:"「正しい」", kWrong:"「誤検出」", kEnds:"最初 / 最後の問題", kOpen:"カットを開く（最初の画面）", kCheck:"再検査", kFix:"修正", kReport:"レポートを開く", kSet:"設定", kLang:"言語を切り替え", kHelp:"この一覧", kEsc:"閉じる" },
-  en: { recent:"Recent cuts", recentNone:"No recent cuts yet. Drop a folder in the box above.", recentFail:"{n} to fix", settingsBtn:"Settings", helpBtn:"Shortcuts",
+  en: { maintTitle:"Maintenance", updateBtn:"Update from file…", supportBtn:"Write support data", maintNote:"Both happen on this computer only. Nothing is sent.", updating:"Installing the update…", updated:"Update installed. It takes effect the next time the app starts.", updateFailed:"The update was not installed. ", supportDone:"The support data was saved. Nothing was sent; you decide whether to send it.", recent:"Recent cuts", recentNone:"No recent cuts yet. Drop a folder in the box above.", recentFail:"{n} to fix", settingsBtn:"Settings", helpBtn:"Shortcuts",
     setTitle:"Sensitivity of each check", setIntro:"For each check you can choose how much it reports. Standard is recommended. A higher sensitivity misses less but gives more false alarms.",
     setReset:"Reset all to Standard", setNote:"After a change the cut is checked again automatically.", setHow:"At this setting, findings with {n}% confidence or more are shown.",
     helpTitle:"Keyboard shortcuts", helpNote:"They are off while you are typing in a box.",
     kPlay:"Play / pause", kFrame:"Previous / next frame", kFlag:"Previous / next problem", kRight:"Mark “Correct”", kWrong:"Mark “False alarm”", kEnds:"First / last problem", kOpen:"Open a cut (the first screen)", kCheck:"Check again", kFix:"Fix", kReport:"Open the report", kSet:"Settings", kLang:"Change language", kHelp:"This list", kEsc:"Close" },
-  zh: { recent:"最近的镜头", recentNone:"还没有最近的镜头。请把文件夹拖到上面的框里。", recentFail:"{n} 处需修改", settingsBtn:"设置", helpBtn:"快捷键",
+  zh: { maintTitle:"维护", updateBtn:"从文件更新…", supportBtn:"导出支持数据", maintNote:"两者都只在这台电脑上进行，不会发送任何内容。", updating:"正在安装更新…", updated:"更新已安装，下次启动应用时生效。", updateFailed:"未能安装更新。", supportDone:"支持数据已保存。没有发送任何内容，是否发送由您决定。", recent:"最近的镜头", recentNone:"还没有最近的镜头。请把文件夹拖到上面的框里。", recentFail:"{n} 处需修改", settingsBtn:"设置", helpBtn:"快捷键",
     setTitle:"各项检查的灵敏度", setIntro:"可以为每一项检查选择提示到什么程度。推荐“标准”。灵敏度越高漏报越少，但误报越多。",
     setReset:"全部恢复为标准", setNote:"更改后会自动重新检查镜头。", setHow:"在此灵敏度下，显示置信度 {n}% 以上的提示。",
     helpTitle:"键盘快捷键", helpNote:"在输入框里打字时不可用。",
@@ -503,7 +505,11 @@ const CODES = {
     CANVAS_SPEC: { what:"画像の大きさ・ビット深度・解像度が納品規格と違います。", todo:"規格どおりのキャンバスで書き出し直してください。" },
     NAMING: { what:"ファイル名またはレイヤー名が、スタジオの命名規則に合っていません。", todo:"規則に合う名前に直してください。" },
     LAYER_COUNT: { what:"レイヤーの数が、タイムシートの列や画像ファイルと合っていません。", todo:"タイムシートと画像のレイヤーをそろえてください。" },
-    SHAPE_JUMP: { what:"影やハイライトの形・位置が、この動画だけ前後と違っています。", todo:"前後の動画と見比べて、意図した動きでなければ形をそろえてください。" }
+    SHAPE_JUMP: { what:"影やハイライトの形・位置が、この動画だけ前後と違っています。", todo:"前後の動画と見比べて、意図した動きでなければ形をそろえてください。" },
+    WRONG_VARIANT: { what:"このカットで指定された色変え（例：夜・夕方）と違う色セットで塗られています。", todo:"カットに指定された色変えの色指定で塗り直してください。" },
+    REUSE_MISMATCH: { what:"他のカットと兼用するセルが、元のセルと同じではありません。", todo:"元のカットのセルと照らし合わせ、兼用のはずなら元と同じものに差し替えてください。" },
+    HOLD_BROKEN: { what:"タイムシートで止め（動かさない指定）になっている間に、絵が変わっています。", todo:"止めの間は同じ絵のままにするか、動かすならタイムシートの指定を直してください。" },
+    OFF_MODEL: { what:"キャラクターの一部の形が、この動画だけ前後の動画と大きく違っています（他の線は一致しています）。", todo:"前後の動画と見比べて、意図した作画でなければ形を直してください。ポーズや表情の変化なら問題ありません。" }
   },
   en: {
     WRONG_COLOR: { what:"A painted colour differs from the colour model.", todo:"Repaint it with the colour from the colour model." },
@@ -521,7 +527,11 @@ const CODES = {
     CANVAS_SPEC: { what:"The image size, bit depth or resolution differs from the delivery spec.", todo:"Export again with the specified canvas." },
     NAMING: { what:"A file or layer name does not follow the studio's naming rule.", todo:"Rename it to match the rule." },
     LAYER_COUNT: { what:"The number of layers does not match the timesheet columns or the drawing files.", todo:"Make the layers on the sheet and in the files agree." },
-    SHAPE_JUMP: { what:"A shadow or highlight differs from the drawings before and after, in this drawing only.", todo:"Compare with the neighbours and match the shape unless the change is intended." }
+    SHAPE_JUMP: { what:"A shadow or highlight differs from the drawings before and after, in this drawing only.", todo:"Compare with the neighbours and match the shape unless the change is intended." },
+    WRONG_VARIANT: { what:"It is painted with a different colour variant (for example night or sunset) than the one this cut calls for.", todo:"Repaint it with the colour set of the variant the cut specifies." },
+    REUSE_MISMATCH: { what:"A cel shared with another cut is not the same as the original cel.", todo:"Compare it with the original cut's cel and replace it with the original if it is meant to be shared." },
+    HOLD_BROKEN: { what:"The picture changes while the timesheet says it is held still.", todo:"Keep the same picture for the whole hold, or correct the timesheet if it is meant to move." },
+    OFF_MODEL: { what:"Part of the character's shape is very different in this drawing only; the rest of the line art matches.", todo:"Compare with the drawings before and after and correct the shape unless the change is intended (a pose or expression change is fine)." }
   },
   zh: {
     WRONG_COLOR: { what:"所涂的颜色与色指定不符。", todo:"请用色指定（调色板）里的颜色重新上色。" },
@@ -539,7 +549,11 @@ const CODES = {
     CANVAS_SPEC: { what:"图像尺寸、位深或分辨率与交付规格不符。", todo:"请按规格的画布重新导出。" },
     NAMING: { what:"文件名或图层名不符合工作室的命名规则。", todo:"请改成符合规则的名称。" },
     LAYER_COUNT: { what:"图层数量与摄影表的列或图像文件对不上。", todo:"请让摄影表与图像里的图层一致。" },
-    SHAPE_JUMP: { what:"阴影或高光的形状、位置只在这一张动画里与前后不同。", todo:"请与前后的动画对比，若不是有意的变化，请把形状对齐。" }
+    SHAPE_JUMP: { what:"阴影或高光的形状、位置只在这一张动画里与前后不同。", todo:"请与前后的动画对比，若不是有意的变化，请把形状对齐。" },
+    WRONG_VARIANT: { what:"上色使用的换色方案（如夜晚、黄昏）与本镜头指定的不一致。", todo:"请按本镜头指定的换色方案的色指定重新上色。" },
+    REUSE_MISMATCH: { what:"与其他镜头共用的赛璐珞，与原始赛璐珞不一致。", todo:"请与原镜头的赛璐珞对照；如应共用，请替换为原件。" },
+    HOLD_BROKEN: { what:"摄影表指定为定格（不动）期间，画面发生了变化。", todo:"请在定格期间保持同一画面；如应有动作，请修正摄影表。" },
+    OFF_MODEL: { what:"角色部分形状仅在这一张与前后动画差异很大（其余线条一致）。", todo:"请与前后动画对照；如非有意为之，请修正形状（姿势或表情的变化则没有问题）。" }
   }
 };
 const TOUR = [
@@ -670,6 +684,27 @@ async function saveLevels(sens) {
   try { const r = await api("POST", "/api/settings", { sensitivity: sens, lang }); S.settings.sensitivity = r.sensitivity; S.setDirty = true; } catch (e) { S.error = e.message; renderTop(); }
   renderSettings();
 }
+/* offline update from a file, and the support data: both are the person's own action; nothing leaves this computer */
+function maintSay(text) { const m = $("maintmsg"); if (m) m.textContent = text; }
+async function installUpdate(file) {
+  maintSay(t("updating"));
+  try {
+    const r = await fetch("/api/update-install", { method: "POST", headers: { "X-AnimeCheck-Token": TOKEN, "Content-Type": "application/octet-stream" }, body: await file.arrayBuffer() });
+    const data = await r.json().catch(() => null);
+    if (!r.ok) throw new Error((data && data.detail) || r.statusText);
+    maintSay(t("updated") + " " + (data.message[lang] || data.message.ja));
+  } catch (e) { maintSay(t("updateFailed") + e.message); }
+}
+async function downloadSupport() {
+  try {
+    const r = await fetch("/api/support-bundle", { headers: { "X-AnimeCheck-Token": TOKEN } });
+    if (!r.ok) throw new Error(r.statusText);
+    const url = URL.createObjectURL(await r.blob());
+    const a = h("a", { href: url, download: "passato-support.zip" }); document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 5000);
+    maintSay(t("supportDone"));
+  } catch (e) { maintSay(e.message); }
+}
 function renderSettings() {
   const box = clear($("settings"));
   box.hidden = !S.setOpen;
@@ -686,7 +721,9 @@ function renderSettings() {
     row.append(seg, h("span", { class: "ds", text: st.level_text[lang][cur][1] + "  " + t("setHow", { n: Math.round(st.levels.find((x) => x.id === cur).confidence * 100) }) }));
     rows.append(row);
   }
-  card.append(rows, h("div", { class: "foot" }, h("span", { text: t("setNote") }), h("button", { type: "button", id: "setreset", text: t("setReset"), onclick: () => saveLevels({}) })));
+  card.append(rows, h("div", { class: "maint" }, h("h3", { text: t("maintTitle") }),
+    h("button", { type: "button", id: "setupdate", text: t("updateBtn"), onclick: () => $("updfile").click() }),
+    h("button", { type: "button", id: "setsupport", text: t("supportBtn"), onclick: downloadSupport }), h("p", { class: "lead", id: "maintmsg", text: t("maintNote") })), h("div", { class: "foot" }, h("span", { text: t("setNote") }), h("button", { type: "button", id: "setreset", text: t("setReset"), onclick: () => saveLevels({}) })));
   box.append(card);
 }
 
@@ -1336,6 +1373,7 @@ $("lang").addEventListener("click", () => setLang(nextLang()));
 $("open").addEventListener("click", () => { S.introOpen = true; renderIntro(); });
 $("guide").addEventListener("click", startTour);
 $("settingsbtn").addEventListener("click", openSettings);
+$("updfile").addEventListener("change", () => { const f = $("updfile").files[0]; $("updfile").value = ""; if (f) installUpdate(f); });
 $("helpbtn").addEventListener("click", () => toggleHelp(true));
 $("check").addEventListener("click", () => S.path && openCut(S.path));
 $("fix").addEventListener("click", runFix);

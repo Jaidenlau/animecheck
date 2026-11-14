@@ -710,6 +710,31 @@ def create_app(
     def get_recent() -> list[dict]:
         return [r.model_dump() for r in settings_mod.recent_list()]
 
+    @app.get("/api/support-bundle", dependencies=[Depends(need_token)])
+    def support_bundle() -> Response:
+        """サポート用データを書き出す: the zip of logs and settings (SPEC 17), handed to the browser as a download the person saves and chooses whether to send."""
+        from animecheck import support
+
+        with tempfile.TemporaryDirectory(prefix="passato-support-") as tmp:
+            built = support.build(Path(tmp) / "passato-support.zip")
+            data = built.path.read_bytes()
+        return Response(content=data, media_type="application/zip", headers={"Content-Disposition": 'attachment; filename="passato-support.zip"'})
+
+    @app.post("/api/update-install", dependencies=[Depends(need_token)])
+    async def update_install(request: Request) -> dict:
+        """Install a signed update package (the file's bytes are the body). Checked completely first; refused with the reason in two languages."""
+        from animecheck import updates
+
+        if int(request.headers.get("content-length") or 0) > updates.MAX_TOTAL_BYTES:
+            raise HTTPException(413, _bilingual("更新ファイルが大きすぎます", "the update file is too large"))
+        data = await request.body()
+        try:
+            item = updates.install(data)
+        except updates.UpdateError as e:
+            raise HTTPException(400, f"{e.ja} / {e.en}") from e
+        updates.apply_active()
+        return {"ok": True, "serial": item.serial, "id": item.id, "message": {lg: updates.message(item, lg) for lg in updates.LANGS}}
+
     @app.post("/api/ping", dependencies=[Depends(need_token)])
     def ping() -> dict:
         """The demo page is (still) open: forget an earlier ``bye`` (a reload says bye and then pings again)."""

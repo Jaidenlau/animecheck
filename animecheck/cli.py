@@ -41,6 +41,10 @@ def main(ctx: typer.Context) -> None:
     if ctx.invoked_subcommand and ctx.invoked_subcommand != "log-path":
         applog.install_excepthook()
         applog.start_command(ctx.invoked_subcommand)
+    if ctx.invoked_subcommand and not ctx.invoked_subcommand.startswith("update-"):
+        from animecheck import updates
+
+        updates.apply_active()  # the installed, signed update's settings (never fatal: one that does not verify is ignored)
 
 
 def _log_error(command: str, e: Exception) -> None:
@@ -578,6 +582,66 @@ def episode_cmd(
         pass
     finally:
         mgr.close()
+
+
+@app.command("update-install")
+def update_install_cmd(
+    package: Annotated[Path, typer.Argument(help="An update package (.passato-update) you were given. Checked completely before anything is installed.")],
+) -> None:
+    """Install a signed update package from a file (offline; thresholds and wording only, never code)."""
+    from animecheck import updates
+
+    try:
+        item = updates.install(package)
+    except (updates.UpdateError, OSError) as e:
+        typer.echo(str(e), err=True)
+        raise typer.Exit(1) from e
+    for lang in updates.LANGS:
+        typer.echo(updates.message(item, lang))
+    typer.echo("次回の起動から有効です / It takes effect the next time the app starts / 下次启动时生效")
+
+
+@app.command("update-status")
+def update_status_cmd() -> None:
+    """Show the installed updates and the one in force."""
+    from animecheck import updates
+
+    items = updates.installed()
+    cur = updates.active_serial()
+    if not items:
+        for lang in updates.LANGS:
+            typer.echo(updates.message(None, lang))
+        return
+    for i in items:
+        typer.echo(("* " if i.serial == cur else "  ") + updates.message(i, "ja") + " / " + updates.message(i, "en"))
+
+
+@app.command("update-rollback")
+def update_rollback_cmd() -> None:
+    """Go back to the update before the active one (or to the app's own settings). Nothing is deleted."""
+    from animecheck import updates
+
+    try:
+        item = updates.rollback()
+    except updates.UpdateError as e:
+        typer.echo(str(e), err=True)
+        raise typer.Exit(1) from e
+    for lang in updates.LANGS:
+        typer.echo(updates.message(item, lang))
+
+
+@app.command("support-bundle")
+def support_bundle_cmd(
+    out: Annotated[Path, typer.Option("--out", help="Where to write the zip (サポート用データ). Nothing is sent anywhere.")] = Path("passato-support.zip"),
+) -> None:
+    """サポート用データを書き出す: a zip of logs and settings (no images, no studio files) you can choose to send us."""
+    from animecheck import support
+
+    b = support.build(out)
+    typer.echo(f"サポート用データを書き出しました / Wrote the support data: {b.path}")
+    for name, size in b.files.items():
+        typer.echo(f"  {name}  {size} bytes")
+    typer.echo("画像やスタジオのファイルは含まれません。送るかどうかはご自身で決めてください。 / No images or studio files are inside. Whether to send it is up to you.")
 
 
 @app.command("studio")
