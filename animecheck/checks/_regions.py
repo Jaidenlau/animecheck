@@ -29,8 +29,19 @@ def iter_drawings(cut: Cut, kind: str) -> Iterator[tuple[str, str]]:
 
 
 def load(cut: Cut, kind: str, layer: str, drawing: str) -> np.ndarray | None:
+    """A drawing as (H, W, 4). A file whose size differs from the cut's canvas is cropped or padded with transparency to it, so one odd
+    file cannot stop every check (the canvas-spec check reports the real size)."""
     path = cut.path_for(kind, layer, drawing)
-    return read_rgba(path) if path is not None else None
+    if path is None:
+        return None
+    img = read_rgba(path)
+    h, w = cut.meta.height, cut.meta.width
+    if img.shape[:2] != (h, w):
+        fixed = np.zeros((h, w, 4), np.uint8)
+        hh, ww = min(h, img.shape[0]), min(w, img.shape[1])
+        fixed[:hh, :ww] = img[:hh, :ww]
+        return fixed
+    return img
 
 
 @dataclass(frozen=True)

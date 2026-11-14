@@ -349,6 +349,24 @@ Method: on the line layer, pixels whose colour is within ΔE 10 of a palette `tr
 
 ---
 
+### 7.10 Semi-transparent paint check (半透明の塗り)
+Paint that should be solid but is partly transparent over a patch (a brush left at half opacity, a fill at 50%). Reads the paint layer's alpha: pixels with alpha between 16 and 240 that lie more than 3 px from fully transparent ones, in a connected patch of at least 60 px (at 1080 p; smaller frames scale it down) whose alpha is **flat** (standard deviation at most 6). A soft rim touches clear paper and an airbrush ramp or glow varies, so neither counts. Confidence 0.85, severity high. Injection: a disc inside solid paint set to 50% alpha.
+
+### 7.11 Alpha hole check (透け・はみ出し)
+(a) **Pinhole:** a see-through speck of 3 to 29 px (below MISSED_PAINT's 30 px blob), enclosed by solid paint (95% of its ring at alpha 200 or more), with no line near it and nothing over it on the shadow, highlight or declared-transparent layers. (b) **Island:** a solid paint blob of at least 400 px (1080 p) whose every pixel is more than 8 px from any line: paint in the empty space around the figure. Paint that continues out of a normal cell is joined to that cell and has a line near it, so it is never an island (outlines are often open on purpose). Smaller specks are DUST's, bigger unpainted areas inside a cell are MISSED_PAINT's. Confidence 0.85 (pinhole), 0.8 (island). Injection: a 2 px disc in solid paint; a 24 px disc far from everything.
+
+### 7.12 Line colour check (線の色違い)
+The line layer uses a colour the palette does not allow. Allowed: `line_color`, every colour in the new optional palette key `line_colors` (the coloured lines a studio uses for hair, skin, cloth: 色トレス in the sense of coloured outlines), and, for this check only, the `trace_colors` (a leftover guide line is 7.9's). A solid line pixel (alpha 128 or more) whose colour is 8 or more ΔE (CIEDE2000) from every allowed colour, in a patch of 12 px or more, is flagged, 0.85, high. A palette with no `line_colors` is judged against `line_color` alone; converters (TLV) and the production generator declare the colours they use. A layer with more than 4000 distinct line colours (a scan) is not judged. Injection: 12 px of line recoloured violet.
+
+### 7.13 Canvas spec check (規格違い)
+Each drawing file's PNG header gives its size and bit depth, its pHYs chunk its dpi. The expected size is `cut.json`'s, or `studio_profile.json` `canvas.width / height`; `canvas.bit_depth` and `canvas.dpi` are checked only when the profile gives them (a file with no dpi tag against a dpi requirement is a mismatch; 0.5 dpi tolerance). One flag per drawing, 0.95, high, naming every difference. A file whose size differs from the canvas is cropped or padded with transparency by the shared loader so the other checks keep running. Injection: a paint file 8 px too narrow; a line file without its dpi tag.
+
+### 7.14 Naming check (命名規則違反)
+Only when the cut has a `studio_profile.json` (no studio rules, nothing to break). Drawing file names (without .png) in the plane folders must match `naming.file_pattern` (default `^[A-Za-z]_\d{4}$`, the v0 name), and each layer's studio name (`cut.json` `layer_names`, else the letter) must match `naming.layer_pattern` when given. 0.9, medium. Injection: a stray `A_0001_copy.png`; a layer renamed against the pattern.
+
+### 7.15 Layer count check (レイヤー数の不一致)
+Layers of `cut.json` against the timesheet's columns and the drawing files: a layer with files and no column; a column with no files at all; files for a letter the cut does not list. 0.9, high. A single missing drawing is 7.6's. Injection: a column removed from the sheet; a layer `Z` on the sheet with no files.
+
 ## 8. Fixes (v0: two only)
 
 `animecheck fix ./cut --out ./cut_fixed` applies only deterministic fixes and writes `fixes.json` listing every change. Originals untouched.
@@ -520,6 +538,9 @@ Done when: `tests/test_tlv.py` passes (each LZO opcode family, damaged streams, 
 **Step 20: flipbook player.**
 In the web UI a player under the frame: play / pause, previous / next frame (left and right arrows; up and down step problems), 8 / 12 / 24 fps, an onion skin toggle, and a timeline with a marker on every frame that has a problem, coloured by the most serious one (the same colours as the banner and the list). Clicking a marker jumps to that frame and opens the problem card. Japanese is the default. `/api/frame` gains `size: "play"` (960 px) and `/api/check` returns `frame_keys` (equal keys = a hold). Done when: `tests/test_web.py` passes (frame keys, play size, the page's player, timeline, keys and strings in both languages).
 
+**Step 24: six new checks.**
+SEMI_TRANSPARENT, LINE_COLOR, ALPHA_HOLE, CANVAS_SPEC, NAMING and LAYER_COUNT (7.10 to 7.15), each its own class with JA/EN labels, registered in the runner. The cut format gains an optional `studio_profile.json` in the cut folder (`canvas`, `naming`; the PSD import rules in the same file are ignored here) and the palette an optional `line_colors`. `synthetic/inject_extra.py` injects the six into copies of clean cuts (`add_studio_profile` first gives a clean cut a profile it already satisfies). Done when: `tests/test_step24_checks.py` passes and no clean set raises one of the six at 0.6 or above. Numbers in KNOWN_LIMITS.md.
+
 **Step 22: accuracy on real cels.**
 Three precision-only changes (they only lower confidences; `evalset50_v8` is unchanged): DUST drops below the display threshold for a mark three times longer than wide or one with twins near the same place on two other drawings; MISSED_PAINT drops a partly unpainted cell edged 50 to 95% by outline (and not nearly the whole of its cell, and small) to the 0.5 "background opening or missed paint" group; REGISTRATION scales its pixel limits with frame height above 1080 p. Results in KNOWN_LIMITS.md. Done when: `tests/test_step22_accuracy.py` passes and `evalset50_v8` recall is unchanged. The 80% clean-cut target was not met (23%).
 
@@ -609,6 +630,12 @@ Read SPEC.md before any task. It is the source of truth. If a task conflicts wit
 | REGISTRATION | ズレ | 位置がずれています |
 | FLICKER | ちらつき | 同じカット内で色が変わっています |
 | TRACE_LEFT | 色トレス残り | 色トレス線が残っています |
+| SEMI_TRANSPARENT | 半透明の塗り | 塗りが半透明になっています |
+| LINE_COLOR | 線の色違い | 指定にない色の線があります |
+| ALPHA_HOLE | 透け・はみ出し | 塗りに透けた穴、または塗りのはみ出しがあります |
+| CANVAS_SPEC | 規格違い | キャンバスが納品規格と違います |
+| NAMING | 命名規則違反 | 名前が命名規則に合っていません |
+| LAYER_COUNT | レイヤー数の不一致 | レイヤーの数がタイムシートと合っていません |
 
 Confidence words: ≥ 0.9 確実, 0.7 to 0.9 おそらく, 0.6 to 0.7 要確認.
 

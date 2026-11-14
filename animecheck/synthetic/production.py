@@ -178,6 +178,7 @@ def build_palette(looks: list[Look]) -> Palette:
             parts.append(PalettePart(name=f"{lk.cid}_{key}", name_ja=f"{lk.name_ja}・{ja}", normal=rgb, shadow=s1, shadow2=s2, highlight=hl))
     return Palette(
         character="、".join(lk.name_ja for lk in looks), parts=parts, line_color=OUTLINE,
+        line_colors=sorted({_line_of(p.normal) for p in parts}),
         trace_colors={"red": (255, 0, 0), "blue": (0, 0, 255), "green": (0, 255, 0)}, tolerance_delta_e=2.0,
     )
 

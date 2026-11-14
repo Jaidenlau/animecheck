@@ -735,6 +735,8 @@ def generate_cut(out_dir: str | Path, params: GenerateParams | None = None) -> P
     for part_json in palette_json["parts"]:
         if part_json.get("shadow2") is None:
             part_json.pop("shadow2", None)  # no second shadow level: the file is what it was before the key existed
+    if not palette_json.get("line_colors"):
+        palette_json.pop("line_colors", None)  # only a palette that declares coloured lines writes the key
     if not palette_json["gradients"]:
         del palette_json["gradients"]  # no declared pairs: the file is what it was before the key existed
     (out / "palette.json").write_text(json.dumps(palette_json, ensure_ascii=False, indent=2), encoding="utf-8")

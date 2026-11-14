@@ -397,7 +397,13 @@ const CODES = {
     FRAME_ORDER: { what:"タイムシートと動画番号が合っていません。", todo:"タイムシートと動画番号を見比べて、番号か並びを直してください。" },
     REGISTRATION: { what:"前後の動画から、位置がずれています。", todo:"前後の動画に合わせて位置を直してください。" },
     FLICKER: { what:"同じカットの中で、色が急に変わっています。", todo:"前後の動画と同じ色にそろえてください。" },
-    TRACE_LEFT: { what:"色トレスの線（赤・青・緑）が残っています。", todo:"色トレス線を消すか、正しい線の色に直してください。" }
+    TRACE_LEFT: { what:"色トレスの線（赤・青・緑）が残っています。", todo:"色トレス線を消すか、正しい線の色に直してください。" },
+    SEMI_TRANSPARENT: { what:"塗りが一部、半透明になっています。", todo:"その範囲を不透明度100%で塗り直してください。" },
+    LINE_COLOR: { what:"色指定にない色の線があります。", todo:"線の色を、指定された線の色（または色トレスの色）に直してください。" },
+    ALPHA_HOLE: { what:"塗りの中に透けた穴があるか、輪郭の外に塗りだけが残っています。", todo:"穴は塗りつぶし、はみ出した塗りは消してください。" },
+    CANVAS_SPEC: { what:"画像の大きさ・ビット深度・解像度が納品規格と違います。", todo:"規格どおりのキャンバスで書き出し直してください。" },
+    NAMING: { what:"ファイル名またはレイヤー名が、スタジオの命名規則に合っていません。", todo:"規則に合う名前に直してください。" },
+    LAYER_COUNT: { what:"レイヤーの数が、タイムシートの列や画像ファイルと合っていません。", todo:"タイムシートと画像のレイヤーをそろえてください。" }
   },
   en: {
     WRONG_COLOR: { what:"A painted colour differs from the colour model.", todo:"Repaint it with the colour from the colour model." },
@@ -408,7 +414,13 @@ const CODES = {
     FRAME_ORDER: { what:"The drawings do not match the timing sheet.", todo:"Compare the timing sheet with the drawing numbers and fix the number or the order." },
     REGISTRATION: { what:"The drawing is shifted from its neighbours.", todo:"Move it back into register with the drawings around it." },
     FLICKER: { what:"A colour changes suddenly inside the same cut.", todo:"Match it to the colour in the drawings around it." },
-    TRACE_LEFT: { what:"A coloured trace line (red, blue or green) is still there.", todo:"Erase it, or change it to the proper line colour." }
+    TRACE_LEFT: { what:"A coloured trace line (red, blue or green) is still there.", todo:"Erase it, or change it to the proper line colour." },
+    SEMI_TRANSPARENT: { what:"Part of the paint is semi-transparent.", todo:"Repaint that area at 100% opacity." },
+    LINE_COLOR: { what:"A line has a colour the colour model does not allow.", todo:"Change it to the specified line colour (or one of the coloured-line colours)." },
+    ALPHA_HOLE: { what:"The paint has a see-through hole, or a patch of paint lies outside the outline.", todo:"Fill the hole; erase the stray paint." },
+    CANVAS_SPEC: { what:"The image size, bit depth or resolution differs from the delivery spec.", todo:"Export again with the specified canvas." },
+    NAMING: { what:"A file or layer name does not follow the studio's naming rule.", todo:"Rename it to match the rule." },
+    LAYER_COUNT: { what:"The number of layers does not match the timesheet columns or the drawing files.", todo:"Make the layers on the sheet and in the files agree." }
   }
 };
 const TOUR = [

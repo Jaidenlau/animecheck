@@ -25,6 +25,12 @@ CODES: tuple[str, ...] = (
     "REGISTRATION",
     "FLICKER",
     "TRACE_LEFT",
+    "SEMI_TRANSPARENT",
+    "LINE_COLOR",
+    "ALPHA_HOLE",
+    "CANVAS_SPEC",
+    "NAMING",
+    "LAYER_COUNT",
 )
 
 # SPEC Appendix B. Japanese is the default; English is the fallback.
@@ -39,6 +45,12 @@ CODE_LABELS: dict[str, dict[str, str]] = {
         "REGISTRATION": "ズレ",
         "FLICKER": "ちらつき",
         "TRACE_LEFT": "色トレス残り",
+        "SEMI_TRANSPARENT": "半透明の塗り",
+        "LINE_COLOR": "線の色違い",
+        "ALPHA_HOLE": "透け・はみ出し",
+        "CANVAS_SPEC": "規格違い",
+        "NAMING": "命名規則違反",
+        "LAYER_COUNT": "レイヤー数の不一致",
     },
     "en": {
         "WRONG_COLOR": "Wrong colour",
@@ -50,6 +62,12 @@ CODE_LABELS: dict[str, dict[str, str]] = {
         "REGISTRATION": "Registration shift",
         "FLICKER": "Flicker",
         "TRACE_LEFT": "Leftover trace line",
+        "SEMI_TRANSPARENT": "Semi-transparent paint",
+        "LINE_COLOR": "Wrong line colour",
+        "ALPHA_HOLE": "See-through hole or spill",
+        "CANVAS_SPEC": "Canvas spec mismatch",
+        "NAMING": "Naming rule broken",
+        "LAYER_COUNT": "Layer count mismatch",
     },
 }
 
@@ -64,6 +82,12 @@ CODE_MESSAGES: dict[str, dict[str, str]] = {
         "REGISTRATION": "位置がずれています",
         "FLICKER": "同じカット内で色が変わっています",
         "TRACE_LEFT": "色トレス線が残っています",
+        "SEMI_TRANSPARENT": "塗りが半透明になっています",
+        "LINE_COLOR": "指定にない色の線があります",
+        "ALPHA_HOLE": "塗りに透けた穴、または塗りのはみ出しがあります",
+        "CANVAS_SPEC": "キャンバスが納品規格と違います",
+        "NAMING": "名前が命名規則に合っていません",
+        "LAYER_COUNT": "レイヤーの数がタイムシートと合っていません",
     },
     "en": {
         "WRONG_COLOR": "A colour differs from the colour model",
@@ -75,6 +99,12 @@ CODE_MESSAGES: dict[str, dict[str, str]] = {
         "REGISTRATION": "A drawing is shifted",
         "FLICKER": "A colour changes within the cut",
         "TRACE_LEFT": "A coloured trace line remains",
+        "SEMI_TRANSPARENT": "Paint is semi-transparent where it should be solid",
+        "LINE_COLOR": "A line has a colour the palette does not allow",
+        "ALPHA_HOLE": "Paint has a see-through hole, or paint lies outside the figure",
+        "CANVAS_SPEC": "The canvas differs from the delivery spec",
+        "NAMING": "A name does not follow the naming rule",
+        "LAYER_COUNT": "The layers do not match the timing sheet",
     },
 }
 
@@ -437,3 +467,24 @@ FIX_DUST_PAD_PX: int = 2
 FIX_FILL_MIN_CONFIDENCE: float = 0.95
 # How far from the hole (px) to read the surrounding paint: past the enclosing line (about 3 px wide).
 FIX_FILL_REACH_PX: int = 6
+
+
+# --- Step 24 checks -------------------------------------------------------------------------------------------
+SEMI_ALPHA_MIN: int = 16  # paint alpha strictly between this and SEMI_ALPHA_MAX is "partial"
+SEMI_ALPHA_MAX: int = 240
+SEMI_MIN_AREA_PX: int = 60  # a flat partly transparent patch at least this big (at 1080 p; scaled by height^2 up to 1080 p)
+SEMI_FLAT_STD: float = 6.0  # alpha std inside the patch: a soft ramp (airbrush, glow) varies, a half-opacity fill does not
+SEMI_EDGE_PX: int = 3  # partial pixels this close to fully transparent ones are a soft edge, not a fill
+SEMI_CONFIDENCE: float = 0.85
+LINE_COLOR_MIN_DE: float = 8.0  # a line colour further than this (CIEDE2000) from every allowed colour is off the palette
+LINE_COLOR_MIN_AREA_PX: int = 12
+LINE_COLOR_CONFIDENCE: float = 0.85
+HOLE_MAX_AREA_PX: int = 29  # a see-through pinhole smaller than a MISSED_PAINT blob (MISSED_MIN_BLOB_PX = 30); bigger ones are that check's
+HOLE_MIN_AREA_PX: int = 3
+HOLE_CONFIDENCE: float = 0.85
+SPILL_MIN_AREA_PX: int = 400  # paint outside the outline, away from any line, at least this big (smaller is DUST's)
+SPILL_LINE_MARGIN_PX: int = 8
+SPILL_CONFIDENCE: float = 0.8
+CANVAS_CONFIDENCE: float = 0.95
+NAMING_CONFIDENCE: float = 0.9
+LAYER_COUNT_CONFIDENCE: float = 0.9

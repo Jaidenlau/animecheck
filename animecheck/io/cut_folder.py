@@ -16,7 +16,7 @@ import numpy as np
 from PIL import Image
 
 from animecheck.layers import skipped_cel_layers
-from animecheck.schemas import Cut, CutMeta, Palette, TimeSheet
+from animecheck.schemas import Cut, CutMeta, Palette, StudioSpec, TimeSheet
 
 KINDS = ("line", "paint", "shadow", "shadow2", "highlight", "key")
 _NAME = re.compile(r"^([A-Za-z])_(\d{4})\.png$")
@@ -91,7 +91,18 @@ def load_cut(path: str | Path, use_masks: bool = True) -> Cut:
         skipped = skipped_cel_layers(root, meta, [*meta.layers, *(la for kind in KINDS for la in files.get(kind, {}))])
     except ValueError as e:
         raise CutFormatError(str(e)) from e
-    return Cut(root=root, meta=meta, palette=palette, timesheet=timesheet, files=files, skipped=skipped)
+    return Cut(root=root, meta=meta, palette=palette, timesheet=timesheet, files=files, skipped=skipped, studio=_read_studio(root))
+
+
+def _read_studio(root: Path) -> StudioSpec | None:
+    """studio_profile.json beside the cut, if any. A file that cannot be read gives None: the checks that need it then say nothing."""
+    path = root / "studio_profile.json"
+    if not path.is_file():
+        return None
+    try:
+        return StudioSpec(**json.loads(path.read_text(encoding="utf-8")))
+    except (OSError, ValueError):
+        return None
 
 
 def read_rgba(path: Path) -> np.ndarray:

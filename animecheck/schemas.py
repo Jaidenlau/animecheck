@@ -21,6 +21,12 @@ Code = Literal[
     "REGISTRATION",
     "FLICKER",
     "TRACE_LEFT",
+    "SEMI_TRANSPARENT",
+    "LINE_COLOR",
+    "ALPHA_HOLE",
+    "CANVAS_SPEC",
+    "NAMING",
+    "LAYER_COUNT",
 ]
 
 
@@ -51,6 +57,7 @@ class Palette(BaseModel):
     parts: list[PalettePart]
     line_color: RGB
     trace_colors: dict[str, RGB] = Field(default_factory=dict)
+    line_colors: list[RGB] = Field(default_factory=list, description="Colours the line layer may use besides line_color (coloured lines, 色トレス); empty = only line_color.")
     tolerance_delta_e: float = DEFAULT_TOLERANCE_DELTA_E
     gradients: list[tuple[str, str]] = Field(
         default_factory=list,
@@ -84,6 +91,36 @@ class Palette(BaseModel):
     @classmethod
     def _rgb_range(cls, v: RGB) -> RGB:
         return _check_rgb(v)  # type: ignore[return-value]
+
+
+class CanvasSpec(BaseModel):
+    """What a studio requires of every drawing file (studio_profile.json, ``canvas``). Every field is optional: only the ones given are checked."""
+
+    model_config = ConfigDict(extra="ignore")
+
+    width: int | None = Field(default=None, gt=0)
+    height: int | None = Field(default=None, gt=0)
+    dpi: float | None = Field(default=None, gt=0)
+    bit_depth: int | None = Field(default=None, ge=1, le=32)
+
+
+class NamingSpec(BaseModel):
+    """How a studio names things (studio_profile.json, ``naming``): regular expressions for the drawing file name (without .png) and for a layer's name."""
+
+    model_config = ConfigDict(extra="ignore")
+
+    file_pattern: str | None = None
+    layer_pattern: str | None = None
+
+
+class StudioSpec(BaseModel):
+    """The cut-level part of studio_profile.json. The file also carries the PSD import rules (see io/adapters/psd.py); unknown keys are ignored here."""
+
+    model_config = ConfigDict(extra="ignore")
+
+    studio: str = ""
+    canvas: CanvasSpec | None = None
+    naming: NamingSpec | None = None
 
 
 class SkipNote(BaseModel):
@@ -159,6 +196,7 @@ class Cut(BaseModel):
     # kind ("line", "paint", "shadow", "highlight", "key") -> layer letter -> drawing -> path
     files: dict[str, dict[str, dict[str, Path]]] = Field(default_factory=dict)
     skipped: dict[str, SkippedLayer] = Field(default_factory=dict)  # layer letter -> why it is not checked as paint
+    studio: StudioSpec | None = None  # studio_profile.json in the cut folder, when there is one and it can be read
 
     def is_skipped(self, layer: str) -> bool:
         return layer in self.skipped

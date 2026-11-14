@@ -9,8 +9,8 @@ from animecheck.io.cut_folder import load_cut
 from animecheck.schemas import Report
 
 CUTS = Path(__file__).parent / "fixtures" / "cuts"
-CLEAN = ["clean", "clean_with_shadow", "within_tolerance", "semi_transparent", "small_region",
-         "shadow_on_paint", "minor_hole", "small_blob", "mark_near_line", "island_in_cell", "open_strand", "strand_alone"]
+CLEAN = ["clean", "clean_with_shadow", "within_tolerance", "small_region",
+         "shadow_on_paint", "small_blob", "mark_near_line", "island_in_cell", "open_strand", "strand_alone"]
 
 
 def test_every_check_class_is_registered() -> None:
@@ -35,7 +35,8 @@ def test_clean_fixtures_produce_zero_flags_through_every_check() -> None:
 def test_broken_fixtures_are_caught_by_the_right_check() -> None:
     expect = {"wrong_color": "WRONG_COLOR", "missed_full": "MISSED_PAINT", "dust_line": "DUST", "dust_paint": "DUST",
               "shadow_colour_on_paint": "WRONG_LAYER", "trace_red": "TRACE_LEFT",
-              "gap_top_3": "LINE_GAP", "gap_left_8": "LINE_GAP"}
+              "gap_top_3": "LINE_GAP", "gap_left_8": "LINE_GAP",
+              "semi_transparent": "SEMI_TRANSPARENT", "minor_hole": "ALPHA_HOLE"}  # clean for the palette check (test_palette), a mistake for the Step 24 check; minor_hole is below MISSED_PAINT's blob size and is the pinhole ALPHA_HOLE reports
     for name, code in expect.items():
         assert {f.code for f in run_all(load_cut(CUTS / name)).flags} == {code}, name
 

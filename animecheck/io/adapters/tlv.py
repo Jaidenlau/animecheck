@@ -408,6 +408,7 @@ def convert_tlv(
             notes.append("塗りがありません（線だけのレベルです） / no paint is used (a line-only level)")
         pal = Palette(
             character=src.stem, parts=parts, line_color=tuple(int(c) for c in table[line_style, :3]),  # type: ignore[arg-type]
+            line_colors=[tuple(int(c) for c in table[i, :3]) for i in sorted(ink_use) if i != line_style and i < len(styles)],  # type: ignore[misc]
             trace_colors={"red": (255, 0, 0), "blue": (0, 0, 255), "green": (0, 255, 0)},
         )
         numbers = [fr.number for fr in level.frames]

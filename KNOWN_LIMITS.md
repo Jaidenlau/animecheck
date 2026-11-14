@@ -369,3 +369,24 @@ swinging arms and hair moves its parts independently, so a 3 to 12 px shift sits
 residuals reach that size). The explained-share (0.85) and the echo test stay as they are because they are what keeps clean art silent.
 What would raise it without a false alarm: a measurement that ignores the moving parts (registration pegs, or the background, which real
 cels have and these do not), not a change of threshold.
+
+## Six new checks (Step 24): SEMI_TRANSPARENT, LINE_COLOR, ALPHA_HOLE, CANVAS_SPEC, NAMING, LAYER_COUNT
+
+Each is its own class (`checks/alpha_checks.py`, `line_color.py`, `studio_spec.py`, `layer_count.py`) with tests (`tests/test_step24_checks.py`),
+JA/EN labels, SPEC.md 7.10 to 7.15 and Appendix B rows. The spec checks (CANVAS_SPEC, NAMING, LAYER_COUNT) run only when the cut folder has a
+`studio_profile.json`; without one they are silent.
+
+Measured with `inject_extra.py` (the checks' own injector): evalset cuts, 2 injections per code, and 8 production cuts, 8 injections per code.
+Recall 1.00 and precision 1.00 for all six codes on both. All clean sets (evalset50_v8, production, TLV, PaintBucket, and clean production cuts
+carrying a matching profile): **0 flags >= 0.6** from the new codes. evalset50_v8 recall unchanged.
+
+**Read these numbers with care.** Recall is measured against injection shapes I wrote, and the same person wrote the detectors, so 1.00 says the
+checks find what they were built to find, not that they find what a studio will produce. Real delivery specs (profile fields, naming rules) were not
+available; the profile schema is my reading of the Step 24 message.
+
+Things that changed or were found:
+- Spill into other colours was first judged on every paint pixel near a line and false-alarmed on open-outline hair; it is now only an isolated paint island with no line nearby.
+- A drawing of the wrong size crashed the other checks; `_regions.load` now crops or pads odd-size drawings (CANVAS_SPEC reports it).
+- Pinhole size limits are absolute pixels, not scaled by height.
+- Fixtures `semi_transparent` and `minor_hole` used to count as clean; they now correctly belong in the broken list.
+- Cuts too small to place every injection (e.g. LAYER_COUNT needs several layers) are skipped by the injector, not counted as misses.
