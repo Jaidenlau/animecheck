@@ -35,6 +35,7 @@ CODES: tuple[str, ...] = (
     "WRONG_VARIANT",
     "REUSE_MISMATCH",
     "HOLD_BROKEN",
+    "OFF_MODEL",
 )
 
 # SPEC Appendix B. Japanese is the default; English is the fallback.
@@ -59,6 +60,7 @@ CODE_LABELS: dict[str, dict[str, str]] = {
         "WRONG_VARIANT": "色変え違い",
         "REUSE_MISMATCH": "兼用違い",
         "HOLD_BROKEN": "止め違い",
+        "OFF_MODEL": "作画崩れの疑い",
     },
     "en": {
         "WRONG_COLOR": "Wrong colour",
@@ -80,6 +82,7 @@ CODE_LABELS: dict[str, dict[str, str]] = {
         "WRONG_VARIANT": "Wrong colour variant",
         "REUSE_MISMATCH": "Reused cel differs",
         "HOLD_BROKEN": "Change inside a hold",
+        "OFF_MODEL": "Possible off-model drawing",
     },
 }
 
@@ -104,6 +107,7 @@ CODE_MESSAGES: dict[str, dict[str, str]] = {
         "WRONG_VARIANT": "このカットの色変え（指定の色セット）と違う色セットで塗られています",
         "REUSE_MISMATCH": "兼用セルが元のカットのセルと違います",
         "HOLD_BROKEN": "止めのはずの間に絵が変わっています",
+        "OFF_MODEL": "キャラクターの形がこの動画だけ前後と大きく違います（線画の他の部分は一致）",
     },
     "en": {
         "WRONG_COLOR": "A colour differs from the colour model",
@@ -125,6 +129,7 @@ CODE_MESSAGES: dict[str, dict[str, str]] = {
         "WRONG_VARIANT": "Painted with a different colour variant than the cut's",
         "REUSE_MISMATCH": "A reused cel differs from the original cel",
         "HOLD_BROKEN": "The picture changes inside a hold",
+        "OFF_MODEL": "The character's shape differs strongly in this drawing only; the rest of the line art matches",
     },
 }
 
@@ -664,3 +669,19 @@ COMPARE_TINY_CONFIDENCE: float = 0.4
 COMPARE_MAX_FLAGS_PER_PLANE: int = 8  # a plane that differs everywhere does not become a flood of flags
 # The original of a reused cel could not be read: nothing was verified, so it stays below the display line.
 REUSE_UNVERIFIED_CONFIDENCE: float = 0.5
+
+# --- Off-model drawings (作画崩れ), SPEC 7.20 -----------------------------------------------------------------------------------------------
+OFF_MAX_SHIFT_PX: float = 4.0  # the figure may not move more than this (at 1080 lines) between p, n and q, or the triplet is not judged
+OFF_LINE_COVERAGE: float = 0.7  # at least this share of the line art of n lies on its neighbours': the same figure, not a redraw. Lower than
+# the shadow check's 0.85 because the deformed part itself is part of the line art and a large deformation uncovers a large share of it.
+OFF_TOLERANCE_PX: int = 5  # how far an outline may sit from both neighbours' and still be "the same shape"
+OFF_MIN_AREA_PX: int = 400  # smallest patch of changed outline that counts (scaled with the square of the height ratio)
+OFF_LINE_WINDOW_GROW: int = 3  # the line art is compared in the patch's box grown by this many tolerances (the wide window would dilute it)
+OFF_LINE_CHANGE_SHARE: float = 0.25  # share of the line art in the patch's window that must differ: a change of paint alone is not off-model
+OFF_OUTSIDE_COVERAGE_MIN: float = 0.9  # share of n's line art outside the window that lies on the neighbours': "otherwise matches"
+OFF_CONFIDENCE: float = 0.45  # below REPORT_MIN_CONFIDENCE: an intended pose, blink or smear looks the same, so only the low list
+OFF_STRONG_CONFIDENCE: float = 0.65  # never higher
+OFF_STRONG_SHIFT_PX: float = 3.0
+OFF_STRONG_OUTSIDE_COVERAGE: float = 0.97
+OFF_STRONG_AGREE: float = 0.95  # IoU of the neighbours (two on each side) in the window
+OFF_STRONG_AREA_FACTOR: float = 1.5

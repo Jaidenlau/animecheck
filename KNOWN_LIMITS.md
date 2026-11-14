@@ -525,3 +525,35 @@ appears after the cut-out segment is re-encoded, i.e. the checks are sensitive t
 * **Licence keys (Step 32).** Offline only, so the only clock is the computer's date: setting it back keeps an expired licence alive (a limit of every offline licence; a licence server would close it, and is out of scope). With no licence file the app runs unlicensed unless `ANIMECHECK_REQUIRE_LICENCE=1`, so a studio build that must be locked has to set that variable (the packaged app does not yet). The pure-Python Ed25519 is the reference algorithm, not constant-time: it verifies in about 5 ms and signing happens only on the issuer's computer. The public key in `animecheck/licence.py` belongs to the key in `~/Desktop/passato-data/keys/`: losing that key means issuing a new public key and new licences.
 * **Checker UI (Step 33).** The full report (the iframe that `render_html` writes, and its PDF) is still Japanese and English only; the Chinese UI shows the Chinese problem names and one plain sentence per check, while the technical sentence under it (measured numbers, layer names) stays Japanese or English. Sensitivity applies to the cel checker only (the clip studio keeps the 0.6 line, whose own sentences are separate). "Recent cuts" lists folders checked by path; folders dropped on the page are not remembered, because they live in a throwaway copy.
 * **Episode dashboard (Step 34).** A dropped episode *folder* cannot be read by the browser as a path: an episode folder is given by path (typed, picked with the page's folder browser, or on the command line); only a clip can be dropped. Cuts run one at a time, so a big episode takes the sum of its cuts; the time left is an estimate that is unknown until the first cut finishes and moves as cuts of different sizes finish. A clip is shown shot by shot only after its check finishes (before that the bar is the check's own progress). The progress numbers are of this run only: nothing is saved between runs.
+
+
+
+
+
+## Parallel branch: input formats, colour variants, reused cels, held frames, off-model (Steps 32 to 36)
+
+Everything here was built and tested on **synthetic and hand-made art only**: no studio cut with colour variants, 兼用 or 止め declarations was available,
+and the declaration formats (`variants`, `variant`, `reused`, `holds` in `palette.json` / `cut.json`) are my reading of the request, not a studio's.
+
+* **`.clip` is not read (Step 32).** CLIP STUDIO PAINT files are a proprietary container (a chunked file with an embedded SQLite database and compressed tile
+  data) with no public specification, and there was no sample on this Mac to build or test a parser against. A guessed parser would be unverified code on the path of
+  studio deliveries, so none was written. Export from CLIP STUDIO as a PNG or TIFF sequence (`from-images`) or a layered PSD (the PSD adapter). A real `.clip`
+  sample would let a reader be built and checked.
+* **Image sequences.** 16-bit channels are scaled to 8 bits, so the checks see 8-bit paint (a colour managed at 16 bits loses its lowest 8 bits). Greyscale, indexed and
+  CMYK files are refused rather than guessed. A line plane saved without alpha is imported as it is (the paper is opaque) and the notes say so; the adapter does not
+  decide which pixels are paper. The web upload does not yet accept PNG / TIFF sequences (only the TGA and PSD folders); the command line does.
+* **Colour variants (7.17).** Judged on flat regions only, like 7.1: soft edges and gradients that blend a variant's colours are not counted. A variant whose colours
+  are within ΔE 6 of the cut's own tells nothing and a cut that differs only in such colours is not flagged. A drawing is judged wrong only when most of the
+  discriminating paint is the other variant (60%); a drawing half in each variant is left to WRONG_COLOR. `synthetic/variants.py` repaints by exact colour, so the
+  test cuts are flat.
+* **Reused cels (7.18).** Compares files, not intent: a cel that was legitimately touched up (a new highlight) is a difference. The original is found by the path in
+  `cut.json`; a moved folder gives a low "cannot be verified" flag. 1 to 3 differing pixels stay below the display line.
+* **Held frames (7.19).** Holds come only from `cut.json` (`holds`). The XDTS adapter and the timesheet CSV do not keep hold marks (they collapse them into repeated
+  drawing numbers), and a drawing held under one number cannot change, so without a declaration the check has nothing to judge. Wiring the XDTS hold symbols
+  into `holds` is a small adapter change that needs a real timesheet to check.
+* **Off-model (7.20): low recall by design, not validated on real art.** `scripts/eval_off_model.py` on 6 clean production cuts (960x540, 24 frames, seeds 1 to 6):
+  **0 flags** (none at 0.6 or above, none below). The same cuts with one drawing's head squeezed to 55% width (`synthetic/inject_offmodel.py`): found on **5 of 6** at
+  0.45 (the low-confidence list), **0 of 6 at 0.6 or above**, 0 flags on other drawings. The strong confidence (0.65) needs a held pose with two like drawings on each side,
+  and a walking figure never holds one, so on the production preset it never fires; the hand-made held-pose figures in `tests/test_off_model.py` show it can. One miss (seed 3) is a
+  drawing the check could not judge (the figure moved or the neighbours disagreed). Expect a blink, a smear or an intended pose between two like drawings to be flagged
+  at 0.45 as well: that is why it is low. Thresholds were set on synthetic figures; real cels are needed before they mean anything for a studio.

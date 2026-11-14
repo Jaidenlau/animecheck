@@ -31,6 +31,7 @@ Code = Literal[
     "WRONG_VARIANT",
     "REUSE_MISMATCH",
     "HOLD_BROKEN",
+    "OFF_MODEL",
 ]
 
 

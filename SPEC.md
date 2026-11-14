@@ -423,6 +423,19 @@ Method, per layer of a hold, on the frames of the sheet that lie in it (fewer th
 2. Every other drawing number in the hold is compared with the reference plane by plane exactly as in 7.18 (same tolerance, merge, confidences, one-sided plane 0.9). A different number with the same pixels is not a change. A drawing held under one number all the way cannot change.
 3. HOLD_BROKEN, high severity, on the drawing that differs, with the frames it is on inside the hold.
 
+### 7.20 Off-model check (作画崩れ)
+
+Goal: a character's shape goes wrong in one drawing while the rest of the drawing matches its neighbours. Judged like 7.16, on the character's outline (paint alpha above 128 together with the line art) instead of a shadow.
+
+Method (per layer; drawings in sheet order, holds collapsed, only drawings that have both a line and a paint file; three or more are needed):
+
+1. For drawing n with p before and q after, the figure must be steady: the shifts p to n and n to q (7.7's estimate) are at most `OFF_MAX_SHIFT_PX` (4, scaled with frame height from 1080) and at least `OFF_LINE_COVERAGE` (0.7) of the line pixels of the smaller drawing lie within 3 px of the other's, in both pairs. Otherwise not judged, never flagged.
+2. Move p's and q's outlines onto n. **Extra**: n's outline farther than `OFF_TOLERANCE_PX` (5) from both; **missing**: deep inside both neighbours (eroded by the tolerance) and not within the tolerance of n. Components of at least `OFF_MIN_AREA_PX` (400, scaled with the square of the height ratio) are candidates.
+3. The neighbours must agree there: IoU of p's and q's outlines in the candidate's window (box grown by 10 tolerances) at least 0.85.
+4. The line art must have changed there (in the patch's box grown by `OFF_LINE_WINDOW_GROW` = 3 tolerances, at least `OFF_LINE_CHANGE_SHARE` = 0.25 of n's line pixels, or of the neighbours', are more than 3 px from the other's) and must match outside the windows of all the patches of the drawing (at least `OFF_OUTSIDE_COVERAGE_MIN` = 0.9 of n's line pixels outside them lie within 3 px of the neighbours'). A change of the paint with the line unchanged is not an off-model drawing: the other checks see it.
+5. Confidence is `OFF_CONFIDENCE` **0.45** (low-confidence list, severity low, 確認推奨): an odd drawing between two like ones is also what an intended pose, a blink or a smear looks like. Raised to `OFF_STRONG_CONFIDENCE` **0.65** (medium) only when the evidence is strong: both shifts at most 3 px (1080), the line art outside the window matches to 0.97, the neighbours agree to 0.95, the patch is at least 1.5 times the minimum area, and the pose is held: the two drawings before n and the two after it all agree with each other in the window to 0.95 (a motion passing through the place cannot satisfy this). Never above 0.65.
+6. First and last drawings, a run of two odd drawings, and neighbours that disagree are not judged.
+
 ## 8. Fixes (v0: two only)
 
 `animecheck fix ./cut --out ./cut_fixed` applies only deterministic fixes and writes `fixes.json` listing every change. Originals untouched.
@@ -651,6 +664,9 @@ Section 15: `check-video`, shot detection, Farneback alignment, five checks (COL
 **Step 35 (parallel branch): held frames.**
 `cut.json` `holds`, 7.19 HOLD_BROKEN (`checks/hold.py`, same comparison as 7.18). Done when: `tests/test_hold.py` passes (a change inside a hold is found on the drawing that changed, outside it is not, a renumbered identical drawing is not a change, a cel that appears or goes, a plane on one drawing only, bad holds refused at load, a clean synthetic cut with holds on its held pairs has no flag at 0.6 or above and a hold across its motion is found).
 
+**Step 36 (parallel branch): off-model detection.**
+7.20 OFF_MODEL (`checks/off_model.py`), low confidence by design (0.45; 0.65 only for a held pose with the odd drawing among two like ones on each side). Done when: `tests/test_off_model.py` passes (steady pose silent, a collapsed or swollen head found, low with one neighbour on a side and strong with two, small change, steady change, disagreeing neighbours, two odd drawings, moving or redrawn figure, paint-only change, first and last drawing, holds collapsed, no flag at 0.6 or above on production cuts). Numbers in KNOWN_LIMITS.md.
+
 **Step 16: notes mode and live reload (developer only).**
 `animecheck serve --demo --notes` adds a floating 「メモ」 button: click it, click any element, type a note, save. A note stores the screen, the element's CSS selector and visible text, a PNG crop of that area (in `ui_notes/`, drawn in the browser from the page's own DOM, no library), the text and a timestamp, in `ui_notes.json` at the repo root (git-tracked: no studio data). Notes show as numbered pins and can be edited, deleted, marked done with a one-line reply. In notes mode the page reloads itself when any UI file changes. `animecheck notes` prints the open notes. The Mac app starts with `--notes`. Never on without the flag: no endpoint and no script exist otherwise.
 Done when: `tests/test_notes.py` passes (saving, editing, deleting, bad input refused, token required, page script only in notes mode, live-reload version changes with a UI file, the notes command, the Mac app flag).
@@ -792,6 +808,7 @@ Read SPEC.md before any task. It is the source of truth. If a task conflicts wit
 | WRONG_VARIANT | 色変え違い | このカットの色変え（指定の色セット）と違う色セットで塗られています |
 | REUSE_MISMATCH | 兼用違い | 兼用セルが元のカットのセルと違います |
 | HOLD_BROKEN | 止め違い | 止めのはずの間に絵が変わっています |
+| OFF_MODEL | 作画崩れの疑い | キャラクターの形がこの動画だけ前後と大きく違います（線画の他の部分は一致） |
 | COLOR_POP | 色パカ | 領域の色が1〜2コマだけ変わっています |
 | ELEMENT_DROP | 素材抜け | 前後のコマにある素材がこのコマだけ消えています |
 | JITTER | ガタつき | 画面の一部がこのコマだけ位置ずれしています |

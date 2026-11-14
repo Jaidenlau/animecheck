@@ -17,6 +17,7 @@ from animecheck.checks.layer_count import LayerCountCheck
 from animecheck.checks.line_color import LineColorCheck
 from animecheck.checks.line_gaps import LineGapCheck
 from animecheck.checks.missed_paint import MissedPaintCheck
+from animecheck.checks.off_model import OffModelCheck
 from animecheck.checks.palette import PaletteCheck
 from animecheck.checks.registration import RegistrationCheck
 from animecheck.checks.reuse import ReuseCheck
@@ -51,6 +52,7 @@ ALL_CHECKS: tuple[type[Check], ...] = (
     VariantCheck,
     ReuseCheck,
     HoldCheck,
+    OffModelCheck,
 )
 
 
