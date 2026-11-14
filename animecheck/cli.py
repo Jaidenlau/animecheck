@@ -141,6 +141,7 @@ def make_evalset(
 def check_cmd(
     cut: Annotated[Path, typer.Argument(help="Cut folder to check (never modified).")],
     out: Annotated[Path, typer.Option("--out", help="Report file to write; report.json goes next to it.")] = Path("report.html"),
+    false_alarm_filter: Annotated[Optional[Path], typer.Option("--false-alarm-filter", help="OFF by default. A trained filter model (SPEC 18): a shown flag that looks like a false alarm moves to the low-confidence list.")] = None,
 ) -> None:
     """Run every check on a cut and write the HTML and JSON report."""
     _licence_gate()
@@ -151,6 +152,16 @@ def check_cmd(
         typer.echo(str(e), err=True)
         raise typer.Exit(1) from e
     report = run_all(loaded)
+    if false_alarm_filter is not None:
+        from animecheck import falsealarm
+
+        try:
+            model = falsealarm.Model.load(false_alarm_filter)
+        except (OSError, ValueError) as e:
+            typer.echo(f"{false_alarm_filter}: {e}", err=True)
+            raise typer.Exit(1) from e
+        cache: dict = {}
+        report = report.model_copy(update={"flags": falsealarm.apply(report.flags, model, lambda f: falsealarm.crop_for_flag(loaded, f, cache))})
     html_path = write_html(out, loaded, report)
     json_path = html_path.with_suffix(".json")
     json_path.write_text(report_to_json(report), encoding="utf-8")

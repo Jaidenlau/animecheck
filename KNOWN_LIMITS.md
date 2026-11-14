@@ -587,3 +587,23 @@ Four synthetic presets (`textured`, `bg_animation`, `crowd`, `cg_mixed`) and a c
   `default-src 'none'` policy) was not driven with Playwright here.
 * **The support bundle keeps cut folder names and the studio name of the licence** (support needs them); the README says so. Home folder and user name are removed by text replacement, so a user name of fewer than 3 characters is not
   replaced by name (the home path still is). A traceback line from a studio's own scripts, if any, is not recognised as private.
+
+## False-alarm filter v0 (Step 39, SPEC 18): measured, NOT recommended
+
+Off by default (`check --false-alarm-filter MODEL.json`). Trained on every flag of the 50 broken cuts of `evalset50_v8` (plus nothing from `feedback.jsonl`: none exists yet), judged at the display line (0.6):
+
+| set | filter | shown flags | false alarms | found / injected | precision | recall |
+|---|---|---|---|---|---|---|
+| `evalset50_v8`, 5-fold cross-validation (50 cuts; each cut judged by a model that never saw it) | off | 1229 | 8 | 811 / 1000 | 0.9935 | 0.8110 |
+| | **on** | 1214 | 6 | 798 / 1000 | 0.9951 | **0.7980** |
+| production preset, 8 held-out cuts (960x540, 24 frames, 12 injected errors each, seeds 101 to 108), model trained on all of v8 | off | 158 | 7 | 84 / 96 | 0.9557 | 0.8750 |
+| | **on** | 124 | 4 | 61 / 96 | 0.9677 | **0.6354** |
+
+**Verdict: do not turn it on.** Precision rises a little (by 0.002 and 0.012) but recall falls on both (by 1.3 and 24 points): on the production set the filter lowers 3 false alarms and 23 findings that were right.
+The "no recall loss" threshold rule holds on the data the model learned from (tested) and does not carry over to other cuts, which is the whole difficulty.
+
+Why, and what would change it:
+* **There is almost nothing to filter on synthetic art.** 8 false alarms in 1229 shown flags on v8 (0.65%). A filter that must keep every injected error cannot gain much from 8 examples, and it does not generalise from them. The checks are already tuned for precision on this art.
+* **The features are weak for what makes a flag wrong.** A flag is wrong because of drawing knowledge (is this mark part of the character?). Brightness, edge density and box size of a crop say little about that; the check's own confidence carries most of the information already.
+* **Real false alarms are not in the data.** The false alarms that matter (DUST on grain, MISSED_PAINT openings, LINE_GAP on open strokes on real cels, see the sections above) have no ground truth here. Judged flags from real cels (正しい / 誤検出 in the app, `export-feedback`, then `eval_filter.py report ... --feedback FILE`) are the data this needs; with a few hundred of them the same script re-measures it and prints the same recommendation.
+* The model, threshold and features are one fixed v0: no tuning of regularisation or features was done against the held-out set (it was run once).

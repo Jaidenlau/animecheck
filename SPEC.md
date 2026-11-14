@@ -689,6 +689,9 @@ Section 15: `check-video`, shot detection, Farneback alignment, five checks (COL
 **Step 38 (parallel branch): offline updates and the support bundle.**
 Section 17: `updates.py`, `support.py`, `scripts/make_update.py`, the commands `update-install`, `update-status`, `update-rollback`, `support-bundle` and the two buttons of the page. Done when: `tests/test_updates.py`, `tests/test_support.py` and `tests/test_web_updates.py` pass (a valid package installs and applies, every kind of bad package is refused with nothing written, a licence cannot pass as an update, serial and minimum version, protected and unknown settings, rollback, a tampered installed update is ignored, the bundle holds only the allowed files and no studio data, the home folder is removed from the logs, both endpoints need the token, neither module makes a network call).
 
+**Step 39 (parallel branch): false-alarm filter v0.**
+Section 18: `falsealarm.py`, `scripts/eval_filter.py`, `check --false-alarm-filter`. Done when: `tests/test_falsealarm.py` passes (features, training, the threshold never loses an injected error on its training data, a shown flag is lowered and nothing is raised or added, model file round trip, feedback rows, off by default and numpy only, the CLI option) and the on / off numbers on `evalset50_v8` and a held-out production set are in KNOWN_LIMITS.md with a recommendation.
+
 **Step 16: notes mode and live reload (developer only).**
 `animecheck serve --demo --notes` adds a floating 「メモ」 button: click it, click any element, type a note, save. A note stores the screen, the element's CSS selector and visible text, a PNG crop of that area (in `ui_notes/`, drawn in the browser from the page's own DOM, no library), the text and a timestamp, in `ui_notes.json` at the repo root (git-tracked: no studio data). Notes show as numbered pins and can be edited, deleted, marked done with a one-line reply. In notes mode the page reloads itself when any UI file changes. `animecheck notes` prints the open notes. The Mac app starts with `--notes`. Never on without the flag: no endpoint and no script exist otherwise.
 Done when: `tests/test_notes.py` passes (saving, editing, deleting, bad input refused, token required, page script only in notes mode, live-reload version changes with a UI file, the notes command, the Mac app flag).
@@ -794,6 +797,19 @@ Installed updates live in `<settings>/updates/<serial>/` (the folder of the lice
 
 ### 17.2 Support bundle
 `animecheck support-bundle --out file.zip` (and the page's 「サポート用データを書き出す」 / Write support data button, a download from `/api/support-bundle`) writes one zip (`animecheck/support.py`) holding only: `README.txt` (what is and is not inside, in Japanese and English), `system.json` (app version, OS, Python, library versions, CPU and memory, the names (not values) of `ANIMECHECK_*` variables that are set), `settings.json` (the licence's state, id, studio, plan, dates and features, never its signature; the active update and what it changed), `updates.json` (installed updates' ids and notes) and `logs/` (the app's rotating log, up to 5 files). Never: pictures, cut folders, drawings, timesheets, palettes, reports or any other studio file. The home folder and user name are replaced by `~` and `<user>` in everything written; cut folder names stay in the log and the README says so. The app never sends the file.
+
+---
+
+## 18. False-alarm filter v0 (Step 39)
+
+A small learned filter that can lower the confidence of a flag that looks like a false alarm. **Off by default.** It is not one of the checks and `run_all` never calls it: `animecheck check --false-alarm-filter MODEL.json` turns it on for one run (`animecheck/falsealarm.py`; the module is not even imported otherwise). Numpy only: no new dependency.
+
+- **Effect.** Only a flag that would be shown (confidence at or above 0.6) can be touched. If the model's probability that the flag is right is under the model's threshold, the flag moves to the low-confidence list (confidence at most 0.5, severity low, and its messages say it looks like a false alarm). Nothing is deleted, no confidence is ever raised, no flag is added, no pixel is read for anything but the crop.
+- **Features** of one flag: its confidence; which check raised it (one-hot) and that times the confidence; whether it has a box and the box's log width, height, area and aspect; and statistics of the crop of the report's picture around the flag (box plus context, the crop `export-feedback` writes): mean brightness and its spread, ink share, not-paper share, edge density, distinct colours, saturation, crop size. The same function reads a row of a `feedback.jsonl` and a flag of a cut.
+- **Model.** Logistic regression on standardised features, L2, classes balanced, full-batch gradient descent with momentum; the model is a JSON file (`Model.save`) that lists its feature names and refuses to load against a different list.
+- **Threshold.** The highest value at which no injected error of the training data loses all its flags (each error's best flag keeps its probability above the threshold): a recall loss on the data the model learned from is never accepted.
+- **Training data.** Synthetic evals (every flag of the broken cuts, labelled by whether it hits an injected error, `scripts/eval_filter.py build`) plus any `feedback.jsonl` (正しい = right, 誤検出 = false alarm; each row counts as its own cut).
+- **Measurement and recommendation.** `scripts/eval_filter.py report V8.jsonl PROD.jsonl` prints precision and recall at the display line with the filter off and on, for (1) the first eval set by cross-validation (cuts dealt into folds, every cut judged by a model that never saw it) and (2) a held-out set judged by a model trained on the first. It recommends turning the filter on only if precision rose and recall did not fall on both. The result of the first run is in KNOWN_LIMITS.md.
 
 ---
 
