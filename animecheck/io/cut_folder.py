@@ -82,7 +82,12 @@ def load_cut(path: str | Path, use_masks: bool = True) -> Cut:
     if not root.is_dir():
         raise CutFormatError(f"not a folder: {root}")
     meta = CutMeta(**_read_json(root / "cut.json"))
-    palette = Palette(**_read_json(root / "palette.json"))
+    raw_palette = Palette(**_read_json(root / "palette.json"))
+    try:
+        palette = raw_palette.resolve(meta.variant)  # the colours every check judges this cut against (SPEC 4, colour variants)
+    except ValueError as e:
+        raise CutFormatError(f"{root / 'cut.json'}: {e}") from e
+    variants = {name: raw_palette.resolve(name) for name in raw_palette.variant_names()} if raw_palette.variants else {}
     timesheet = _read_timesheet(root / "timesheet.csv", meta.layers)
     files = _scan_files(root)
     if use_masks and meta.transparent_dir:
@@ -91,7 +96,7 @@ def load_cut(path: str | Path, use_masks: bool = True) -> Cut:
         skipped = skipped_cel_layers(root, meta, [*meta.layers, *(la for kind in KINDS for la in files.get(kind, {}))])
     except ValueError as e:
         raise CutFormatError(str(e)) from e
-    return Cut(root=root, meta=meta, palette=palette, timesheet=timesheet, files=files, skipped=skipped, studio=_read_studio(root))
+    return Cut(root=root, meta=meta, palette=palette, timesheet=timesheet, files=files, skipped=skipped, studio=_read_studio(root), variants=variants)
 
 
 def _read_studio(root: Path) -> StudioSpec | None:

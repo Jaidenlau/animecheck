@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from animecheck import config
+from animecheck import config, variants
 from animecheck.checks import _regions as rg
 from animecheck.checks.base import Check
 from animecheck.schemas import Cut, Flag
@@ -27,18 +27,26 @@ class PaletteCheck(Check):
         by_kind: dict[str, list[Flag]] = {k: [] for k in kinds}
         # One pass over the drawings: a drawing's line layer is read and dilated once for its paint, shadow and highlight
         # images. The flags are still reported paint first, then shadow, then highlight, each in drawing order.
+        table = variants.table_for(cut)  # only a cut that declares one of several colour variants
         for layer, drawing in sorted({key for k in kinds for key in rg.iter_drawings(cut, k)}):
             line = rg.load(cut, "line", layer, drawing)
             near = rg.line_margin(line) if line is not None else None
             frames = cut.timesheet.frames_showing(layer, drawing)
+            images: dict[str, tuple] = {}
             for image_kind in kinds:
                 if cut.path_for(image_kind, layer, drawing) is None:
                     continue
                 image = rg.load(cut, image_kind, layer, drawing)
                 assert image is not None
-                for region in rg.flat_regions(image, line, near):
+                images[image_kind] = (image, rg.flat_regions(image, line, near))
+            # A drawing painted in another colour variant is one finding (WRONG_VARIANT, 7.17), not one WRONG_COLOR per region.
+            wrong = table.verdict([r for _, regions in images.values() for r in regions]) if table is not None else None
+            for image_kind, (image, regions) in images.items():
+                for region in regions:
                     entry, de = nearest(region.color)
                     if de < tol:
+                        continue
+                    if wrong is not None and table.only_in(region.color, wrong.variant):  # type: ignore[union-attr]
                         continue
                     # A band of a gradient or airbrush (グラデーション, ブラシ) is not a wrong colour: its colour lies on the blend
                     # between two palette colours and it changes only by small steps into the paint beside it. A hard-edged flat

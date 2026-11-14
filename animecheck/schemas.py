@@ -5,7 +5,7 @@ from __future__ import annotations
 from pathlib import Path
 from typing import Literal
 
-from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
+from pydantic import BaseModel, ConfigDict, Field, field_validator, model_serializer, model_validator
 
 from animecheck.config import DEFAULT_TOLERANCE_DELTA_E
 
@@ -28,6 +28,7 @@ Code = Literal[
     "NAMING",
     "LAYER_COUNT",
     "SHAPE_JUMP",
+    "WRONG_VARIANT",
 ]
 
 
@@ -51,6 +52,23 @@ class PalettePart(BaseModel):
         return _check_rgb(v)
 
 
+DEFAULT_VARIANT = "default"  # the name of the colour set that palette.json's own ``parts`` form (SPEC 4, colour variants)
+
+
+class PartColours(BaseModel):
+    """One part's colours in a colour variant (色変え). A colour left out is the base palette's colour for that part."""
+
+    normal: RGB | None = None
+    shadow: RGB | None = None
+    shadow2: RGB | None = None
+    highlight: RGB | None = None
+
+    @field_validator("normal", "shadow", "shadow2", "highlight")
+    @classmethod
+    def _rgb_range(cls, v: RGB | None) -> RGB | None:
+        return _check_rgb(v)
+
+
 class Palette(BaseModel):
     """The colour model (palette.json)."""
 
@@ -65,6 +83,38 @@ class Palette(BaseModel):
         description='Allowed gradient (グラデーション) pairs of colour names, e.g. [["skin", "skin_shadow"]]. A name is a part name '
         "(its normal colour) or part_shadow / part_highlight.",
     )
+    variants: dict[str, dict[str, PartColours]] = Field(
+        default_factory=dict,
+        description="Named colour variants (色変え: night, sunset, filtered). Each maps a part name to the colours that differ from the base "
+        f"palette; a part or colour left out is the base's. The base itself is the variant {DEFAULT_VARIANT!r}. cut.json says which one a cut uses.",
+    )
+
+    @model_serializer(mode="wrap")
+    def _omit_empty_variants(self, handler):  # type: ignore[no-untyped-def]
+        out = handler(self)
+        if not out.get("variants"):
+            out.pop("variants", None)  # a palette without variants writes the same JSON as before
+        return out
+
+    def variant_names(self) -> list[str]:
+        """Every colour set this palette holds, the base first (just the base when there are no variants)."""
+        return [DEFAULT_VARIANT, *self.variants]
+
+    def resolve(self, name: str | None) -> "Palette":
+        """The palette of one variant as a plain palette (no ``variants``): the base with that variant's colours laid over it."""
+        if name is None or name == DEFAULT_VARIANT:
+            return self.model_copy(update={"variants": {}})
+        if name not in self.variants:
+            raise ValueError(f"unknown colour variant {name!r}; this palette has {', '.join(self.variant_names())}")
+        over = self.variants[name]
+        parts = []
+        for part in self.parts:
+            if part.name not in over:
+                parts.append(part)
+                continue
+            patch = {k: v for k, v in over[part.name].model_dump().items() if v is not None}
+            parts.append(part.model_copy(update=patch))
+        return self.model_copy(update={"parts": parts, "variants": {}})
 
     def colour_names(self) -> dict[str, RGB]:
         """Every palette colour by the name a ``gradients`` pair uses: ``skin``, ``skin_shadow``, ``skin_highlight``."""
@@ -78,6 +128,17 @@ class Palette(BaseModel):
             if part.shadow2 is not None:
                 out[f"{part.name}_shadow2"] = part.shadow2
         return out
+
+    @model_validator(mode="after")
+    def _known_variants(self) -> "Palette":
+        names = {p.name for p in self.parts}
+        for variant, over in self.variants.items():
+            if variant == DEFAULT_VARIANT:
+                raise ValueError(f"variants: {DEFAULT_VARIANT!r} is the base palette's own name; choose another")
+            for part in over:
+                if part not in names:
+                    raise ValueError(f"variants[{variant!r}]: unknown part {part!r}; choose from {', '.join(sorted(names))}")
+        return self
 
     @model_validator(mode="after")
     def _known_gradient_names(self) -> "Palette":
@@ -156,6 +217,15 @@ class CutMeta(BaseModel):
     skip_layers: list[str] | None = None  # names not checked as paint; None = the default list in config.py, [] = none
     skipped_layers: list[SkipNote] = Field(default_factory=list)  # layers an adapter left out of the import (listed in the report)
     transparent_dir: str | None = None  # folder of transparent-region masks, one PNG per drawing (SPEC 4); absent = none known
+    variant: str | None = None  # the colour variant (色変え) this cut is meant to be painted in (palette.json ``variants``); None = the base palette
+
+    @model_serializer(mode="wrap")
+    def _omit_unset_extras(self, handler):  # type: ignore[no-untyped-def]
+        out = handler(self)
+        for key in ("variant",):
+            if out.get(key) is None:
+                out.pop(key, None)  # a cut that does not use the newer keys writes the same JSON as before
+        return out
 
 
 class TimeSheet(BaseModel):
@@ -198,6 +268,7 @@ class Cut(BaseModel):
     files: dict[str, dict[str, dict[str, Path]]] = Field(default_factory=dict)
     skipped: dict[str, SkippedLayer] = Field(default_factory=dict)  # layer letter -> why it is not checked as paint
     studio: StudioSpec | None = None  # studio_profile.json in the cut folder, when there is one and it can be read
+    variants: dict[str, Palette] = Field(default_factory=dict)  # every colour variant resolved, base as "default"; empty when palette.json has none
 
     def is_skipped(self, layer: str) -> bool:
         return layer in self.skipped

@@ -141,6 +141,8 @@ cut_001/
 
 `gradients` is optional (default none). Each entry is a pair of colour names between which the studio allows a smooth blend (グラデーション) or airbrush (ブラシ): a part name means its normal colour, `<part>_shadow` and `<part>_highlight` its other colours. A name that is not in the palette is an error. Declared pairs are tolerated a little more by 7.1 and 7.5 (below); a pair that is not declared can still be recognised from its shape.
 
+**Colour variants (色変え).** `palette.json` may hold named variants of the colour model: `"variants": {"night": {"skin": {"normal": [..], "shadow": [..]}, "hair": {"normal": [..]}}, "sunset": {..}}`. Each variant maps a part name to the colours that differ (`normal`, `shadow`, `shadow2`, `highlight`); a part or colour left out is the base palette's. The base palette itself is the variant `default` (the name is reserved). A part name that is not in the palette is an error. `cut.json` says which variant a cut is meant to be painted in: `"variant": "night"`. The loader then resolves that variant into the cut's palette, so every check judges the cut against the colour set it should use (7.1 WRONG_COLOR, 7.5, 7.8, ...). A variant the palette does not have is refused when the cut is loaded, naming the variants it does have. A cut that names no variant is judged against the base palette, and 7.17 does not run. A palette without `variants` and a cut.json without `variant` are written exactly as before.
+
 Normal colours belong on the paint layer. Shadow colours belong on the shadow layer. If a studio paints shadows on the same layer, `cut.json` says `"shadow_on_paint_layer": true` and the wrong-layer check is skipped.
 
 **timesheet.csv**
@@ -383,6 +385,20 @@ Method (per layer, per plane among `shadow`, `shadow2`, `highlight`; drawings in
 
 Injection (`synthetic/inject_shape.py`, own module so older eval sets stay byte-identical): in a drawing with both neighbours, the plane file only is changed: the mask is moved by 14 to 30 px, or one blob is removed, or a blob of 40 to 60 px is grown over a clean area; the line and paint files are untouched. Truth box is the changed area.
 
+### 7.17 Wrong colour variant check (色変え違い)
+
+Goal: a drawing painted in another variant's colours than the cut's own.
+
+Method (only for a cut that names a `variant` of a palette that has variants):
+
+1. Take the flat paint regions of every drawing as in 7.1 step 1 and 2, on the paint, shadow, shadow2 and highlight planes.
+2. A region's colour is *the cut's own* when it is within the tolerance (ΔE under `tolerance_delta_e`) of a colour of the cut's variant, and *another variant's* when it is within the tolerance of a colour of that variant. Only colours that tell the two apart count: a colour of variant V that is at least `VARIANT_SEPARATION_DELTA_E` (6) from every colour of the cut's own variant (and the reverse). A colour the two variants share, or that is nearer than that, says nothing and is left out.
+3. For each other variant V, the share is the painted area in V-only colours divided by the area in V-only plus own-only colours. A drawing is painted in V when the share is at least `VARIANT_MIN_SHARE` (0.6) and the V-only area is at least `VARIANT_MIN_AREA_FRACTION` of the frame (0.02%, never under 30 px). The variant with the most V-only area wins.
+4. Flag WRONG_VARIANT, high severity. Drawings of one layer painted in the same wrong variant are one flag (a cut painted in the wrong set is one finding, not one per drawing): `drawing` is the first of them, `frames` are all their frames, `bbox` is None; a single drawing gets the box around its V-only regions. Confidence 0.9 when the share is at least 0.9 (every drawing of the flag), else 0.75.
+5. 7.1 does not repeat the finding: in a drawing judged painted in V, regions in V-only colours are not reported as WRONG_COLOR. Anything else in that drawing, and every drawing not judged wrong, is judged as before. A few regions in another variant's colour (share under 0.6) are ordinary WRONG_COLOR; so is a colour that exists in no variant.
+
+False alarm guards: a cut with no declared variant is not judged; shared colours are ignored; the check only reads pixels.
+
 ## 8. Fixes (v0: two only)
 
 `animecheck fix ./cut --out ./cut_fixed` applies only deterministic fixes and writes `fixes.json` listing every change. Originals untouched.
@@ -602,6 +618,9 @@ Section 15: `check-video`, shot detection, Farneback alignment, five checks (COL
 **Step 32 (parallel branch): input formats.**
 `from-images` (PNG and TIFF sequences, 8 and 16 bit, with alpha; Section 4). `.clip` is not read (Section 4 says why). Done when: `tests/test_image_seq.py` passes (each format, depth and channel count; big-endian TIFF; naming; refusals in both languages; atomic output; a 16-bit round trip of a synthetic cut has no flag at 0.6 or above).
 
+**Step 33 (parallel branch): colour variants.**
+`palette.json` `variants`, `cut.json` `variant`, 7.17 WRONG_VARIANT (`checks/variant.py`, `variants.py`; `synthetic/variants.py` repaints a synthetic cut in a variant for tests). Done when: `tests/test_variants.py` passes (resolving, refusals, a cut judged against its own variant, a cut or one drawing in the wrong variant is one finding and not a WRONG_COLOR per region, a single wrong-coloured region stays WRONG_COLOR, shared colours, undeclared variant, a clean synthetic cut has no flag at 0.6 or above in each variant).
+
 **Step 16: notes mode and live reload (developer only).**
 `animecheck serve --demo --notes` adds a floating 「メモ」 button: click it, click any element, type a note, save. A note stores the screen, the element's CSS selector and visible text, a PNG crop of that area (in `ui_notes/`, drawn in the browser from the page's own DOM, no library), the text and a timestamp, in `ui_notes.json` at the repo root (git-tracked: no studio data). Notes show as numbered pins and can be edited, deleted, marked done with a one-line reply. In notes mode the page reloads itself when any UI file changes. `animecheck notes` prints the open notes. The Mac app starts with `--notes`. Never on without the flag: no endpoint and no script exist otherwise.
 Done when: `tests/test_notes.py` passes (saving, editing, deleting, bad input refused, token required, page script only in notes mode, live-reload version changes with a UI file, the notes command, the Mac app flag).
@@ -740,6 +759,7 @@ Read SPEC.md before any task. It is the source of truth. If a task conflicts wit
 | NAMING | 命名規則違反 | 名前が命名規則に合っていません |
 | LAYER_COUNT | レイヤー数の不一致 | レイヤーの数がタイムシートと合っていません |
 | SHAPE_JUMP | 影・ハイライトの形飛び | 影やハイライトの形・位置がこの動画だけ前後と合っていません |
+| WRONG_VARIANT | 色変え違い | このカットの色変え（指定の色セット）と違う色セットで塗られています |
 | COLOR_POP | 色パカ | 領域の色が1〜2コマだけ変わっています |
 | ELEMENT_DROP | 素材抜け | 前後のコマにある素材がこのコマだけ消えています |
 | JITTER | ガタつき | 画面の一部がこのコマだけ位置ずれしています |

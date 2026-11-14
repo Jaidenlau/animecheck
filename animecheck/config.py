@@ -32,6 +32,7 @@ CODES: tuple[str, ...] = (
     "NAMING",
     "LAYER_COUNT",
     "SHAPE_JUMP",
+    "WRONG_VARIANT",
 )
 
 # SPEC Appendix B. Japanese is the default; English is the fallback.
@@ -53,6 +54,7 @@ CODE_LABELS: dict[str, dict[str, str]] = {
         "NAMING": "命名規則違反",
         "LAYER_COUNT": "レイヤー数の不一致",
         "SHAPE_JUMP": "影・ハイライトの形飛び",
+        "WRONG_VARIANT": "色変え違い",
     },
     "en": {
         "WRONG_COLOR": "Wrong colour",
@@ -71,6 +73,7 @@ CODE_LABELS: dict[str, dict[str, str]] = {
         "NAMING": "Naming rule broken",
         "LAYER_COUNT": "Layer count mismatch",
         "SHAPE_JUMP": "Shadow or highlight shape jump",
+        "WRONG_VARIANT": "Wrong colour variant",
     },
 }
 
@@ -92,6 +95,7 @@ CODE_MESSAGES: dict[str, dict[str, str]] = {
         "NAMING": "名前が命名規則に合っていません",
         "LAYER_COUNT": "レイヤーの数がタイムシートと合っていません",
         "SHAPE_JUMP": "影やハイライトの形・位置がこの動画だけ前後と合っていません",
+        "WRONG_VARIANT": "このカットの色変え（指定の色セット）と違う色セットで塗られています",
     },
     "en": {
         "WRONG_COLOR": "A colour differs from the colour model",
@@ -110,6 +114,7 @@ CODE_MESSAGES: dict[str, dict[str, str]] = {
         "NAMING": "A name does not follow the naming rule",
         "LAYER_COUNT": "The layers do not match the timing sheet",
         "SHAPE_JUMP": "A shadow or highlight differs in this drawing only; the drawings before and after agree",
+        "WRONG_VARIANT": "Painted with a different colour variant than the cut's",
     },
 }
 
@@ -614,3 +619,19 @@ VIDEO_SKIP_MIN_STEP_PX: float = 0.8  # a camera step shorter than this (analysis
 VIDEO_SKIP_STEADY_CV: float = 0.2
 VIDEO_PULLDOWN_FPS: tuple[float, float] = (29.9, 30.1)
 VIDEO_PULLDOWN_COVER: float = 0.8
+
+# --- Colour variants (色変え), SPEC 7.17 ---------------------------------------------------------------------------------------------------
+# Two colour sets count as different at a colour only if they are at least this far apart (ΔE 6 is the palette check's "far" line). Colours
+# nearer than that, or shared by two variants, say nothing about which variant a drawing was painted in and are not counted.
+VARIANT_SEPARATION_DELTA_E: float = 6.0
+# A drawing is painted in the wrong variant when at least this share of the painted area that tells the variants apart (the area that is one
+# variant's colour and not the cut's own) is another variant's colour. A few regions in another variant's colour are WRONG_COLOR's, not this.
+VARIANT_MIN_SHARE: float = 0.6
+# From this share the whole drawing is in the other variant and the confidence is the higher one.
+VARIANT_STRONG_SHARE: float = 0.9
+VARIANT_CONFIDENCE: float = 0.9
+VARIANT_PARTIAL_CONFIDENCE: float = 0.75
+# The area of other-variant colour needed before the share means anything: a fraction of the frame, never under 30 px (paint regions under
+# 20 px are not looked at by the palette check either).
+VARIANT_MIN_AREA_FRACTION: float = 0.0002
+VARIANT_MIN_AREA_PX: int = 30
