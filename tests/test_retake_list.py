@@ -180,3 +180,12 @@ def test_pdf_needs_a_local_browser_and_says_so_otherwise(rows: list[Row], tmp_pa
 def test_pdf_is_printed_from_the_print_view_by_a_local_browser(rows: list[Row], tmp_path: Path) -> None:
     out = export_all(rows, tmp_path / "p", "zh", ("pdf",))
     assert [p.suffix for p in out] == [".pdf"] and out[0].read_bytes().startswith(b"%PDF") and not (tmp_path / "p.html").exists()
+
+
+def test_a_video_flags_general_sentence_is_not_repeated_in_the_description() -> None:
+    row = Row(no=1, source="c.mp4", where="x", frame=5, timecode="00:00:00:05", code="COLOR_POP", severity="medium", confidence=0.8,
+              detail_ja="領域の色が1〜2コマだけ変わっています（前後と約35ΔE違い）", detail_en="A region changes colour for one or two frames (about 35 ΔE from both neighbours)", image=None)
+    ja, en = cells(row, "ja")[6], cells(row, "en")[6]
+    assert ja == "画面の一部の色が、1〜2コマだけ変わっています。（前後と約35ΔE違い）" and ja.count("変わっています") == 1
+    assert en == "The colour of part of the picture changes for one or two frames. (about 35 ΔE from both neighbours)"
+    assert cells(row, "zh")[6] == PLAIN["zh"]["COLOR_POP"]["what"]

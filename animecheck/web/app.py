@@ -43,11 +43,51 @@ from animecheck.web.notes import NoteEdit, NoteError, NoteIn, NoteStore
 from animecheck.web.notes_ui import NOTES_SNIPPET
 from animecheck.web.page import PAGE
 from animecheck.web.live_page import LIVE_PAGE
+from animecheck.web.studio_page import STUDIO_PAGE
+from animecheck.studio import StudioError
 from animecheck.web.review_page import REVIEW_PAGE
 from animecheck.web.video_page import VIDEO_PAGE
 from animecheck.video import feedback as vfb
 from animecheck.video.frames import read_jpegs
 from animecheck.video.schemas import VideoReport
+
+class StudioCheckBody(BaseModel):
+    upload: str
+    name: str = Field(default="", max_length=200)
+
+
+class StudioVerifyBody(BaseModel):
+    job: str
+    upload: str
+
+
+class StudioJobBody(BaseModel):
+    job: str
+
+
+class StudioFramesBody(BaseModel):
+    job: str
+    indices: list[int] = Field(max_length=48)
+    width: int = Field(default=960, ge=120, le=1920)
+
+
+class StudioMarkBody(BaseModel):
+    job: str
+    code: str
+    frame: int
+    bbox: list[int] | None = None
+    verdict: Literal["correct", "false_alarm"] | None = None
+
+
+class StudioExportBody(BaseModel):
+    job: str
+    lang: Literal["ja", "en", "zh"] = "ja"
+
+
+class StudioFileBody(BaseModel):
+    job: str
+    name: str = Field(max_length=200)
+
 
 class LiveThumbBody(BaseModel):
     side: Literal["planted", "found"]
@@ -213,7 +253,7 @@ def demo_closed(app: FastAPI, grace: float = CLOSE_GRACE_SECONDS) -> bool:
 def create_app(
     token: str | None = None, start_dir: str | Path | None = None, demo: str | Path | None = None, demo_alt: str | Path | None = None,
     notes: bool = False, notes_path: str | Path | None = None, watch: list[Path] | None = None,
-    video: str | Path | None = None, video_report: dict | None = None, video_credit: str = "", video_report_dir: str | Path | None = None, live: object | None = None, verify_pages: dict[str, str] | None = None,
+    video: str | Path | None = None, video_report: dict | None = None, video_credit: str = "", video_report_dir: str | Path | None = None, live: object | None = None, verify_pages: dict[str, str] | None = None, studio: object | None = None,
 ) -> FastAPI:
     app = FastAPI(title="AnimeCheck", docs_url=None, redoc_url=None, openapi_url=None)
     app.state.token = token or secrets.token_urlsafe(24)
@@ -406,6 +446,71 @@ def create_app(
             raise HTTPException(404, "no video was given")
         jpegs = read_jpegs(video_path, body.indices, body.width)
         return {"images": ["data:image/jpeg;base64," + base64.b64encode(j).decode("ascii") if j else "" for j in jpegs]}
+
+    # -- the studio: the video workflow of the app (upload, check with progress, mark, export, verify) -------------------------------------
+    def need_studio():  # type: ignore[no-untyped-def]
+        if studio is None:
+            raise HTTPException(404, "start with: animecheck studio")
+        return studio
+
+    @app.get("/studio", response_class=HTMLResponse)
+    def studio_page() -> str:
+        need_studio()
+        return STUDIO_PAGE.replace("__TOKEN__", app.state.token)
+
+    @app.put("/api/studio/upload", dependencies=[Depends(need_token)])
+    async def studio_upload(request: Request, name: str) -> dict:
+        s = need_studio()
+        try:
+            uid, path = s.new_upload(name)
+        except StudioError as e:
+            raise HTTPException(400, str(e)) from e
+        size = 0
+        with path.open("wb") as f:
+            async for chunk in request.stream():
+                size += len(chunk)
+                if size > 8 * 1024 * 1024 * 1024:
+                    raise HTTPException(413, "too large")
+                f.write(chunk)
+        return {"upload": uid, "bytes": size}
+
+    def studio_call(fn):  # type: ignore[no-untyped-def]
+        try:
+            return fn()
+        except StudioError as e:
+            raise HTTPException(400, str(e)) from e
+        except ValueError as e:
+            raise HTTPException(400, str(e)) from e
+
+    @app.post("/api/studio/check", dependencies=[Depends(need_token)])
+    def studio_check(body: StudioCheckBody) -> dict:
+        s = need_studio()
+        return studio_call(lambda: {"job": s.start_check(body.upload, body.name).id})
+
+    @app.post("/api/studio/verify", dependencies=[Depends(need_token)])
+    def studio_verify(body: StudioVerifyBody) -> dict:
+        s = need_studio()
+        return studio_call(lambda: {"job": s.start_verify(body.job, body.upload).id})
+
+    @app.post("/api/studio/status", dependencies=[Depends(need_token)])
+    def studio_status(body: StudioJobBody) -> dict:
+        return studio_call(lambda: need_studio().status(body.job))
+
+    @app.post("/api/studio/frames", dependencies=[Depends(need_token)])
+    def studio_frames(body: StudioFramesBody) -> dict:
+        return studio_call(lambda: {"images": need_studio().frames(body.job, body.indices, body.width)})
+
+    @app.post("/api/studio/mark", dependencies=[Depends(need_token)])
+    def studio_mark(body: StudioMarkBody) -> dict:
+        return studio_call(lambda: {"marks": need_studio().mark(body.job, body.code, body.frame, body.bbox, body.verdict)})
+
+    @app.post("/api/studio/export", dependencies=[Depends(need_token)])
+    def studio_export(body: StudioExportBody) -> dict:
+        return studio_call(lambda: need_studio().export(body.job, body.lang))
+
+    @app.post("/api/studio/file", dependencies=[Depends(need_token)])
+    def studio_file(body: StudioFileBody) -> dict:
+        return studio_call(lambda: need_studio().file_b64(body.job, body.name))
 
     # -- retake verification (Step 30): the finished report, rendered once per language ---------------------------------------------------
     @app.get("/verify", response_class=HTMLResponse)

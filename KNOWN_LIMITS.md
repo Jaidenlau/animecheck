@@ -504,3 +504,16 @@ scores **0 of 10 found, 1 false alarm**; the standard profile on the same 60 s s
 about 1.6% of its width, so subtle mistakes are below them by design (a precision-first choice); catching them would need much more sensitive checks and many more false alarms on real footage, which Step 27
 showed are already the main problem. The review playback is therefore honest but not impressive on the subtle profile. The one false alarm (a COLOR_POP beside a fire flash) does not occur on the original trailer: it
 appears after the cut-out segment is re-encoded, i.e. the checks are sensitive to a second encode (logged for Step 37). The recorder saves MP4 where the browser can (Chrome does), WebM otherwise; it records the canvas only (no sound).
+
+## The studio, the demo planting profile and the demo director (Step 28c)
+
+* **Subtle mistakes on compressed footage: 5 of 10 with the standard injector, 0 of 10 with the subtle one** (the same 60 s of the Demon Slayer trailer, 00:00:13:00 to 00:01:13:00,
+  one false alarm either way). The checks are built to need a region of 1.5% of the frame and a shift of about 1.6% of its width (precision first), so small mistakes are below them.
+* **The `demo` planting profile is a presentation tool, not a measurement.** It plants obvious mistakes (2 to 4% of the frame, whole pictures) and keeps a placement only if the checks flag it,
+  so the demo reliably catches 8 of 8 **by construction**; its fallback to another kind of mistake for a stretch where one kind is never caught is part of that. Do not quote it as a recall.
+* **The demo shows one real false alarm and marks it 誤検出**: a COLOR_POP beside a fire flash at 00:00:32:17 (frame 785 of the segment). It is not raised on the original trailer; it appears after the
+  segment's re-encode (the first sign that the checks react to a second encode: Step 37). The verification judges only what was marked 正しい, so it does not count against the retake.
+* **In the recording, the cursor, the click ripple, the drag ghost, the captions and the end card are the director's, not the app's**; the file "drop" is the app's real change handler
+  fed through the file input (the drag ghost and the drop zone's hover are shown, the OS drag itself cannot be). The check (about 16 s) and the verification (about 25 s) are real and are sped up (x2.8 and x4.1) in the final encode.
+* **The studio page** is Japanese and English only so far (Chinese, Korean and Vietnamese: Step 33); the export preview in the app is the print view as a table (the real PDF is written by a Chrome
+  or Edge on the computer, never in the page); uploads live in a temporary folder until the app stops; frames are read back with OpenCV's frame seeking (exact for normal mp4/mov, may be off by one in odd containers).

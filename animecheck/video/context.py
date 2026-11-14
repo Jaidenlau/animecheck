@@ -257,10 +257,14 @@ def load_ignore_boxes(profile: str | Path | None, clip: Clip) -> list[tuple[int,
     return out
 
 
-def build_context(clip: Clip, profile: str | Path | None = None) -> Context:
+def build_context(clip: Clip, profile: str | Path | None = None, progress=None) -> Context:  # type: ignore[no-untyped-def]
+    step = (lambda i: progress("context", i, 4)) if progress is not None else (lambda i: None)
     th = thumbs(clip)
+    step(1)
     sat, edge, mean = frame_stats(clip)
+    step(2)
     effect, kind = find_effects(clip, mean, sat, edge)
+    step(3)
     return Context(
         transition=find_transitions(th), effect=effect, effect_kind=kind, violent=find_violent(clip), overlays=find_overlays(clip),
         ignore=load_ignore_boxes(profile, clip), pulldown=find_pulldown(clip),

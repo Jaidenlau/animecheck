@@ -258,7 +258,7 @@ def align_frames(old_th: np.ndarray, new_th: np.ndarray) -> list[int | None]:
     return out
 
 
-def verify_video(old: str | Path, new: str | Path, report_dir: str | Path | None = None, with_pictures: bool = True) -> VerifyReport:
+def verify_video(old: str | Path, new: str | Path, report_dir: str | Path | None = None, with_pictures: bool = True, progress=None, only: set[tuple[str, int]] | None = None) -> VerifyReport:  # type: ignore[no-untyped-def]
     import tempfile
 
     from animecheck.video.clip import Clip, VideoError
@@ -270,12 +270,12 @@ def verify_video(old: str | Path, new: str | Path, report_dir: str | Path | None
         try:
             old_rep = (VideoReport.model_validate_json((Path(report_dir) / "video_report.json").read_text(encoding="utf-8")) if report_dir and (Path(report_dir) / "video_report.json").is_file()
                        else check_video(old, tmp / "old", crops=False))
-            new_rep = check_video(new, tmp / "new", crops=False)
+            new_rep = check_video(new, tmp / "new", crops=False, progress=progress)
             old_clip, new_clip = Clip(old), Clip(new)
         except VideoError as e:
             raise VerifyError(str(e)) from e
         try:
-            return _verify_video(old_rep, new_rep, old_clip, new_clip, Path(old).name, Path(new).name, with_pictures)
+            return _verify_video(old_rep, new_rep, old_clip, new_clip, Path(old).name, Path(new).name, with_pictures, only)
         finally:
             old_clip.close()
             new_clip.close()
@@ -285,7 +285,9 @@ def verify_video(old: str | Path, new: str | Path, report_dir: str | Path | None
         shutil.rmtree(tmp, ignore_errors=True)
 
 
-def _verify_video(old_rep, new_rep, oc, nc, old_name: str, new_name: str, with_pictures: bool) -> VerifyReport:  # type: ignore[no-untyped-def]
+def _verify_video(old_rep, new_rep, oc, nc, old_name: str, new_name: str, with_pictures: bool, only=None) -> VerifyReport:  # type: ignore[no-untyped-def]
+    """``only``: (code, frame) of the flags that count as problems to fix (those a person marked 正しい); every old flag still marks an area the retake may touch, and
+    a flag that is in both versions is never a new problem."""
     from animecheck.video import align
 
     o_flags = [f for f in old_rep.flags if f.confidence >= config.REPORT_MIN_CONFIDENCE]
@@ -328,7 +330,8 @@ def _verify_video(old_rep, new_rep, oc, nc, old_name: str, new_name: str, with_p
             b_img = frame_img(nc, j) if j is not None else None
             before = _uri(_crop(a_img, f.bbox, (255, 0, 160)), 480) if a_img is not None else None
             after = _uri(_crop(b_img, f.bbox, None), 480) if b_img is not None else None
-        items.append(Item(code=f.code, where=f.time, frame=f.frame, bbox=f.bbox, status="not_fixed" if (refl or j is None) else "fixed", edited_here=edited, confidence=f.confidence, before=before, after=after))
+        if only is None or (f.code, f.frame) in only:
+            items.append(Item(code=f.code, where=f.time, frame=f.frame, bbox=f.bbox, status="not_fixed" if (refl or j is None) else "fixed", edited_here=edited, confidence=f.confidence, before=before, after=after))
 
     changes: list[Change] = []
     if oc.count != nc.count:

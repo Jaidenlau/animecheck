@@ -14,6 +14,13 @@ pip install -e ".[dev]"
 
 Dependencies are numpy, opencv-python-headless, Pillow, scikit-image, pydantic, typer, jinja2 (and pytest for development). The optional web UI adds fastapi and uvicorn (`pip install -e ".[web]"`), and the optional PSD adapter adds psd-tools (`pip install -e ".[psd]"`). Nothing in the program makes an outbound network call.
 
+## The studio (video workflow in the browser)
+
+```
+animecheck studio                          # drop a clip, check it, click through the problems, mark them into the retake list, export it, verify the retake
+python scripts/demo_director.py --source clip.mp4 --out demo_video   # records a scripted 60-90 s product demo of it (Playwright + ffmpeg; the footage is one parameter)
+```
+
 ## Plant and catch (demo)
 
 ```

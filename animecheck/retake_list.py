@@ -95,12 +95,23 @@ def video_rows(report, report_dir: Path | None = None, include_low: bool = False
     return rows
 
 
+def _specific(detail: str, code: str, lang: str) -> str:
+    """A video flag's message is the check's general sentence plus its particulars in brackets; the plain sentence is already in the row, so keep only the particulars."""
+    generic = {**config.CODE_MESSAGES.get(lang, {}), **config.VIDEO_CODE_MESSAGES.get(lang, {})}.get(code, "")
+    if generic and detail.startswith(generic):
+        rest = detail[len(generic):].strip()
+        if rest[:1] in "（(" and rest[-1:] in "）)":
+            return rest[1:-1]
+        return rest
+    return detail
+
+
 def cells(row: Row, lang: str) -> list[str]:
     """The text cells of a row (everything but the picture), in the language asked for."""
     plain = PLAIN[lang].get(row.code, {"what": "", "todo": ""})
     parts = row.where.split(" / ")  # "ja / en / zh" when the place has a name in each language, else one plain name
     where = parts[{"ja": 0, "en": 1, "zh": 2}[lang]] if len(parts) == 3 else row.where
-    detail = {"ja": row.detail_ja, "en": row.detail_en}.get(lang, "")
+    detail = _specific({"ja": row.detail_ja, "en": row.detail_en}.get(lang, ""), row.code, lang)
     return [str(row.no), row.source, where, "" if row.frame is None else str(row.frame), row.timecode, code_label(row.code, lang),
             plain["what"] + (f"（{detail}）" if detail and lang == "ja" else f" ({detail})" if detail and lang == "en" else ""), plain["todo"],
             f"{round(row.confidence * 100)}%", SEVERITY[lang][row.severity], "", ""]

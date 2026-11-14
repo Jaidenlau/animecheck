@@ -81,7 +81,7 @@ class Picture:
 
 
 class Clip:
-    def __init__(self, path: str | Path) -> None:
+    def __init__(self, path: str | Path, progress=None) -> None:  # type: ignore[no-untyped-def]
         self.path = Path(path)
         if not self.path.is_file():
             raise VideoError(f"ファイルが見つかりません: {self.path} / File not found: {self.path}")
@@ -96,6 +96,7 @@ class Clip:
         raw = self._tmp / "frames.bin"
         hists: list[np.ndarray] = []
         count = 0
+        expected = int(cap.get(cv2.CAP_PROP_FRAME_COUNT)) or 1
         with raw.open("wb") as out:
             while True:
                 ok, frame = cap.read()
@@ -105,7 +106,11 @@ class Clip:
                 out.write(np.ascontiguousarray(small).tobytes())
                 hists.append(_hist(small))
                 count += 1
+                if progress is not None and count % 30 == 0:
+                    progress("decode", count, max(expected, count))
         cap.release()
+        if progress is not None:
+            progress("decode", count, count)
         if count < 3:
             self.close()
             raise VideoError(f"動画が短すぎます（{count}コマ）。3コマ以上が必要です / The video is too short ({count} frames); at least 3 are needed")

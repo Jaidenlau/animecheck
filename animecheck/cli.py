@@ -449,6 +449,78 @@ def fix_cmd(
     typer.echo(f"{len(log.fixes)} fixes applied, {len(log.unfixed)} left as flags for a person. Wrote {out} (see fixes.json)")
 
 
+@app.command("demo-assets")
+def demo_assets_cmd(
+    source: Annotated[Path, typer.Argument(help="Any clip (never modified).")],
+    out: Annotated[Path, typer.Option("--out", help="Folder for segment.mp4, planted.mp4, fixed.mp4 and assets.json (created).")],
+    seconds: Annotated[int, typer.Option("--seconds", help="Use the busiest stretch of this many seconds (the whole clip when it is shorter).")] = 60,
+    count: Annotated[int, typer.Option("--count", help="Obvious mistakes to plant (each placement is checked to be caught).")] = 8,
+    seed: Annotated[int, typer.Option("--seed")] = 7,
+) -> None:
+    """Footage for the scripted product demo: the busiest stretch, a copy with obvious planted mistakes, and the fixed version (same stretch, no mistakes)."""
+    import json as _json
+
+    from animecheck.segment import busiest as find_busiest, write_segment
+    from animecheck.video.clip import Clip, VideoError
+    from animecheck.video.demo_plant import inject_demo, write_copy
+    from animecheck.video.inject import VideoInjectionError
+
+    out.mkdir(parents=True, exist_ok=True)
+    try:
+        with Clip(source) as c:
+            total_seconds = c.info.frame_count / c.info.fps
+        seg = out / "segment.mp4"
+        seg.unlink(missing_ok=True)
+        meta: dict = {"source": source.name}
+        if total_seconds > seconds + 1:
+            w = find_busiest(source, seconds).best
+            write_segment(source, w.start_frame, w.end_frame, seg)
+            meta.update(start_tc=w.start_tc, end_tc=w.end_tc, start_frame=w.start_frame, end_frame=w.end_frame, detail=w.detail, motion=w.motion)
+            typer.echo(f"busiest {seconds} s: {w.start_tc} - {w.end_tc}")
+        else:
+            import shutil as _sh
+
+            _sh.copyfile(source, seg)
+        for name in ("planted.mp4", "fixed.mp4", "planted.mp4.truth.json"):
+            (out / name).unlink(missing_ok=True)
+        truth = inject_demo(seg, out / "planted.mp4", count=count, seed=seed)
+        write_copy(seg, out / "fixed.mp4")
+    except (VideoError, VideoInjectionError, FileExistsError, ValueError) as e:
+        _log_error("demo-assets", e)
+        typer.echo(str(e), err=True)
+        raise typer.Exit(1) from e
+    meta["planted"] = [{"code": e.code, "frames": e.frames, "bbox": e.bbox, "note": e.note} for e in truth.errors]
+    (out / "assets.json").write_text(_json.dumps(meta, ensure_ascii=False, indent=2), encoding="utf-8")
+    typer.echo(f"{len(truth.errors)} mistakes planted; wrote {out / 'planted.mp4'} and {out / 'fixed.mp4'}")
+
+
+@app.command("studio")
+def studio_cmd(
+    port: Annotated[int, typer.Option(help="Port on 127.0.0.1.")] = 8771,
+    open_browser: Annotated[bool, typer.Option("--open/--no-open", help="Open the page in your browser.")] = True,
+) -> None:
+    """The video workflow in the browser: drop a clip, check it, click through the problems, mark them into the retake list, export it, verify the retake."""
+    import threading
+    import webbrowser
+
+    import uvicorn
+
+    from animecheck.studio import Studio
+    from animecheck.web.app import create_app
+
+    st = Studio()
+    url = f"http://127.0.0.1:{port}/studio"
+    typer.echo(f"Passato studio on {url} (this computer only). Press Ctrl+C to stop.")
+    if open_browser:
+        threading.Timer(0.8, webbrowser.open, [url]).start()
+    try:
+        uvicorn.Server(uvicorn.Config(create_app(studio=st), host="127.0.0.1", port=port, log_level="warning")).run()
+    except KeyboardInterrupt:
+        pass
+    finally:
+        st.close()
+
+
 @app.command("demo-live")
 def demo_live_cmd(
     source: Annotated[Path, typer.Argument(help="A cut folder (with cut.json) or an .mp4 / .mov clip. It is never modified: the mistakes are planted in a copy.")],

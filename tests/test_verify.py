@@ -253,3 +253,17 @@ def test_the_web_app_serves_the_finished_view_per_language_and_404s_without_one(
     finally:
         for s in servers:
             s.should_exit = True
+
+
+def test_only_the_flags_that_count_are_judged_and_a_flag_in_both_versions_is_not_a_new_problem(clips, tmp_path: Path) -> None:  # type: ignore[no-untyped-def]
+    root, clean = clips
+    old_rep = __import__("animecheck.video.runner", fromlist=["x"]).check_video(root / "old.mp4", tmp_path / "rep", crops=False)
+    shown = [f for f in old_rep.flags if f.confidence >= config.REPORT_MIN_CONFIDENCE]
+    keep = {(shown[0].code, shown[0].frame)}
+    # the clip is "retaken" to the clean version, so everything is fixed; with only=... just the asked-for flag is listed
+    r = verify_video(root / "old.mp4", clean, tmp_path / "rep", with_pictures=False, only=keep)
+    assert [(i.code, i.frame) for i in r.items] == list(keep) and r.items[0].status == "fixed" and r.new_problems == []
+    # an unchanged clip: the flags that exist in both are not new problems, and the excluded ones are not listed as not fixed
+    shutil.copy(root / "old.mp4", tmp_path / "same.mp4")
+    r2 = verify_video(root / "old.mp4", tmp_path / "same.mp4", tmp_path / "rep", with_pictures=False, only=keep)
+    assert [i.status for i in r2.items] == ["not_fixed"] and r2.new_problems == []
