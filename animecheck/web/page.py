@@ -466,17 +466,17 @@ const T2 = {
     setTitle:"検査の感度", setIntro:"チェックごとに、どこまで知らせるかを選べます。「標準」がおすすめです。感度を上げると見逃しは減りますが、間違った指摘（誤検出）が増えます。",
     setReset:"すべて標準に戻す", setNote:"変えたあとは、カットを自動で検査し直します。", setHow:"この感度では、確かさ{n}%以上の指摘を表示します。",
     helpTitle:"キーボードショートカット", helpNote:"文字を入力しているときは使えません。",
-    kPlay:"再生 / 一時停止", kFrame:"前 / 次のコマ", kFlag:"前 / 次の問題", kRight:"「正しい」", kWrong:"「誤検出」", kEnds:"最初 / 最後の問題", kOpen:"カットを開く（最初の画面）", kCheck:"再検査", kFix:"修正", kReport:"レポートを開く", kSet:"設定", kLang:"言語を切り替え", kHelp:"この一覧", kEsc:"閉じる" },
+    kPlay:"再生 / 一時停止", kFrame:"前 / 次のコマ", kFlag:"前 / 次の問題", kRight:"「正しい」", kWrong:"「誤検出」", kEnds:"最初 / 最後の問題", kOpen:"カットを開く（最初の画面）", kCheck:"再検査", kFix:"修正", kReport:"レポートを開く", kSet:"設定", kLang:"言語を切り替え", kHelp:"この一覧", kEsc:"閉じる", setupBtn:"色指定表・スタジオ設定" },
   en: { recent:"Recent cuts", recentNone:"No recent cuts yet. Drop a folder in the box above.", recentFail:"{n} to fix", settingsBtn:"Settings", helpBtn:"Shortcuts",
     setTitle:"Sensitivity of each check", setIntro:"For each check you can choose how much it reports. Standard is recommended. A higher sensitivity misses less but gives more false alarms.",
     setReset:"Reset all to Standard", setNote:"After a change the cut is checked again automatically.", setHow:"At this setting, findings with {n}% confidence or more are shown.",
     helpTitle:"Keyboard shortcuts", helpNote:"They are off while you are typing in a box.",
-    kPlay:"Play / pause", kFrame:"Previous / next frame", kFlag:"Previous / next problem", kRight:"Mark “Correct”", kWrong:"Mark “False alarm”", kEnds:"First / last problem", kOpen:"Open a cut (the first screen)", kCheck:"Check again", kFix:"Fix", kReport:"Open the report", kSet:"Settings", kLang:"Change language", kHelp:"This list", kEsc:"Close" },
+    kPlay:"Play / pause", kFrame:"Previous / next frame", kFlag:"Previous / next problem", kRight:"Mark “Correct”", kWrong:"Mark “False alarm”", kEnds:"First / last problem", kOpen:"Open a cut (the first screen)", kCheck:"Check again", kFix:"Fix", kReport:"Open the report", kSet:"Settings", kLang:"Change language", kHelp:"This list", kEsc:"Close", setupBtn:"Colour sheet & studio profile" },
   zh: { recent:"最近的镜头", recentNone:"还没有最近的镜头。请把文件夹拖到上面的框里。", recentFail:"{n} 处需修改", settingsBtn:"设置", helpBtn:"快捷键",
     setTitle:"各项检查的灵敏度", setIntro:"可以为每一项检查选择提示到什么程度。推荐“标准”。灵敏度越高漏报越少，但误报越多。",
     setReset:"全部恢复为标准", setNote:"更改后会自动重新检查镜头。", setHow:"在此灵敏度下，显示置信度 {n}% 以上的提示。",
     helpTitle:"键盘快捷键", helpNote:"在输入框里打字时不可用。",
-    kPlay:"播放 / 暂停", kFrame:"上一帧 / 下一帧", kFlag:"上一个 / 下一个问题", kRight:"标记“属实”", kWrong:"标记“误报”", kEnds:"第一个 / 最后一个问题", kOpen:"打开镜头（首页）", kCheck:"重新检查", kFix:"修正", kReport:"打开报告", kSet:"设置", kLang:"切换语言", kHelp:"本列表", kEsc:"关闭" }
+    kPlay:"播放 / 暂停", kFrame:"上一帧 / 下一帧", kFlag:"上一个 / 下一个问题", kRight:"标记“属实”", kWrong:"标记“误报”", kEnds:"第一个 / 最后一个问题", kOpen:"打开镜头（首页）", kCheck:"重新检查", kFix:"修正", kReport:"打开报告", kSet:"设置", kLang:"切换语言", kHelp:"本列表", kEsc:"关闭", setupBtn:"色指定表与工作室设置" }
 };
 for (const l of ["ja", "en", "zh"]) Object.assign(T[l], T2[l]);
 const LANG_ORDER = ["ja", "en", "zh"];
@@ -650,7 +650,7 @@ function renderIntro() {
   box.append(
     h("div", { class: "ibar" }, h("span", { class: "wordmark" }, "Passato", h("i", { text: "." })),
       h("span", { class: "tools" }, S.cut ? h("button", { type: "button", id: "introclose", text: t("introClose"), onclick: () => { S.introOpen = false; renderAll(); } }) : null,
-        h("button", { type: "button", id: "introset", text: t("settingsBtn"), onclick: openSettings }), h("button", { type: "button", id: "introhelp", text: "?", title: t("helpTitle"), onclick: () => toggleHelp(true) }),
+        h("button", { type: "button", id: "introsetup", text: t("setupBtn"), onclick: () => { location.href = "/setup"; } }), h("button", { type: "button", id: "introset", text: t("settingsBtn"), onclick: openSettings }), h("button", { type: "button", id: "introhelp", text: "?", title: t("helpTitle"), onclick: () => toggleHelp(true) }),
         h("button", { type: "button", id: "introlang", lang: nextLang(), text: t("lang"), onclick: () => setLang(nextLang()) }))),
     h("div", { class: "body home" }, h("h1", null, "Passato", h("i", { text: "." })), h("p", { class: "tag", text: t("introTag") }), demo, drop, recent,
       S.error ? h("p", { class: "err", role: "alert", text: S.error }) : null,

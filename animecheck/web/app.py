@@ -39,9 +39,12 @@ from animecheck.report.html import render_html
 from animecheck.report.overlay import render_frame
 from animecheck.schemas import Code
 from animecheck.episode import EpisodeError
+from animecheck import studio_profile_io as profile_io
+from animecheck.io.adapters import colour_sheet as sheet_mod
 from animecheck.web import notes as notes_mod
 from animecheck.web import page as page_mod
 from animecheck.web.episode_page import EPISODE_PAGE
+from animecheck.web.setup_page import SETUP_PAGE
 from animecheck.web.notes import NoteEdit, NoteError, NoteIn, NoteStore
 from animecheck.web.notes_ui import NOTES_SNIPPET
 from animecheck.web.page import PAGE
@@ -183,6 +186,31 @@ def _flag_json(f, saved: dict[str, str], cfg=None) -> dict:  # type: ignore[no-u
 
 class PathBody(BaseModel):
     path: str
+
+
+class SetupReadBody(BaseModel):
+    name: str = Field(max_length=300)
+    data: str = Field(max_length=60_000_000)  # base64 of the sheet
+    sheet: str | None = Field(default=None, max_length=200)
+
+
+class SetupBuildBody(SetupReadBody):
+    mapping: sheet_mod.Mapping
+    character: str | None = Field(default=None, max_length=200)
+    line_color: str | None = Field(default=None, max_length=40)
+    tolerance: float = Field(default=config.DEFAULT_TOLERANCE_DELTA_E, ge=0.1, le=20)
+
+
+class SetupSavePaletteBody(BaseModel):
+    path: str = Field(max_length=4000)
+    palette: dict
+    overwrite: bool = False
+
+
+class SetupSaveProfileBody(BaseModel):
+    path: str = Field(max_length=4000)
+    profile: dict
+    overwrite: bool = False
 
 
 class EpisodeStartBody(BaseModel):
@@ -549,6 +577,79 @@ def create_app(
             return need_episodes().get(body.job).status()
         except EpisodeError as e:
             raise HTTPException(404, str(e)) from e
+
+    # -- setup: the colour sheet and the studio profile wizard -----------------------------------------------------------------------
+    def _sheet(body: SetupReadBody) -> sheet_mod.Table:
+        try:
+            raw = base64.b64decode(body.data, validate=True)
+        except ValueError as e:
+            raise HTTPException(400, "ファイルを読み取れません / the file could not be read") from e
+        try:
+            return sheet_mod.read_table(body.name, raw, body.sheet)
+        except sheet_mod.SheetError as e:
+            raise HTTPException(400, str(e)) from e
+
+    @app.get("/setup", response_class=HTMLResponse)
+    def setup_page() -> str:
+        return SETUP_PAGE.replace("__TOKEN__", app.state.token)
+
+    @app.post("/api/setup/read", dependencies=[Depends(need_token)])
+    def setup_read(body: SetupReadBody) -> dict:
+        table = _sheet(body)
+        mapping = sheet_mod.detect(table)
+        guess = None
+        for row in table.rows[:15]:
+            if row and (sheet_mod.classify(row[0]) or ("", None))[0] == "character" and len(row) > 1 and row[1].strip():
+                guess = row[1].strip()
+                break
+        return {"sheets": table.sheets, "sheet": table.sheet, "rows": [r[:30] for r in table.rows[:60]], "cols": min(30, max((len(r) for r in table.rows), default=0)),
+                "mapping": mapping.model_dump(), "character": guess}
+
+    @app.post("/api/setup/build", dependencies=[Depends(need_token)])
+    def setup_build(body: SetupBuildBody) -> dict:
+        table = _sheet(body)
+        line = None
+        if body.line_color:
+            line = sheet_mod.parse_colour(body.line_color)
+            if line is None:
+                raise HTTPException(400, "線の色を読めません（例：20,15,15 または #14100F） / cannot read the line colour (for example 20,15,15 or #14100F)")
+        built = sheet_mod.build(table, body.mapping, body.character, line, body.tolerance, body.name)
+        parts = [{"name": p.name, "name_ja": p.name_ja, "normal": list(p.normal), "shadow": list(p.shadow) if p.shadow else None, "shadow2": list(p.shadow2) if p.shadow2 else None,
+                  "highlight": list(p.highlight) if p.highlight else None} for p in (built.palette.parts if built.palette else [])]
+        return {"palette": json.loads(built.palette.model_dump_json()) if built.palette else None, "warnings": built.warnings, "used": built.used, "skipped": built.skipped, "parts": parts}
+
+    def _dir(raw: str) -> Path:
+        p = Path(raw).expanduser()
+        try:
+            return p.resolve()
+        except OSError as e:
+            raise HTTPException(400, f"フォルダを開けません / cannot open the folder: {e}") from e
+
+    @app.post("/api/setup/save-palette", dependencies=[Depends(need_token)])
+    def setup_save_palette(body: SetupSavePaletteBody) -> dict:
+        try:
+            return {"file": str(profile_io.save_palette(_dir(body.path), body.palette, body.overwrite))}
+        except profile_io.ProfileExists as e:
+            raise HTTPException(409, str(e)) from e
+        except (profile_io.ProfileError, OSError) as e:
+            raise HTTPException(400, str(e)) from e
+
+    @app.get("/api/setup/profile", dependencies=[Depends(need_token)])
+    def setup_profile(path: str) -> dict:
+        try:
+            prof = profile_io.load_profile(_dir(path))
+        except profile_io.ProfileError as e:
+            raise HTTPException(400, str(e)) from e
+        return {"exists": prof is not None, "profile": prof or {}}
+
+    @app.post("/api/setup/save-profile", dependencies=[Depends(need_token)])
+    def setup_save_profile(body: SetupSaveProfileBody) -> dict:
+        try:
+            return {"file": str(profile_io.save_profile(_dir(body.path), body.profile, body.overwrite))}
+        except profile_io.ProfileExists as e:
+            raise HTTPException(409, str(e)) from e
+        except (profile_io.ProfileError, OSError) as e:
+            raise HTTPException(400, str(e)) from e
 
     @app.get("/studio", response_class=HTMLResponse)
     def studio_page() -> str:

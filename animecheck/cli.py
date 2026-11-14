@@ -558,6 +558,54 @@ def episode_cmd(
         mgr.close()
 
 
+@app.command("import-colour-sheet")
+def import_colour_sheet_cmd(
+    sheet: Annotated[Path, typer.Argument(help="The 色指定表: a CSV or an .xlsx file (only read).")],
+    out: Annotated[Path, typer.Option("--out", help="palette.json to write.")] = Path("palette.json"),
+    sheet_name: Annotated[Optional[str], typer.Option("--sheet", help="Which sheet of an .xlsx (default: the first).")] = None,
+    character: Annotated[Optional[str], typer.Option(help="Character name (default: the sheet's, else the file name).")] = None,
+    line_color: Annotated[Optional[str], typer.Option(help="Line colour as r,g,b or #RRGGBB (default: the sheet's line row, else 20,15,15).")] = None,
+    tolerance: Annotated[float, typer.Option(help="Colour tolerance (delta E) written to palette.json.")] = config.DEFAULT_TOLERANCE_DELTA_E,
+    header_row: Annotated[Optional[int], typer.Option("--header-row", help="Row number (from 1) of the headings; default: found automatically.")] = None,
+    columns: Annotated[Optional[str], typer.Option("--map", help="Column meanings, column numbers from 1: name=1,normal=2,shadow=3,shadow2=4,highlight=5 (roles: name, name_ja, layer, character, normal, shadow, shadow2, highlight; normal.r/.g/.b for split colours). Default: found automatically.")] = None,
+    preview: Annotated[bool, typer.Option("--preview", help="Show what would be written and write nothing.")] = False,
+    force: Annotated[bool, typer.Option("--force", help="Overwrite an existing palette.json.")] = False,
+) -> None:
+    """Turn a studio's colour sheet (CSV or Excel) into palette.json, saying what it could not read."""
+    from animecheck.io.adapters import colour_sheet as cs
+
+    try:
+        table = cs.read_table(sheet, sheet=sheet_name)
+        mapping = cs.detect(table)
+        if header_row is not None:
+            mapping.header_row = header_row - 1
+        if columns:
+            mapping.columns = {int(v) - 1: k.strip() for k, v in (item.split("=", 1) for item in columns.split(",") if "=" in item)}
+        line = cs.parse_colour(line_color) if line_color else None
+        if line_color and line is None:
+            raise cs.SheetError(f"not a colour: {line_color!r}")
+        built = cs.build(table, mapping, character, line, tolerance, str(sheet))
+    except (cs.SheetError, ValueError, OSError) as e:
+        typer.echo(str(e), err=True)
+        raise typer.Exit(1) from e
+    typer.echo(f"sheet {table.sheet!r}: heading row {mapping.header_row + 1}; columns " + ", ".join(f"{j + 1}={r}" for j, r in sorted(mapping.columns.items())))
+    for w in built.warnings:
+        typer.echo("  ! " + w)
+    if built.palette is None:
+        typer.echo("No palette could be made from this sheet.", err=True)
+        raise typer.Exit(1)
+    for p in built.palette.parts:
+        typer.echo(f"  {p.name:<18} {p.name_ja:<16} normal {pimg.hex_of(p.normal)}" + (f" shadow {pimg.hex_of(p.shadow)}" if p.shadow else "") + (f" shadow2 {pimg.hex_of(p.shadow2)}" if p.shadow2 else "") + (f" highlight {pimg.hex_of(p.highlight)}" if p.highlight else ""))
+    if preview:
+        typer.echo(f"{built.used} parts (preview only: nothing written)")
+        return
+    if out.exists() and not force:
+        typer.echo(f"{out} already exists; use --force to overwrite it", err=True)
+        raise typer.Exit(1)
+    out.write_text(json.dumps(json.loads(built.palette.model_dump_json()), ensure_ascii=False, indent=2), encoding="utf-8")
+    typer.echo(f"Wrote {out}: {built.used} parts for {built.palette.character!r}. Check it before using it on a real cut.")
+
+
 @app.command("studio")
 def studio_cmd(
     port: Annotated[int, typer.Option(help="Port on 127.0.0.1.")] = 8771,
