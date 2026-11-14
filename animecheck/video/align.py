@@ -140,6 +140,27 @@ class Triplet:
         return float(self._cache["g"])
 
 
+def _disturbance(tri: "Triplet", box: tuple[int, int, int, int]) -> float:
+    """How much of the rest of the frame is unlike BOTH neighbours (the 90th percentile of the smaller of the two ΔE per block outside ``box``, x y w h in the file's pixels,
+    grown by a margin). A planted colour change, gap or missing element leaves the rest of the picture alone (measured 0.6 to 3.5); lightning, a flash, a speed-line burst or
+    an energy glow disturbs it (8.9 to 51 on the real trailers)."""
+    if "dist_map" not in tri._cache:
+        d = np.minimum(delta_e(lab_blocks(tri.N), lab_blocks(tri.P)), delta_e(lab_blocks(tri.N), lab_blocks(tri.Q)))
+        tri._cache["dist_map"] = d
+    d = tri._cache["dist_map"]
+    s, b = tri.clip.scale, config.VIDEO_BLOCK_PX
+    x, y, w, h = box
+    m = config.VIDEO_DISTURBANCE_MARGIN_BLOCKS
+    x0, y0 = int(x / s / b) - m, int(y / s / b) - m
+    x1, y1 = int(np.ceil((x + w) / s / b)) + m, int(np.ceil((y + h) / s / b)) + m
+    keep = tri.valid.copy()
+    keep[max(0, y0):max(0, y1), max(0, x0):max(0, x1)] = False
+    return float(np.percentile(d[keep], 90)) if keep.sum() >= 8 else 0.0
+
+
+Triplet.disturbance = _disturbance  # type: ignore[attr-defined]
+
+
 def triplets(clip: Clip):  # type: ignore[no-untyped-def]
     """Every picture that has a picture on each side inside its shot."""
     for shot in clip.shots:

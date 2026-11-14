@@ -43,7 +43,7 @@ def run_checks(clip: Clip, checks: tuple[type[VideoCheck], ...] = ALL_VIDEO_CHEC
             if progress is not None:
                 progress("analysis", tri.n, clip.count)
             for c in flow_checks:
-                found = c.judge(tri)
+                found = [_calm(f, tri) for f in c.judge(tri)]
                 flags += found
                 if on_flag is not None:
                     for f in found:
@@ -59,6 +59,16 @@ def run_checks(clip: Clip, checks: tuple[type[VideoCheck], ...] = ALL_VIDEO_CHEC
     if ctx is not None:
         flags = ctx.apply(flags, clip)
     return sorted(flags, key=lambda f: (f.frame, f.code))
+
+
+def _calm(f: VideoFlag, tri: align.Triplet) -> VideoFlag:
+    """A finding that comes with a disturbed rest of the frame is an effect, not a mistake (SPEC 15.4): below the display line."""
+    if f.code not in config.VIDEO_DISTURBANCE_CODES or f.bbox is None or f.confidence < config.REPORT_MIN_CONFIDENCE:
+        return f
+    if tri.disturbance(f.bbox) <= config.VIDEO_DISTURBANCE_MAX:  # type: ignore[attr-defined]
+        return f
+    return f.model_copy(update={"confidence": min(f.confidence, config.VIDEO_EFFECT_CAP), "severity": "low",
+                                "message_ja": f.message_ja + " ※演出の可能性（画面の他の部分も変化）", "message_en": f.message_en + " [possibly an effect: the rest of the frame changes too]"})
 
 
 def _inside(a: tuple[int, int, int, int], b: tuple[int, int, int, int]) -> float:

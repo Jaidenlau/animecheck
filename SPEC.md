@@ -754,3 +754,5 @@ Have your co-founder check every label before a studio sees the report.
 ---
 
 *Version 0 spec, 11 November 2026. Change the spec first, then the code.*
+
+**Step 37: video robustness round 2.** The most common false-alarm cause on the real trailers (REAL_FOOTAGE_LOG.md) is an effect (lightning, a flash, a speed-line burst, an energy glow) read as a mistake. What separates them: a planted or real slip (a colour patch, a gap, a missing element, a jump) leaves the rest of the picture alone, an effect changes it too. `Triplet.disturbance(box)` is the 90th percentile of the smaller ΔE to the two neighbours over the valid blocks outside the finding's box (grown by 2 blocks); measured 0.6 to 3.5 on planted mistakes, 8.9 to 51 on effects. A COLOR_POP, ELEMENT_DROP or JITTER finding above `VIDEO_DISTURBANCE_MAX` (6.0) is capped at `VIDEO_EFFECT_CAP` (below the display line, severity low, with the note 演出の可能性). Whole-frame findings are not touched.
