@@ -202,7 +202,7 @@ class SkippedLayer(BaseModel):
     layer: str | None = None
     name: str
     pattern: str
-    source: Literal["cut", "import"] = "cut"
+    source: Literal["cut", "import", "auto"] = "cut"
     reason_ja: str
     reason_en: str
 
@@ -247,6 +247,7 @@ class CutMeta(BaseModel):
     transparent_dir: str | None = None  # folder of transparent-region masks, one PNG per drawing (SPEC 4); absent = none known
     holds: list[Hold] = Field(default_factory=list)  # holds (止め) in which nothing may change, SPEC 7.19
     reused: list[ReusedCel] = Field(default_factory=list)  # cels taken from other cuts (兼用), SPEC 7.18
+    detect_materials: bool = True  # tell background animation and 3D CG layers from cels by their pixels and skip them (SPEC 7.21); false = check every layer as a cel
     variant: str | None = None  # the colour variant (色変え) this cut is meant to be painted in (palette.json ``variants``); None = the base palette
 
     @model_serializer(mode="wrap")
@@ -254,7 +255,9 @@ class CutMeta(BaseModel):
         out = handler(self)
         for key in ("variant", "reused", "holds"):
             if not out.get(key):
-                out.pop(key, None)  # a cut that does not use the newer keys writes the same JSON as before
+                out.pop(key, None)
+        if out.get("detect_materials", True):
+            out.pop("detect_materials", None)  # a cut that does not use the newer keys writes the same JSON as before
         return out
 
 
@@ -298,6 +301,7 @@ class Cut(BaseModel):
     files: dict[str, dict[str, dict[str, Path]]] = Field(default_factory=dict)
     skipped: dict[str, SkippedLayer] = Field(default_factory=dict)  # layer letter -> why it is not checked as paint
     studio: StudioSpec | None = None  # studio_profile.json in the cut folder, when there is one and it can be read
+    materials: dict[str, str] = Field(default_factory=dict)  # layer letter -> "background", "cg", "textured" or "crowd" (SPEC 7.21); a plain cel layer is not listed
     variants: dict[str, Palette] = Field(default_factory=dict)  # every colour variant resolved, base as "default"; empty when palette.json has none
 
     def is_skipped(self, layer: str) -> bool:

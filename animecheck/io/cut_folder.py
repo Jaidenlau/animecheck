@@ -17,6 +17,7 @@ from PIL import Image
 from pydantic import ValidationError
 
 from animecheck.layers import skipped_cel_layers
+from animecheck.materials import classify_layers, skipped_note
 from animecheck.schemas import Cut, CutMeta, Palette, StudioSpec, TimeSheet
 
 KINDS = ("line", "paint", "shadow", "shadow2", "highlight", "key")
@@ -106,7 +107,14 @@ def load_cut(path: str | Path, use_masks: bool = True) -> Cut:
         skipped = skipped_cel_layers(root, meta, [*meta.layers, *(la for kind in KINDS for la in files.get(kind, {}))])
     except ValueError as e:
         raise CutFormatError(str(e)) from e
-    return Cut(root=root, meta=meta, palette=palette, timesheet=timesheet, files=files, skipped=skipped, studio=_read_studio(root), variants=variants)
+    materials: dict[str, str] = {}
+    if meta.detect_materials:  # a background animation or a 3D CG layer is not painted from the colour model (SPEC 7.21)
+        materials = classify_layers(root, meta, palette, files, set(skipped))
+        for layer, kind in materials.items():
+            if kind in ("background", "cg"):
+                skipped[layer] = skipped_note(layer, meta.layer_names.get(layer, layer), kind)
+    return Cut(root=root, meta=meta, palette=palette, timesheet=timesheet, files=files, skipped=skipped, studio=_read_studio(root), variants=variants,
+               materials=materials)
 
 
 def _read_studio(root: Path) -> StudioSpec | None:

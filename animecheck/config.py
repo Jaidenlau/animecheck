@@ -685,3 +685,19 @@ OFF_STRONG_SHIFT_PX: float = 3.0
 OFF_STRONG_OUTSIDE_COVERAGE: float = 0.97
 OFF_STRONG_AGREE: float = 0.95  # IoU of the neighbours (two on each side) in the window
 OFF_STRONG_AREA_FACTOR: float = 1.5
+
+# --- Hard materials, SPEC 7.21 -------------------------------------------------------------------------------------------------------------
+# A layer is judged on a copy of one or two of its paint drawings decimated by two. All the numbers are for 8-bit art.
+MATERIAL_MIN_OPAQUE_PX: int = 2000  # fewer opaque pixels (decimated) than this: nothing to judge, the layer is a cel
+MATERIAL_NEAR_LEVELS: int = 24  # a pixel is "near the colour model" when every channel is within this many levels of one of its colours
+MATERIAL_BACKGROUND_COVERAGE: float = 0.6  # a layer that opaquely covers this share of the frame is a full-frame picture, not a cel
+MATERIAL_SHADED_COLOURS: int = 200  # a CG layer has at least this many distinct colours (a flat cel has a few dozen to a few hundred, but is flat)
+MATERIAL_CG_FLAT_SHARE: float = 0.5  # CG is shaded: under this share of its pixels equal their neighbours
+MATERIAL_GRAIN_MAX_STEP: int = 40  # steps between neighbouring pixels larger than this are edges, not grain
+MATERIAL_GRAIN_MIN_STEP: float = 3.0  # grain: the mean small step is at least this many levels (a smooth ramp is about 1)
+MATERIAL_FOREIGN_NEAR: float = 0.30  # background / CG only when under this share of the layer is near the colour model: it is not painted from it
+MATERIAL_TEXTURE_FLAT_SHARE: float = 0.15  # a cel is flat: most opaque pixels equal their neighbours (anti-aliased art 0.3 to 0.9); brush grain leaves almost none
+MATERIAL_TEXTURE_NEAR: float = 0.60  # textured cel: the colours still lie around the colour model's
+CROWD_MIN_PIECES: int = 20  # separate pieces of line art of figure size at which a drawing is a crowd (a cel has a handful)
+CROWD_MIN_PIECE_PX: int = 60  # (decimated) pixels of line a piece needs to count
+CROWD_MAX_HEIGHT_FRACTION: float = 0.35  # a piece taller than this share of the frame is a main figure, not a crowd member

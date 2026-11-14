@@ -436,6 +436,22 @@ Method (per layer; drawings in sheet order, holds collapsed, only drawings that 
 5. Confidence is `OFF_CONFIDENCE` **0.45** (low-confidence list, severity low, 確認推奨): an odd drawing between two like ones is also what an intended pose, a blink or a smear looks like. Raised to `OFF_STRONG_CONFIDENCE` **0.65** (medium) only when the evidence is strong: both shifts at most 3 px (1080), the line art outside the window matches to 0.97, the neighbours agree to 0.95, the patch is at least 1.5 times the minimum area, and the pose is held: the two drawings before n and the two after it all agree with each other in the window to 0.95 (a motion passing through the place cannot satisfy this). Never above 0.65.
 6. First and last drawings, a run of two odd drawings, and neighbours that disagree are not judged.
 
+### 7.21 Hard materials (背景動画, 3DCG, 質感のあるセル, 群衆)
+
+Goal: do not call a layer a bad cel when it is not a cel. The checks assume flat, exact paint inside line art painted from the colour model; a real delivery also holds background animation (背景動画), 3D CG, textured paint and crowd scenes.
+
+`load_cut` judges every cel layer that is not already on the not-checked list (Section 4), from one or two of its paint drawings (plus one line drawing for a crowd), on a copy decimated by two (`animecheck/materials.py`, thresholds `MATERIAL_*` and `CROWD_*` in `config.py`). Measurements: opaque coverage of the frame, the share of opaque pixels equal to all four neighbours (flat share), the distinct colours, the share of pixels within 24 levels of a colour of the colour model (palette-near), and the mean small step between neighbours (roughness: grain is several levels, a smooth ramp about one).
+
+1. **background** (背景動画): palette-near under 0.30 and the layer opaquely covers at least 0.6 of the frame. **Not checked.**
+2. **cg** (3DCG): palette-near under 0.30, flat share under 0.5 and at least 200 distinct colours: shaded, not flat. **Not checked.** A cel painted wholly in wrong colours is flat, stays a cel, and is the colour check's to flag.
+3. **textured**: flat share under 0.15, palette-near at least 0.6 and roughness at least 3: the colour model's colours with grain on them (a smooth gradient has no grain). Noted in `Cut.materials`; still checked as a cel.
+4. **crowd**: at least 20 separate pieces of line art of figure size (under 0.35 of the frame height, over 60 decimated px). Noted; still checked as a cel.
+5. Both drawings judged must agree, or the layer is a cel. A doubtful layer is a cel (precision over recall: skipping a real cel hides its mistakes). `cut.json` `"detect_materials": false` turns the judgement off.
+6. A background or CG layer is added to the cut's not-checked layers with source `auto` and a reason in both languages, so the report lists it under 未検査レイヤー (Section 9); nothing is skipped silently. Every check that reads pixels skips it (Section 4); 7.6 still reads its numbering, but asks only that a drawing has some picture file: such a layer has no line art.
+7. Textured and crowd layers are only noted because the existing checks already stay silent on them at the display line: the synthetic textured preset raises 1 to 3 LINE_GAP flags at 0.4 and the crowd preset none (KNOWN_LIMITS.md). Lowering their confidence on a guess would only cost recall.
+
+Synthetic presets (`generate --preset`, opt-in, so every older eval set is byte-identical; each must give zero flags at 0.6 or above on a clean cut): `textured` (grain on the flat paint, uneven pencil alpha and speckle on the line art), `bg_animation` (layer D: a full-frame painterly picture that pans on every drawing, paint only), `crowd` (layer A is 72 small characters in a grid, drawn by the ordinary character builder in small cells), `cg_mixed` (layer F: shaded sphere and cylinder, anti-aliased, no outline). `synthetic/materials.py`.
+
 ## 8. Fixes (v0: two only)
 
 `animecheck fix ./cut --out ./cut_fixed` applies only deterministic fixes and writes `fixes.json` listing every change. Originals untouched.
@@ -666,6 +682,9 @@ Section 15: `check-video`, shot detection, Farneback alignment, five checks (COL
 
 **Step 36 (parallel branch): off-model detection.**
 7.20 OFF_MODEL (`checks/off_model.py`), low confidence by design (0.45; 0.65 only for a held pose with the odd drawing among two like ones on each side). Done when: `tests/test_off_model.py` passes (steady pose silent, a collapsed or swollen head found, low with one neighbour on a side and strong with two, small change, steady change, disagreeing neighbours, two odd drawings, moving or redrawn figure, paint-only change, first and last drawing, holds collapsed, no flag at 0.6 or above on production cuts). Numbers in KNOWN_LIMITS.md.
+
+**Step 37 (parallel branch): hard materials.**
+7.21: `materials.py` (classification in `load_cut`), `synthetic/materials.py` and the presets `textured`, `bg_animation`, `crowd`, `cg_mixed`. Done when: `tests/test_materials.py` passes (each kind on hand-made pictures, a cel painted in wrong colours stays a cel, every older preset and the production preset stay plain cels, a clean cut of every new preset has no flag at 0.6 or above, background and CG layers are listed and not checked, the cel layers of the same cut are still checked, the opt-out), and `animecheck eval` on `evalset50_v8` gives the same recall as before (KNOWN_LIMITS.md).
 
 **Step 16: notes mode and live reload (developer only).**
 `animecheck serve --demo --notes` adds a floating 「メモ」 button: click it, click any element, type a note, save. A note stores the screen, the element's CSS selector and visible text, a PNG crop of that area (in `ui_notes/`, drawn in the browser from the page's own DOM, no library), the text and a timestamp, in `ui_notes.json` at the repo root (git-tracked: no studio data). Notes show as numbered pins and can be edited, deleted, marked done with a one-line reply. In notes mode the page reloads itself when any UI file changes. `animecheck notes` prints the open notes. The Mac app starts with `--notes`. Never on without the flag: no endpoint and no script exist otherwise.

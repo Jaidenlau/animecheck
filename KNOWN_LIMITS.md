@@ -557,3 +557,20 @@ and the declaration formats (`variants`, `variant`, `reused`, `holds` in `palett
   and a walking figure never holds one, so on the production preset it never fires; the hand-made held-pose figures in `tests/test_off_model.py` show it can. One miss (seed 3) is a
   drawing the check could not judge (the figure moved or the neighbours disagreed). Expect a blink, a smear or an intended pose between two like drawings to be flagged
   at 0.45 as well: that is why it is low. Thresholds were set on synthetic figures; real cels are needed before they mean anything for a studio.
+
+## Hard materials (Step 37, SPEC 7.21): what was measured
+
+Four synthetic presets (`textured`, `bg_animation`, `crowd`, `cg_mixed`) and a classifier of layers (`materials.py`, run by `load_cut`). All numbers are on synthetic art.
+
+* **Clean cuts of every new preset: 0 flags at 0.6 or above** (2 seeds each, 960x540 and, for textured and crowd, 1920x1080). Without detection the background and CG presets raised
+  20 to 29 and about 637 WRONG_COLOR flags per cut plus 6 FRAME_ORDER ("line file not found") flags; with it they raise none and the layers are listed under 未検査レイヤー.
+* **`evalset50_v8` is identical before and after** (`animecheck eval`, 50 cuts: every code's injected / found / missed / false-alarm counts, 0 flags on the 50 clean cuts, 3 low-confidence
+  flags on them), so recall is unchanged: WRONG_COLOR 110/110, MISSED_PAINT 98/109, DUST 109/109, LINE_GAP 52/111, WRONG_LAYER 110/111, FRAME_ORDER 110/110, REGISTRATION 12/113, FLICKER 100/117, TRACE_LEFT 110/110.
+* **Textured and crowd need no handling on synthetic art.** The pencil-textured preset (stroke alpha dips under the line threshold in places, graphite grain near strokes) raises only 1 to 3 LINE_GAP flags at 0.4,
+  and a 72-figure crowd none, because the existing checks already stay quiet on them (palette regions need identical colours; dust has a long guard distance). They are noticed (`Cut.materials`) and still
+  checked. A real brush texture or a real crowd of 50 figures at 40 px may do worse: that needs real cels.
+* **Classification on the real data at hand** (OpenToonz sample, PaintBucket-Character, the practice pack): no layer is called background, CG or textured. "crowd" fires on the colour-model sheet
+  (22 pieces: its labels) and on one PaintBucket frame (24 pieces of 3D-render line dashes), which does nothing because crowd is only noted.
+* **The risk of the skip.** A layer is skipped only when it is mostly outside the colour model AND either covers 60% of the frame or is shaded rather than flat. A converted real screenshot (`from-frame`)
+  or a cel whose `palette.json` is far from its paint could meet that and be listed as not checked instead of checked; the report always lists it, and `cut.json` `"detect_materials": false` checks it as a cel.
+  Real 背景動画 and 3DCG layers were not available; the thresholds are set on synthetic ones.
