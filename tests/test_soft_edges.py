@@ -57,7 +57,7 @@ def test_new_presets_are_opt_in_and_existing_art_is_unchanged(tmp_path: Path) ->
         for p in sorted(out.rglob("*")):
             if p.is_file():
                 h.update(p.relative_to(out).as_posix().encode())
-                h.update(np.asarray(Image.open(p)).tobytes() if p.suffix == ".png" else p.read_bytes())
+                h.update(np.asarray(Image.open(p)).tobytes() if p.suffix == ".png" else p.read_bytes().replace(b"\r\n", b"\n"))  # a text file is written with the platform's line ending
         assert h.hexdigest()[:16] == want, preset
 
 

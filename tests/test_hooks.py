@@ -73,6 +73,7 @@ def pytest_project(repo: Path, passing: bool) -> None:
     (repo / "tests" / "test_x.py").write_text(f"def test_x():\n    assert {passing}\n")
 
 
+@pytest.mark.skipif(sys.platform == "win32", reason="the git hooks are shell scripts")
 @pytest.mark.parametrize("passing,blocked", [(True, False), (False, True)])
 def test_pre_push_runs_pytest_and_blocks_on_failure(repo: Path, passing: bool, blocked: bool) -> None:
     pytest_project(repo, passing)

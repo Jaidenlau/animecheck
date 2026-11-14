@@ -111,10 +111,10 @@ def test_the_default_budget_is_a_share_of_the_machine_and_falls_back_when_ram_is
     from animecheck import batch
 
     assert batch.default_memory_mb() > 256
-    monkeypatch.setattr(os, "sysconf", lambda name: (_ for _ in ()).throw(ValueError(name)))
+    monkeypatch.setattr(os, "sysconf", lambda name: (_ for _ in ()).throw(ValueError(name)), raising=False)
     assert batch.default_memory_mb() == batch.FALLBACK_MEMORY_MB
     pages = {"SC_PAGE_SIZE": 16384, "SC_PHYS_PAGES": 8 * 1024 * 1024 * 1024 // 16384}
-    monkeypatch.setattr(os, "sysconf", lambda name: pages[name])
+    monkeypatch.setattr(os, "sysconf", lambda name: pages[name], raising=False)
     assert abs(batch.default_memory_mb() - 0.6 * 8192) < 1  # 60% of an 8 GB machine
 
 

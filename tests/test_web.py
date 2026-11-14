@@ -13,6 +13,7 @@ from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
+import sys
 
 uvicorn = pytest.importorskip("uvicorn")
 pytest.importorskip("fastapi")
@@ -328,6 +329,7 @@ def _index_page(app) -> str:  # type: ignore[no-untyped-def]
     return route.endpoint()
 
 
+@pytest.mark.skipif(sys.platform == "win32", reason="the folder name in the test is not a valid Windows file name")
 def test_demo_opens_straight_into_a_cut_and_a_folder_name_cannot_break_out_of_the_script(tmp_path: Path) -> None:
     nasty = tmp_path / "a<b>c"
     nasty.mkdir()

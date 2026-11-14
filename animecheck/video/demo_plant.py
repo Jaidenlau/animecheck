@@ -27,6 +27,7 @@ from animecheck.video.runner import check_video
 from animecheck.video.subtle import _busy_point, _fit
 
 KINDS = ("color_patch", "missing_element", "color_patch", "jitter", "missing_element", "color_patch", "jitter", "blank")
+KINDS_BOLD = ("color_patch", "missing_element", "jitter", "color_patch", "missing_element", "jitter")  # the "bold" profile: no black frame, larger and brighter mistakes
 CODE_OF = {"color_patch": "COLOR_POP", "missing_element": "ELEMENT_DROP", "jitter": "JITTER", "blank": "BLANK_FRAME"}
 FALLBACK = ("color_patch", "jitter", "missing_element")
 MAX_LEN = {"color_patch": 3, "missing_element": 3, "jitter": 3, "blank": 2}  # frames of one picture; the mistake covers the whole picture, as a real one does
@@ -38,24 +39,40 @@ class Recipe(BaseModel):
     box: tuple[int, int, int, int]  # x, y, w, h (file pixels)
     n: int = 1  # frames (one whole picture)
     angle: int = 0  # hue shift for a colour patch
+    sat: int = 40  # saturation added to a colour patch
     dx: int = 0
     dy: int = 0
 
 
-def _plan_recipe(kind: str, frame: np.ndarray, first: int, n: int, rng: np.random.Generator) -> Recipe:
+def _plan_recipe(kind: str, frame: np.ndarray, first: int, n: int, rng: np.random.Generator, bold: bool = False) -> Recipe:
     h, w = frame.shape[:2]
     if kind == "blank":
         return Recipe(kind=kind, first=first, n=n, box=(0, 0, w, h))
     if kind == "jitter":
-        rw, rh = int(w * rng.uniform(0.30, 0.38)), int(h * rng.uniform(0.38, 0.46))
-        cx, cy = _busy_point(frame, rng, margin=max(80, w // 8))
-        x, y, rw, rh = _fit(cx - rw // 2, cy - rh // 2, rw, rh, w, h)
-        mag = int(w * rng.uniform(0.035, 0.05))
-        ang = float(rng.uniform(0, 2 * np.pi))
+        if bold:  # a smaller region centred where the lines are strongest, so the shifted lines show as a clear double edge
+            rw, rh = int(w * rng.uniform(0.24, 0.30)), int(h * rng.uniform(0.34, 0.42))
+            g = cv2.cvtColor(frame, cv2.COLOR_BGR2GRAY)
+            edges = cv2.Canny(g, 80, 160)
+            best, score = None, -1.0
+            for _ in range(60):
+                cx, cy = _busy_point(frame, rng, margin=max(80, w // 8))
+                x, y, bw, bh = _fit(cx - rw // 2, cy - rh // 2, rw, rh, w, h)
+                sc = float(edges[y : y + bh, x : x + bw].mean())
+                if sc > score and float(g[y : y + bh, x : x + bw].mean()) > 60:
+                    best, score = (x, y, bw, bh), sc
+            x, y, rw, rh = best or _fit(w // 2, h // 2, rw, rh, w, h)
+            mag = int(w * rng.uniform(0.020, 0.026))  # 6-8 px at the 320 px analysis size (38-50 px of a 1920 px frame)
+            ang = float(rng.choice([0.0, np.pi / 2, np.pi / 4, 3 * np.pi / 4]) + rng.uniform(-0.2, 0.2))
+        else:
+            rw, rh = int(w * rng.uniform(0.30, 0.38)), int(h * rng.uniform(0.38, 0.46))
+            cx, cy = _busy_point(frame, rng, margin=max(80, w // 8))
+            x, y, rw, rh = _fit(cx - rw // 2, cy - rh // 2, rw, rh, w, h)
+            mag = int(w * rng.uniform(0.035, 0.05))
+            ang = float(rng.uniform(0, 2 * np.pi))
         dx, dy = int(round(mag * np.cos(ang))), int(round(mag * np.sin(ang)))
         x, y = min(max(x, abs(dx) + 4), w - rw - abs(dx) - 4), min(max(y, abs(dy) + 4), h - rh - abs(dy) - 4)
         return Recipe(kind=kind, first=first, n=n, box=(x, y, rw, rh), dx=dx, dy=dy)
-    rw, rh = int(w * rng.uniform(0.12, 0.16)), int(h * rng.uniform(0.20, 0.26))  # 2 to 4% of the frame: obvious, and big enough for the checks to judge
+    rw, rh = (int(w * rng.uniform(0.16, 0.20)), int(h * rng.uniform(0.28, 0.34))) if bold else (int(w * rng.uniform(0.12, 0.16)), int(h * rng.uniform(0.20, 0.26)))  # 2 to 4% of the frame: obvious, and big enough for the checks to judge
     best, score = None, -1.0
     g = cv2.cvtColor(frame, cv2.COLOR_BGR2GRAY)
     edges = cv2.Canny(g, 80, 160)
@@ -63,13 +80,13 @@ def _plan_recipe(kind: str, frame: np.ndarray, first: int, n: int, rng: np.rando
         cx, cy = _busy_point(frame, rng, margin=max(80, w // 8))
         x, y, bw, bh = _fit(cx - rw // 2, cy - rh // 2, rw, rh, w, h)
         reg = frame[y : y + bh, x : x + bw]
-        if float(g[y : y + bh, x : x + bw].mean()) < 70:
+        if float(g[y : y + bh, x : x + bw].mean()) < (95 if bold else 70):
             continue
         s = float(edges[y : y + bh, x : x + bw].mean())
         if s > score:
             best, score = (x, y, bw, bh), s
     x, y, bw, bh = best or _fit(w // 2, h // 2, rw, rh, w, h)
-    return Recipe(kind=kind, first=first, n=n, box=(x, y, bw, bh), angle=int(rng.integers(70, 111)))
+    return Recipe(kind=kind, first=first, n=n, box=(x, y, bw, bh), angle=int(rng.integers(85, 121) if bold else rng.integers(70, 111)), sat=80 if bold else 40)
 
 
 def apply_recipe(r: Recipe, frames: list[np.ndarray]) -> list[np.ndarray]:
@@ -82,7 +99,7 @@ def apply_recipe(r: Recipe, frames: list[np.ndarray]) -> list[np.ndarray]:
         elif r.kind == "color_patch":
             hsv = cv2.cvtColor(g[y : y + h, x : x + w], cv2.COLOR_BGR2HSV)
             hsv[..., 0] = (hsv[..., 0].astype(np.int16) + r.angle) % 180
-            hsv[..., 1] = np.clip(hsv[..., 1].astype(np.int16) + 40, 0, 255).astype(np.uint8)
+            hsv[..., 1] = np.clip(hsv[..., 1].astype(np.int16) + r.sat, 0, 255).astype(np.uint8)
             g[y : y + h, x : x + w] = cv2.cvtColor(hsv, cv2.COLOR_HSV2BGR)
         elif r.kind == "missing_element":
             mask = np.zeros(g.shape[:2], np.uint8)
@@ -120,7 +137,7 @@ def _caught(frames: list[np.ndarray], r: Recipe, offset: int, fps: float, size: 
     return any(f.confidence >= config.REPORT_MIN_CONFIDENCE and hits(f, truth) for f in rep.flags)
 
 
-def inject_demo(src: str | Path, out: str | Path, count: int = 8, seed: int = 7, codec: str | None = None, rounds: int = 3) -> VideoTruth:
+def inject_demo(src: str | Path, out: str | Path, count: int = 8, seed: int = 7, codec: str | None = None, rounds: int = 3, bold: bool = False) -> VideoTruth:
     src_p, out_p = Path(src), Path(out)
     if out_p.exists():
         raise FileExistsError(f"{out_p} already exists; refusing to overwrite")
@@ -135,7 +152,8 @@ def inject_demo(src: str | Path, out: str | Path, count: int = 8, seed: int = 7,
             for pic in clip.pictures(shot):
                 for fr in pic.frames:
                     pic_of[fr] = (pic.first, pic.last)
-    kinds = list(KINDS[:count]) if count <= len(KINDS) else [KINDS[i % len(KINDS)] for i in range(count)]
+    base = KINDS_BOLD if bold else KINDS
+    kinds = list(base[:count]) if count <= len(base) else [base[i % len(base)] for i in range(count)]
     slot = info.frame_count / count
     cap = cv2.VideoCapture(str(src_p))
     tmp = Path(tempfile.mkdtemp(prefix="animecheck-demo-plant-"))
@@ -161,7 +179,7 @@ def inject_demo(src: str | Path, out: str | Path, count: int = 8, seed: int = 7,
                     snippet = _read(cap, f - 20, 20 + n + 20)
                     if len(snippet) < 20 + n + 20:
                         continue
-                    r = _plan_recipe(kind_now, snippet[20], f, n, rng)
+                    r = _plan_recipe(kind_now, snippet[20], f, n, rng, bold)
                     if _caught(snippet, r, 20, info.fps, (info.width, info.height), tmp):
                         recipes[i] = r
                         break
@@ -186,11 +204,18 @@ def inject_demo(src: str | Path, out: str | Path, count: int = 8, seed: int = 7,
                     if not usable(f, n) or any(abs(f - k.first) < 24 for k in keep):
                         continue
                     snippet = _read(cap, f - 20, 20 + n + 20)
-                    nr = _plan_recipe(r.kind, snippet[20], f, n, rng)
+                    nr = _plan_recipe(r.kind, snippet[20], f, n, rng, bold)
                     if _caught(snippet, nr, 20, info.fps, (info.width, info.height), tmp):
                         keep.append(nr)
                         break
             plan = sorted(keep, key=lambda r: r.first)
+        else:  # three rounds of re-placing and the whole clip still misses one: say so rather than present a mistake the checks do not find
+            _write(cap, src_p, out_p, plan, info, codec)
+            rep = check_video(out_p, tmp / "full_report", crops=False)
+            still = [r for r, t in zip(plan, _truth(plan).errors) if not any(f.confidence >= config.REPORT_MIN_CONFIDENCE and hits(f, t) for f in rep.flags)]
+            if still:
+                out_p.unlink(missing_ok=True)
+                raise VideoInjectionError(f"{len(still)} planted mistake(s) are not found at {config.REPORT_MIN_CONFIDENCE} or above in the finished clip; try another --seed")
     finally:
         cap.release()
         shutil.rmtree(tmp, ignore_errors=True)

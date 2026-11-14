@@ -1,15 +1,17 @@
-"""Demo director v2: records a scripted product demo of the Passato studio, 1920x1080 at 60 fps, with synthesised sound effects (and your own music if you give it one).
+"""Demo director v3: records a scripted product demo of the Passato studio, 1920x1080 at 60 fps, with synthesised sound effects (and your own music if you give it one).
 
 Run it with a Python that has Playwright (and ffmpeg on the PATH), for example the tools venv:
 
-    ~/Desktop/passato-data/.toolsvenv/bin/python scripts/demo_director.py --source CLIP.mp4 --out ~/Desktop/passato-data/demo_video
+    ~/Desktop/passato-data/.toolsvenv/bin/python scripts/demo_director.py --source CLIP.mp4 --out ~/Desktop/passato-data/demo_video_v3
 
-The footage is ONE parameter (--source): any clip. It cuts the busiest stretch (--seconds), plants mistakes in a copy (``animecheck demo-assets``), makes a cel cut with planted
-mistakes, starts the app with both, and drives the real UI like a person: the video is already being scanned when the recording starts, the cel cut is added to the episode,
-problems are clicked or keyed through (J/K/1/2) with the zoom, the colour swatches and the before/after slider, one key auto-fixes the cel, the retake list is exported, the cel is
-verified, the fixed clip is dropped and verified, 合格, end card. The frames come straight from Chrome's screencast (so the app's own animation is at its real frame rate) and
-are joined at 60 fps; waits that are real but slow (the check, the verification) are sped up and the speed-up is logged. The only things not from the app: a visible cursor, a click
-ripple, a stand-in for the operating system's drag ghost, key caps shown while a key is pressed, the short captions, camera moves (a zoom of the page), the sound effects, the end card.
+The footage is ONE parameter (--source): any clip. It cuts the busiest stretch (--seconds), plants bold mistakes in a copy (``animecheck demo-assets --bold``), starts the app,
+and drives the real UI like a person, in chapters each opened by a short caption card: ① the clip is already being scanned when the recording starts; ② the problems are found
+and shown one at a time (the app's presentation mode: the player pauses on the frame, zooms slowly into the mistake with a big outline, a large label with a plain sentence, and
+frame n-1 against frame n); ③ one 正しい and one 誤検出 are shown, the rest are marked at a fast-forward; ④ the retake list is exported and held on screen; ⑤ the fixed clip is
+dropped, every problem ticks to 修正済み one by one, 合格. The recording ends on the end card and leaves 12 seconds for a voice-over. The frames come straight from Chrome's
+screencast (so the app's own animation is at its real frame rate) and are joined at 60 fps; waits that are real but slow (the check, the verification, the bulk marking) are sped up and the
+speed-up is logged. The only things not from the app: a visible cursor, a click ripple, a stand-in for the operating system's drag ghost, key caps shown while a key is pressed, the
+chapter cards and short captions, camera moves (a zoom of the page), the sound effects, the end card. The footage's own audio is never used (the recording has none).
 Nothing is committed: footage and the MP4 stay in --out.
 """
 
@@ -33,6 +35,7 @@ PY = ROOT / ".venv" / "bin" / "python"
 CLI = ROOT / ".venv" / "bin" / "animecheck"
 SFX = ROOT / "scripts" / "demo_sfx.py"
 FPS = 60
+VOICE_GAP = 12.0  # seconds of the end card left at the end of the video for a voice-over
 
 INIT = r"""
 (() => {
@@ -49,6 +52,12 @@ INIT = r"""
    #__keys b{font:700 26px ui-monospace,Menlo,monospace;color:#fff;min-width:54px;height:54px;padding:0 12px;display:grid;place-items:center;border-radius:12px;background:linear-gradient(#3a3532,#26221f);
      border:1px solid rgba(255,255,255,.25);box-shadow:0 4px 0 #0c0a09,0 10px 24px rgba(0,0,0,.55);animation:kp .9s ease-out both}
    @keyframes kp{0%{transform:translateY(5px) scale(.92);opacity:0}12%{transform:none;opacity:1}80%{opacity:1}100%{opacity:0;transform:translateY(-6px)}}
+   #__card{position:fixed;inset:0;z-index:2147483640;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:24px;text-align:center;
+     background:radial-gradient(900px 600px at 50% 40%,rgba(255,74,43,.26),rgba(12,10,9,.97));font-family:system-ui,-apple-system,"Hiragino Sans","Noto Sans JP",sans-serif;animation:cin .45s ease-out both}
+   #__card.out{animation:cout .3s ease-in both}@keyframes cin{from{opacity:0;transform:scale(1.03)}to{opacity:1;transform:none}}@keyframes cout{to{opacity:0}}
+   #__card .n{font:800 170px/1 system-ui;color:#ff7a4d;text-shadow:0 0 80px rgba(255,74,43,.7)}#__card .t{font-size:104px;font-weight:800;color:#fff;letter-spacing:.04em}#__card .s{font-size:44px;color:#ecd0c6;letter-spacing:.03em}
+   #__chap{position:fixed;left:50%;top:76px;transform:translateX(-50%);z-index:2147483641;padding:8px 28px;font:700 32px system-ui,-apple-system,"Hiragino Sans","Noto Sans JP",sans-serif;color:#fff;border-radius:99px;
+     background:rgba(255,74,43,.22);border:1px solid rgba(255,74,43,.75);backdrop-filter:blur(10px);white-space:nowrap}
    #__chip{position:fixed;left:0;top:0;z-index:2147483644;pointer-events:none;display:none;align-items:center;gap:10px;background:rgba(40,35,32,.95);border:1px solid rgba(255,255,255,.3);border-radius:10px;padding:8px 14px;
      font:600 17px system-ui,-apple-system,"Hiragino Sans",sans-serif;color:#fff;box-shadow:0 10px 26px rgba(0,0,0,.5);transform:translate(24px,18px) rotate(-2deg)}`;
   const build = () => {
@@ -64,6 +73,9 @@ INIT = r"""
   document.addEventListener('mousedown', e => { build(); if (!rip) return; rip.style.left = e.clientX + 'px'; rip.style.top = e.clientY + 'px'; rip.classList.remove('go'); void rip.offsetWidth; rip.classList.add('go'); }, true);
   window.__cap = (t) => { build(); if (!cap) return; if (!t) { cap.classList.remove('on'); return; } cap.textContent = t; cap.classList.add('on'); };
   window.__chip = (name) => { build(); if (!chip) return; if (!name) { chip.style.display = 'none'; return; } chip.innerHTML = '<span style="font-size:26px">🎞</span><span>' + name + '</span>'; chip.style.display = 'flex'; };
+  window.__card = (n, t, sub) => { build(); const old = document.getElementById('__card'); if (old) { old.classList.add('out'); setTimeout(() => old.remove(), 320); } if (!t) return;
+    const e = document.createElement('div'); e.id = '__card'; e.innerHTML = '<div class="n">' + n + '</div><div class="t">' + t + '</div><div class="s">' + (sub || '') + '</div>'; document.documentElement.appendChild(e); };
+  window.__chap = (t) => { build(); let e = document.getElementById('__chap'); if (!t) { if (e) e.remove(); return; } if (!e) { e = document.createElement('div'); e.id = '__chap'; document.documentElement.appendChild(e); } e.textContent = t; };
   window.__key = (k) => { build(); if (!keys) return; const e = document.createElement('b'); e.textContent = k; keys.innerHTML = ''; keys.appendChild(e); setTimeout(() => e.remove(), 950); };
   // the camera: a smooth zoom and pan of the whole page (translate + scale in one transition)
   const cam = { s: 1, tx: 0, ty: 0 };
@@ -135,6 +147,14 @@ class Director:
 
     async def wait(self, s: float) -> None:
         await asyncio.sleep(s)
+
+    async def card(self, num: str, title: str, sub: str, hold: float = 1.1) -> None:
+        """A chapter card over the whole screen: the number, the title, one line."""
+        await self.page.evaluate("([n,t,s]) => window.__card(n,t,s)", [num, title, sub])
+        self.sfx("whoosh", 0.5)
+        await self.wait(hold)
+        await self.page.evaluate("() => window.__card(null)")
+        await self.wait(0.4)
 
     async def caption(self, text: str | None) -> None:
         await self.page.evaluate("(t) => window.__cap(t)", text)
@@ -215,24 +235,17 @@ def prepare(source: Path, out: Path, seconds: int, seed: int, count: int) -> dic
     out.mkdir(parents=True, exist_ok=True)
     meta = out / "assets.json"
     if not ((out / "planted.mp4").is_file() and (out / "fixed.mp4").is_file() and meta.is_file()):
-        cmd = [str(CLI), "demo-assets", str(source), "--out", str(out), "--seconds", str(seconds), "--seed", str(seed), "--count", str(count)]
+        cmd = [str(CLI), "demo-assets", str(source), "--out", str(out), "--seconds", str(seconds), "--seed", str(seed), "--count", str(count), "--bold"]
         log("preparing footage: " + " ".join(cmd))
         subprocess.run(cmd, check=True)
     else:
         log("footage assets already there; reusing them")
-    cel = out / "cel"
-    if not (cel / "planted" / "cut.json").is_file():
-        log("making the cel cut with planted mistakes")
-        shutil.rmtree(cel, ignore_errors=True)
-        cel.mkdir(parents=True)
-        subprocess.run([str(CLI), "generate", "--out", str(cel / "clean"), "--seed", "11", "--width", "1280", "--height", "720", "--drawings", "8", "--preset", "hard", "--preset", "thin_lines"], check=True, capture_output=True)
-        subprocess.run([str(CLI), "inject", str(cel / "clean"), "--out", str(cel / "planted"), "--errors", "8", "--seed", "5"], check=True, capture_output=True)
     return json.loads(meta.read_text(encoding="utf-8"))
 
 
 async def story(page, d: Director, cap: Capture, planted: Path, fixed: Path, assets: dict) -> int:  # type: ignore[no-untyped-def]
-    pf = {f for e in assets.get("planted", []) for f in e["frames"]}
-    # ---- the recording starts with the clip already being scanned ----------------------------------------------------------------------------------
+    planted_at = [(e["code"], set(range(e["frames"][0] - 1, e["frames"][-1] + 2))) for e in assets.get("planted", [])]  # what was planted: the check's code and the frames around it
+    # ---- ① the recording starts with the clip already being scanned (kept as it was) ---------------------------------------------------------------
     await cap.start()
     while not cap.stamps:
         await asyncio.sleep(0.01)
@@ -249,143 +262,92 @@ async def story(page, d: Director, cap: Capture, planted: Path, fixed: Path, ass
             await asyncio.sleep(0.08)
 
     ticker = asyncio.ensure_future(watch_live())
+    await page.evaluate("() => window.__chap('① 全フレームを自動チェック')")
     await d.cam(".strip", 1.07, 2000, sound=False)
     await d.caption("全フレームをチェック中。問題は見つかった順に出ます")
     await d.wait(1.9)
-    # ---- the cel cut joins the episode -----------------------------------------------------------------------------------------------------------------
-    await d.cam(None, 1.0, 600)
-    await d.caption("カットも同じ画面で")
-    await d.click(".tab:last-child", 0.2)
-    await d.wait(0.3)
-    await d.click(".tray .item", 0.22)
-    d.sfx("whoosh", 0.6)
-    await d.until("() => TABS.length === 2")
     d.mark("scan_start")
-    await d.wait(1.2)
-    await d.until("() => TABS[1].phase === 'results'", 120)
-    await d.caption(None)
-    d.mark("cel_done")
     await d.until("() => TABS[0].phase === 'results'", 240)
     d.mark("scan_end")
-    d.mark("check_end")
     ticker.cancel()
-    # ---- review: video problems, mixed depth and mixed input -------------------------------------------------------------------------------------------------
-    await d.click(".tab:nth-child(1)", 0.22)
-    d.sfx("whoosh", 0.5)
-    await d.wait(0.7)
-    await d.caption("J / K で移動、1 で「正しい」、2 で「誤検出」")
-    items = await d.js("() => TABS[0].items.map(i => i.frames)")
-    real = [bool(pf & set(fr)) for fr in items]
-    n_video = len(items)
-    d.mark("review_start")
-
-    # the app moves to the next problem by itself after a mark; the director takes over with a click where the plan says so (a click cancels the pending move)
-    for i, deep in ((0, True), (1, False), (2, False), (3, False)):
-        if i == 0:
-            await d.press("j")
-        elif i == 2:
-            await d.click(f'.row[data-i="{i}"]', 0.18)
-        await decide(d, real, i, deep, 0)
-    # ---- the cel: swatches, one key auto-fix, before/after, undo ------------------------------------------------------------------------------------------------------
-    await d.js("() => { TABS[0].tok++ }")
-    await d.click(".tab:nth-child(2)", 0.22)
-    d.sfx("whoosh", 0.5)
-    await d.wait(0.6)
-    await d.caption("色の指定違いは、期待色と実際の色で確認")
-    labels = await d.js("() => TABS[1].items.map(i => i.code)")
-    ci = {c: [k for k, v in enumerate(labels) if v == c] for c in set(labels)}
-    first_color = (ci.get("WRONG_COLOR") or [0])[0]
-    await d.click(f'.row[data-i="{first_color}"]', 0.2)
-    await d.until("(i) => TABS[1].zoomDone === i", 40, first_color)
-    await d.cam(".card", 1.12, 500, dy=-220)
-    await d.wait(0.9)
-    await d.press("1")
-    await d.js("() => { TABS[1].tok++ }")
-    await d.cam(None, 1.0, 450, sound=False)
-    await d.caption("決まった直し方だけを、キー1つで自動修正")
-    await d.wait(0.5)
-    await d.press("f")
-    d.sfx("zap", 1.0)
-    await d.until("() => TABS[1].fixes.length > 0", 60)
-    await d.wait(0.8)
-    dust = (ci.get("DUST") or [0])
-    await d.click(f'.row[data-i="{dust[0]}"]', 0.2)
-    await d.until("() => !document.getElementById('slider').hidden", 40)
-    await d.cam("#slider", 1.18, 650, dy=-60)
-    await d.caption("修正前 / 修正後")
-    sx, sy = await d.point("#slider", 0.5, 0.5)
-    await d.glide(sx, sy, 0.2)
-    await d.page.mouse.down()
-    await d.glide(sx - 110, sy, 0.35)
-    await d.glide(sx + 120, sy, 0.5)
-    await d.page.mouse.up()
-    await d.wait(0.5)
-    await d.press("1")
-    await d.js("() => { TABS[1].tok++ }")
-    await d.wait(0.2)
-    await d.caption("やり直しはいつでも Z")
-    await d.press("z")
-    await d.until("() => TABS[1].fixes.length < 2", 30)
-    await d.wait(0.5)
-    await d.press("f")
-    d.sfx("zap", 0.9)
-    await d.until("() => TABS[1].fixes.length > 1", 60)
-    await d.cam(None, 1.0, 450, sound=False)
-    if len(dust) > 1:
-        await d.click(f'.row[data-i="{dust[1]}"]', 0.18)
-        await d.wait(0.5)
-        await d.press("1")
-        await d.js("() => { TABS[1].tok++ }")
-    await d.caption("直したかは、自動で確認")
-    await d.press("v")
-    d.mark("cverify_start")
-    await d.until("() => TABS[1].phase === 'verified' && TABS[1].vshown && TABS[1].vshown.size >= TABS[1].items.length", 90)
-    d.mark("cverify_end")
-    await d.wait(0.6)
-    d.mark("cel_end")
-    # ---- back to the clip: the rest of the problems -------------------------------------------------------------------------------------------------------------------
     await d.caption(None)
-    await d.click(".tab:nth-child(1)", 0.22)
-    d.sfx("whoosh", 0.5)
+    await page.evaluate("() => window.__chap(null)")
+    await d.cam(None, 1.0, 500, sound=False)
+    items = await d.js("() => TABS[0].items.map(i => [i.code, i.frames])")
+    real = [any(code == c and bool(fr & set(frames)) for c, fr in planted_at) for code, frames in items]  # a second flag on the same patch, or a false alarm, is not one of the planted
+    show = [i for i, r in enumerate(real) if r][:5]
+    fa = next((i for i, r in enumerate(real) if not r), None)
+    n_items = len(items)
+    # ---- ② the problems, one at a time -------------------------------------------------------------------------------------------------------------
+    await d.card("②", "問題を発見", "見つかった問題を、1つずつ確認します")
+    d.mark("found")
+    await d.wait(1.0)  # the list on screen
+    await d.js("() => window.__present(true)")
+    d.sfx("whoosh", 0.4)
+    await d.wait(0.2)
+    d.mark("review_start")
+    for i in show:
+        while (await d.js("() => TABS[0].sel")) < i:
+            await d.press("j")
+            await d.wait(0.14)
+        await d.until("(i) => TABS[0].zoomDone === i", 30, i)
+        await d.wait(1.4)
+    await d.js("() => window.__present(false)")
+    d.sfx("whoosh", 0.4)
+    await d.wait(0.5)
+    # ---- ③ what 正しい and 誤検出 do (shown once); the rest are marked at a fast-forward -----------------------------------------------------------------
+    await d.card("③", "確認して振り分け", "正しい → リテイク表へ　誤検出 → 表には入れない")
+    await d.click(f'.row[data-i="{show[0]}"]', 0.35)
+    await d.until("(i) => TABS[0].zoomDone === i", 30, show[0])
+    await d.caption("本当の問題なら「正しい」。リテイク表に入ります")
     await d.wait(0.6)
-    rest = list(range(4, n_video))
-    for k, i in enumerate(rest):
-        await d.click(f'.row[data-i="{i}"]', 0.17 + 0.03 * (k % 3))
-        await decide(d, real, i, k == 2, 0)
+    await d.click("#b_yes", 0.35)
+    await d.wait(1.4)
+    if fa is not None:
+        await d.click(f'.row[data-i="{fa}"]', 0.35)
+        await d.until("(i) => TABS[0].zoomDone === i", 30, fa)
+        await d.caption("検出が違うときは「誤検出」。表には入りません")
+        await d.wait(0.6)
+        await d.click("#b_no", 0.35)
+        await d.wait(1.4)
+    await d.caption("残りも同じように振り分け（早送り）")
+    d.mark("mark_start")
+    for i in [k for k, r in enumerate(real) if r and k != show[0]]:
+        await d.click(f'.row[data-i="{i}"]', 0.25)
+        await d.wait(0.7)
+        await d.press("1")
         await d.js("() => { TABS[0].tok++ }")
-        await d.wait(0.12)
+        await d.wait(0.35)
+    await d.wait(0.5)
+    d.mark("mark_end")
+    await d.caption(None)
     d.mark("review_end")
-    # ---- the retake list -------------------------------------------------------------------------------------------------------------------------------------------------
-    await d.caption("リテイク表をキー1つで出力")
-    await d.press("e")
+    # ---- ④ the retake list --------------------------------------------------------------------------------------------------------------------------------
+    await d.card("④", "リテイク表を出力", "PDF・Excelに、見つけた場所の画像つきで出力します")
+    await d.click("#export", 0.4)
     await page.wait_for_selector("#modal:not([hidden]) table", timeout=60000)
     d.sfx("pop")
-    await d.wait(0.9)
-    body = page.locator("#m_body")
-    for k in range(1):
-        await body.evaluate("(el, k) => el.scrollTo({top: k * 300, behavior: 'smooth'})", k)
-        await d.wait(0.8)
+    await d.wait(2.1)
     d.mark("export_end")
-    await d.click("#m_close", 0.2)
-    await d.wait(0.3)
-    # ---- the fixed version arrives ---------------------------------------------------------------------------------------------------------------------------------------------
-    await d.caption("修正版が届いたら、ドロップするだけ")
-    await d.cam("#vz", 1.15, 600, dy=-120)
+    await d.click("#m_close", 0.3)
+    await d.wait(0.4)
+    # ---- ⑤ the fixed version arrives, every problem ticks to 修正済み, 合格 ----------------------------------------------------------------------------------
+    await d.card("⑤", "修正版を照合 → 合格", "直ったかを、全フレームで自動確認します")
+    await d.caption("修正版をドロップ")
     await d.drag_chip(fixed.name, "#vz")
     d.mark("verify_start")
     await d.drop_file(fixed, "#vz")
     await d.caption("直ったかを、全フレームで自動確認")
     await d.until("() => TABS[0].phase === 'verified'", 400)
     d.mark("verify_end")
-    await d.cam(None, 1.0, 500, sound=False)
     await d.until("() => TABS[0].vshown && TABS[0].vshown.size === TABS[0].items.length", 60)
-    await d.wait(0.3)
+    await d.wait(0.4)
     await d.caption(None)
     d.sfx("chime")
-    await d.cam(None, 1.04, 2200, sound=False)
-    await d.wait(2.4)
+    await d.cam(None, 1.05, 1800, sound=False)
+    await d.wait(2.2)
     d.mark("pass_end")
-    # ---- the end card -------------------------------------------------------------------------------------------------------------------------------------------------------------
+    # ---- the end card, then 12 seconds left for a voice-over -------------------------------------------------------------------------------------------
     await d.cam(None, 1.0, 100, sound=False)
     await page.set_content("""<!doctype html><meta charset=utf-8><style>html,body{margin:0;height:100%;background:radial-gradient(900px 600px at 50% 40%,#2a110c,#0c0a09);color:#fff;font-family:system-ui,-apple-system,"Hiragino Sans","Noto Sans JP",sans-serif}
       .c{height:100%;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:26px;animation:f 1s ease-out}@keyframes f{from{opacity:0;transform:scale(.97)}to{opacity:1;transform:none}}
@@ -393,37 +355,16 @@ async def story(page, d: Director, cap: Capture, planted: Path, fixed: Path, ass
       <div class=c><div class=m>P</div><div class=n>Passato</div><div class=t>全フレーム、納品前に合格へ。</div></div>""")
     d.sfx("end", 0.9)
     d.mark("endcard")
-    await d.wait(2.4)
+    await d.wait(VOICE_GAP)
     d.mark("end")
     await cap.stop()
-    return n_video + 3
-
-
-async def decide(d: Director, real: list[bool], i: int, deep: bool, tab: int) -> None:
-    """Problem ``i`` of the clip is on its way to the screen: wait for the zoom when it is a close look, then mark it 正しい or 誤検出."""
-    await d.until(f"(i) => TABS[{tab}].sel === i", 30, i)  # a mark before the app has moved on would undo the previous one
-    if deep:
-        await d.until(f"(i) => TABS[{tab}].zoomDone === i", 30, i)
-        await d.cam("#cv", 1.06, 500, sound=False)
-        await d.wait(0.6)
-    else:
-        await d.wait(0.5)
-    if real[i]:
-        await d.press("1")
-    else:
-        await d.caption("検出が違うときは「誤検出」。リテイク表には入りません")
-        await d.wait(0.6)
-        await d.press("2")
-        await d.wait(0.9)
-        await d.caption(None)
-    if deep:
-        await d.cam(None, 1.0, 450, sound=False)
+    return n_items
 
 
 def speedups(marks: dict[str, float]) -> list[tuple[float, float, float]]:
     """(start, end, speed) of the real waits that are slow (the check, the verification), each sped up to about six seconds. Nothing else is touched."""
     segs: list[tuple[float, float, float]] = []
-    for a, b, goal, least in (("check_start", "check_end", 6.0, 8.0), ("scan_start", "scan_end", 3.0, 8.0), ("cverify_start", "cverify_end", 2.0, 4.0), ("verify_start", "verify_end", 4.0, 8.0)):
+    for a, b, goal, least in (("check_start", "check_end", 6.0, 8.0), ("scan_start", "scan_end", 6.0, 8.0), ("mark_start", "mark_end", 2.5, 4.0), ("verify_start", "verify_end", 4.0, 8.0)):
         if a in marks and b in marks and marks[b] - marks[a] > least:
             segs.append((marks[a] + 1.2, marks[b] - 0.4, max(1.0, (marks[b] - marks[a]) / goal)))
     return segs
@@ -460,12 +401,12 @@ def filter_for(segs: list[tuple[float, float, float]], fps: int = FPS) -> str:
     return ";".join(parts) + f";{''.join(labels)}concat=n={len(labels)}:v=1:a=0,fps={fps},format=yuv420p[out]"
 
 
-def join_frames(folder: Path, stamps: list[float], out: Path) -> dict:
+def join_frames(folder: Path, stamps: list[float], out: Path, end_at: float | None = None) -> dict:
     """The screencast frames (each with its time) as one constant-60-fps video. Returns how many distinct frames Chrome painted per second."""
     lst = folder / "frames.txt"
     lines = []
     for n, t in enumerate(stamps):
-        dur = (stamps[n + 1] - t) if n + 1 < len(stamps) else 0.05
+        dur = (stamps[n + 1] - t) if n + 1 < len(stamps) else max(0.05, (end_at - t) if end_at else 0.05)  # the last picture stays until the recording ends (the end card, the voice-over gap)
         lines.append(f"file '{(folder / f'{n:06d}.jpg').as_posix()}'\nduration {max(dur, 0.001):.5f}")
     lst.write_text("\n".join(lines) + f"\nfile '{(folder / f'{len(stamps) - 1:06d}.jpg').as_posix()}'\n", encoding="utf-8")
     subprocess.run(["ffmpeg", "-y", "-v", "error", "-f", "concat", "-safe", "0", "-i", str(lst), "-vf", f"fps={FPS},scale=1920:1080:flags=lanczos,format=yuv420p", "-c:v", "libx264", "-crf", "10", "-preset", "veryfast", str(out)], check=True)
@@ -506,7 +447,7 @@ async def amain(args: argparse.Namespace) -> int:
     assets = prepare(args.source.expanduser(), out, args.seconds, args.seed, args.count)
     planted, fixed = out / "planted.mp4", out / "fixed.mp4"
     port = free_port()
-    srv = subprocess.Popen(["nice", "-n", "19", str(CLI), "studio", "--no-open", "--port", str(port), "--cut", str(out / "cel" / "planted")], stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
+    srv = subprocess.Popen(["nice", "-n", "19", str(CLI), "studio", "--no-open", "--port", str(port)], stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
     url = f"http://127.0.0.1:{port}/studio"
     import urllib.request
 
@@ -553,7 +494,7 @@ async def amain(args: argparse.Namespace) -> int:
             srv.kill()
     assert cap is not None and d is not None and cap.stamps, "no frames were captured"
     joined = out / "joined60.mp4"
-    stats = join_frames(frames, cap.stamps, joined)
+    stats = join_frames(frames, cap.stamps, joined, d.t0 + d.marks.get("end", 0.0))
     log(f"Chrome painted {stats['painted_frames']} frames in {stats['seconds']} s ({stats['painted_fps']} per second); joined at {FPS} fps")
     music = args.music.expanduser() if args.music else (out / "music.mp3")
     final = out / args.name
@@ -569,11 +510,11 @@ async def amain(args: argparse.Namespace) -> int:
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--source", required=True, type=Path, help="The footage (any clip; the busiest --seconds are used).")
-    ap.add_argument("--out", type=Path, default=Path.home() / "Desktop" / "passato-data" / "demo_video")
+    ap.add_argument("--out", type=Path, default=Path.home() / "Desktop" / "passato-data" / "demo_video_v3")
     ap.add_argument("--seconds", type=int, default=60)
-    ap.add_argument("--count", type=int, default=8, help="Planted mistakes (7 or 8).")
+    ap.add_argument("--count", type=int, default=6, help="Planted mistakes.")
     ap.add_argument("--seed", type=int, default=7)
-    ap.add_argument("--name", default="passato_demo_v2.mp4")
+    ap.add_argument("--name", default="passato_demo_v3.mp4")
     ap.add_argument("--music", type=Path, default=None, help="Music to mix under the effects (default: <out>/music.mp3 if it exists).")
     ap.add_argument("--headful", action="store_true", help="Record in a visible Chrome window (uses the GPU: smoother than the headless software renderer).")
     ap.add_argument("--keep-raw", action="store_true", help="Keep the screencast frames and the joined 60 fps video.")

@@ -30,6 +30,7 @@ def tree(root: Path) -> dict[str, str]:
     return {p.relative_to(root).as_posix(): hashlib.sha256(p.read_bytes()).hexdigest() for p in sorted(root.rglob("*")) if p.is_file()}
 
 
+@pytest.mark.skipif(sys.platform == "win32", reason="the Mac app bundle is a bash script with unix mode bits")
 def test_bundle_layout_and_plist(tmp_path: Path) -> None:
     app = script().build_app(tmp_path)
     assert app.name == "Passato.app"
@@ -55,6 +56,7 @@ def test_building_twice_gives_the_same_bundle_and_never_writes_into_the_repo(tmp
     assert not (ROOT / "dist" / "unexpected").exists()
 
 
+@pytest.mark.skipif(sys.platform == "win32", reason="the Mac app launcher is a bash script")
 def test_a_repo_path_with_a_quote_is_quoted_safely(tmp_path: Path) -> None:
     weird = tmp_path / "it's here"
     weird.mkdir()

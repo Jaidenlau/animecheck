@@ -292,3 +292,16 @@ def test_verifying_the_planted_clip_against_the_fixed_one_fixes_every_item(plant
     root, clean, truth, fixed = planted
     r = verify_video(root / "planted.mp4", fixed, None, with_pictures=False)
     assert len(r.items) >= len(truth.errors) and r.not_fixed == [] and r.new_problems == [], (r.headline_en, [(i.code, i.where) for i in r.not_fixed])
+
+
+def test_the_bold_profile_makes_larger_mistakes_and_a_jump_of_four_to_eight_pixels_at_analysis_size() -> None:
+    from animecheck.video.demo_plant import KINDS_BOLD, _plan_recipe
+
+    assert "blank" not in KINDS_BOLD and len(KINDS_BOLD) == 6
+    rng = np.random.default_rng(3)
+    frame = np.full((1080, 1920, 3), 120, np.uint8)
+    frame[300:700, 700:1300] = rng.integers(0, 255, (400, 600, 3))
+    jit = [_plan_recipe("jitter", frame, 10, 1, np.random.default_rng(s), bold=True) for s in range(6)]
+    assert all(4 <= max(abs(r.dx), abs(r.dy)) * 320 / 1920 <= 8.5 for r in jit), [(r.dx, r.dy) for r in jit]
+    bold, plain = _plan_recipe("color_patch", frame, 10, 1, np.random.default_rng(1), bold=True), _plan_recipe("color_patch", frame, 10, 1, np.random.default_rng(1))
+    assert bold.box[2] * bold.box[3] > plain.box[2] * plain.box[3] and bold.sat > plain.sat

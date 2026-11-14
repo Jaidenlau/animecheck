@@ -70,6 +70,17 @@ kbd{font:11px ui-monospace,Menlo,monospace;border:1px solid var(--edge);border-r
 .sheet .bar2{display:flex;gap:10px;margin-top:12px;align-items:center}.sheet .bar2 span{flex:1;color:#666;font-size:13px}.sheet button.ghost{color:#111;border-color:#bbb;background:#f4f4f4}
 .ph-row{height:54px;border-radius:12px;background:linear-gradient(90deg,rgba(255,255,255,.04) 25%,rgba(255,255,255,.1) 50%,rgba(255,255,255,.04) 75%);background-size:300% 100%;animation:sh 1.3s linear infinite}@keyframes sh{from{background-position:100% 0}to{background-position:-100% 0}}
 .sp{display:inline-block;width:12px;height:12px;border:2px solid var(--medium);border-top-color:transparent;border-radius:50%;animation:spin .8s linear infinite}@keyframes spin{to{transform:rotate(360deg)}}
+/* presentation mode (key P): one problem at a time, large enough to read on a phone; the player pauses, then zooms slowly */
+body.present .hud,body.present .bar,body.present .work>.col{display:none}
+body.present .work{grid-template-columns:minmax(0,1fr)}
+body.present .center{display:grid;grid-template-columns:1000px minmax(0,1fr);grid-template-rows:auto auto auto;gap:12px 30px;align-content:start;justify-content:center;width:100%}
+body.present .card{display:contents}
+body.present .stage{grid-column:1;grid-row:1}body.present .tl{grid-column:1;grid-row:2}
+body.present .card>div:first-child{grid-column:2;grid-row:1 / span 2;align-self:start;padding:6px 0}
+body.present .card h3{font-size:84px;line-height:1.1;margin:0 0 10px;color:#fff;text-shadow:0 0 40px rgba(255,74,43,.55)}body.present .card .meta{font-size:26px;margin-bottom:18px}body.present .card .what{font-size:44px;line-height:1.35;color:#ffe9e2}
+body.present .ba{grid-column:1;grid-row:3;display:grid;grid-template-columns:1fr 1fr;gap:16px}body.present .ba figure{font-size:20px;color:#fff}body.present .ba canvas{width:100%;height:auto;aspect-ratio:16/9}
+body.present .btns{grid-column:2;grid-row:3;align-self:end}body.present .btns button{font-size:26px;padding:14px 20px}
+.chap{position:fixed;left:50%;top:78px;transform:translateX(-50%);z-index:30;padding:8px 26px;font-size:30px;font-weight:700;border-radius:99px;background:rgba(255,74,43,.2);border:1px solid rgba(255,74,43,.7);animation:fade .5s}
 #root{flex:1;display:flex;flex-direction:column;min-height:0;transform-origin:50% 50%;will-change:transform}
 </style></head><body>
 <div class="top"><div class="logo"><span class="mark">P</span><b>Passato</b></div><div class="tabs" id="tabs"></div><div class="langs"><button data-l="ja">日本語</button><button data-l="en">English</button><button data-l="zh">中文</button></div></div>
@@ -86,7 +97,7 @@ kbd{font:11px ui-monospace,Menlo,monospace;border:1px solid var(--edge);border-r
  <aside class="col glass"><h2 id="lh"></h2><div class="rows" id="rows"></div></aside>
  <section class="center"><div class="stage" id="stage"><canvas id="cv" width="1280" height="720"></canvas></div><div class="tl glass" id="tl"></div>
   <div class="card glass" id="card"><div><h3 id="c_label"></h3><div class="meta" id="c_meta"></div><div class="what" id="c_what"></div><div class="sw" id="c_sw"></div></div>
-   <div class="ba" id="ba"><figure><canvas id="c_a" width="400" height="224"></canvas><figcaption id="c_ac"></figcaption></figure><figure id="figb"><canvas id="c_b" width="400" height="224"></canvas><figcaption id="c_bc"></figcaption></figure>
+   <div class="ba" id="ba"><figure><canvas id="c_a" width="800" height="450"></canvas><figcaption id="c_ac"></figcaption></figure><figure id="figb"><canvas id="c_b" width="800" height="450"></canvas><figcaption id="c_bc"></figcaption></figure>
     <div class="slider" id="slider" hidden><img class="b" id="sl_b" alt=""><img class="a" id="sl_a" alt=""><div class="hd" id="sl_h"></div><em class="l" id="sl_l"></em><em class="r" id="sl_r"></em></div></div>
    <div class="btns"><button class="yes" id="b_yes"></button><button class="no" id="b_no"></button></div></div>
   <div class="pass" id="pass" hidden><div><span id="pass_t"></span><small id="pass_s"></small></div></div></section>
@@ -193,8 +204,9 @@ function target(it){const bb=it.bbox||[T.VW*.3,T.VH*.3,T.VW*.4,T.VH*.4],asp=T.VW
  let x=bb[0]+bb[2]/2-w/2,y=bb[1]+bb[3]/2-h/2;x=Math.max(0,Math.min(T.VW-w,x));y=Math.max(0,Math.min(T.VH-h,y));return{x:x/T.VW,y:y/T.VH,w:w/T.VW,h:h/T.VH}}
 async function select(i){const me=T,my=++me.tok;me.sel=i;const it=me.items[i];tlMark();renderRows();document.querySelector(`.row[data-i="${i}"]`)?.scrollIntoView({block:"nearest"});showCard(i,true);
  const f=it.frame,span=me.kind==="cut"?8:16,a=Math.max(me.F0,f-span);await Promise.all([frames(Array.from({length:f-a+1},(_,k)=>a+k),me.kind==="cut"?960:960),frames([f-1,f],1920)]);if(my!==me.tok||T!==me)return;
- const full={x:0,y:0,w:1,h:1},pace=me.kind==="cut"?1000/me.fps*1.6:1000/me.fps*.85;for(let k=a;k<=f;k++){if(my!==me.tok||T!==me)return;paint(me.lo.get(k)||me.hi.get(k),full);$("ph").style.left=((k-me.F0)/Math.max(1,me.N-1)*100)+"%";await sleep(pace)}
- const tg=target(it),im=me.hi.get(f)||me.lo.get(f),t0=performance.now(),Dm=650;await new Promise(res=>{const step=now=>{if(my!==me.tok||T!==me)return res();const p=ease(Math.min(1,(now-t0)/Dm)),z={x:tg.x*p,y:tg.y*p,w:1+(tg.w-1)*p,h:1+(tg.h-1)*p};paint(im,z);outline(it,z,p);p<1?requestAnimationFrame(step):res()};requestAnimationFrame(step)});
+ const full={x:0,y:0,w:1,h:1},calm=document.body.classList.contains("present"),pace=me.kind==="cut"?1000/me.fps*1.6:1000/me.fps*.85;
+ if(calm){paint(me.hi.get(f)||me.lo.get(f),full);$("ph").style.left=((f-me.F0)/Math.max(1,me.N-1)*100)+"%";await sleep(600)}else for(let k=a;k<=f;k++){if(my!==me.tok||T!==me)return;paint(me.lo.get(k)||me.hi.get(k),full);$("ph").style.left=((k-me.F0)/Math.max(1,me.N-1)*100)+"%";await sleep(pace)}
+ const tg=target(it),im=me.hi.get(f)||me.lo.get(f),t0=performance.now(),Dm=calm?1300:650;if(calm)showCard(i,false);await new Promise(res=>{const step=now=>{if(my!==me.tok||T!==me)return res();const p=ease(Math.min(1,(now-t0)/Dm)),z={x:tg.x*p,y:tg.y*p,w:1+(tg.w-1)*p,h:1+(tg.h-1)*p};paint(im,z);outline(it,z,p);p<1?requestAnimationFrame(step):res()};requestAnimationFrame(step)});
  if(my!==me.tok||T!==me)return;showCard(i,false);me.zoomDone=i}
 function crop(canvas,im,it,mark){const c=canvas.getContext("2d");c.fillStyle="#111";c.fillRect(0,0,canvas.width,canvas.height);if(!im)return;const bb=it.bbox||[0,0,T.VW,T.VH],cw=Math.max(bb[2]*2.4,T.VW*.12),ch=cw*(canvas.height/canvas.width),x=bb[0]+bb[2]/2-cw/2,y=bb[1]+bb[3]/2-ch/2,k=im.naturalWidth/T.VW;
  c.drawImage(im,x*k,y*k,cw*k,ch*k,0,0,canvas.width,canvas.height);if(mark){const q=canvas.width/cw;c.strokeStyle="#ff4a2b";c.lineWidth=4;c.strokeRect((bb[0]-x)*q-4,(bb[1]-y)*q-4,bb[2]*q+8,bb[3]*q+8)}}
@@ -220,10 +232,12 @@ function flashFix(){document.querySelectorAll(".row").forEach(d=>{if(d.querySele
 async function undoFix(){if(!T||T.kind!=="cut"||!T.fixes.length)return;const it=T.sel>=0?T.items[T.sel]:null,fx=it&&fixOf(it);const r=await api("/api/studio/cut-undo",{job:T.job,fix:fx?fx.id:null});T.fixes=r.fixes;T.hi.clear();T.lo.clear();T.vres=null;T.vshown=null;T.phase="results";acts();renderRows();if(T.sel>=0)showCard(T.sel);banner()}
 async function verifyCut(){if(!T||T.kind!=="cut"||!T.fixes.length)return;const me=T;me.phase="verifying";renderRows();renderTabs();const r=await api("/api/studio/cut-verify",{job:me.job});await sleep(500);await showVerified(me,{items:r.items,new_problems:new Array(r.new_problems),headline:r.headline})}
 async function verifyVideo(file){const me=T;me.phase="verifying";renderRows();renderTabs();setBar(0);const up=await upload(file);const j=await api("/api/studio/verify",{job:me.job,upload:up});setBar(.05);let s;for(;;){s=await api("/api/studio/status",{job:j.job});setBar(s.fraction);if(s.state==="error")throw new Error(s.error);if(s.state==="done")break;await sleep(250)}setBar(null);await showVerified(me,s.result)}
-async function showVerified(me,r){me.vres=r;me.phase="verified";me.vshown=new Set();renderRows();renderTabs();for(let i=0;i<me.items.length;i++){me.vshown.add(i);if(T===me)renderRows();await sleep(300)}await sleep(300);if(T===me)banner();renderTabs()}
+async function showVerified(me,r){me.vres=r;me.phase="verified";me.vshown=new Set();renderRows();renderTabs();for(let i=0;i<me.items.length;i++){me.vshown.add(i);if(T===me)renderRows();await sleep(450)}await sleep(300);if(T===me)banner();renderTabs()}
 $("b_fix").onclick=autoFix;$("b_undo").onclick=undoFix;$("b_ver").onclick=verifyCut;
 document.addEventListener("keydown",e=>{if(!T||T.phase==="scan"||e.metaKey||e.ctrlKey)return;const k=e.key.toLowerCase();if(k==="j"||k==="arrowdown")select(Math.min(T.items.length-1,T.sel+1));else if(k==="k"||k==="arrowup")select(Math.max(0,T.sel-1));else if(k==="1")mark("correct");else if(k==="2")mark("false_alarm");
- else if(k==="f")autoFix();else if(k==="z")undoFix();else if(k==="v")verifyCut();else if(k==="e")$("export").click();else if(k==="escape")$("modal").hidden=true});
+ else if(k==="f")autoFix();else if(k==="z")undoFix();else if(k==="v")verifyCut();else if(k==="e")$("export").click();else if(k==="p")present();else if(k==="escape")$("modal").hidden=true});
+function present(on){const b=document.body.classList;on=on===undefined?!b.contains("present"):on;b.toggle("present",on);if(T&&T.phase!=="scan"){cv.height=Math.round(1280*T.VH/T.VW);if(T.sel>=0)showCard(T.sel,false);else idle()}}
+window.__present=present;
 // ---- export ---------------------------------------------------------------------------------------------------------------------------------------------
 let expo=null;
 $("export").onclick=async()=>{if(!T)return;expo=await api("/api/studio/export",{job:T.job,lang:L==="zh"?"zh":L});$("m_title").textContent=expo.title;$("m_sub").textContent=`${T.name} · ${expo.count}`;
