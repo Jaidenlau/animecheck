@@ -279,6 +279,35 @@ def tvbd_cmd(
         typer.echo(tvbd.format_result(tvbd.run_pair(a, b, out / a.stem)))
 
 
+@app.command("import-timesheet")
+def import_timesheet_cmd(
+    src: Annotated[Path, typer.Argument(help="A timesheet: .csv, .tsv, .xlsx, or the text .xdts / .tdts (never modified).")],
+    out: Annotated[Path, typer.Option("--out", help="Where to write timesheet.csv (a file, or a cut folder).")],
+    sheet: Annotated[str | None, typer.Option("--sheet", help="Worksheet name of an .xlsx (default: the first).")] = None,
+    blank: Annotated[str | None, typer.Option("--blank", help="What a blank cell means: empty or hold (default: decided from the sheet).")] = None,
+) -> None:
+    """Read a timesheet from CSV, Excel, TDTS or XDTS (flexible columns) and write our timesheet.csv; the mapping and every decision are printed (SPEC Step 39)."""
+    from animecheck.io.adapters.colour_sheet import SheetError
+    from animecheck.io.adapters.timesheet_import import import_timesheet
+    from animecheck.io.adapters.xdts import timesheet_csv
+
+    if blank not in (None, "empty", "hold"):
+        typer.echo("--blank is empty or hold")
+        raise typer.Exit(2)
+    try:
+        r = import_timesheet(src, sheet=sheet, blank=blank)
+    except SheetError as e:
+        typer.echo(str(e))
+        raise typer.Exit(1) from e
+    dest = out / "timesheet.csv" if out.is_dir() else out
+    dest.parent.mkdir(parents=True, exist_ok=True)
+    dest.write_text(timesheet_csv(r.sheet), encoding="utf-8")
+    cols = ", ".join(f"{k}=列{v + 1}" for k, v in r.layer_cols.items()) or "(xdts)"
+    typer.echo(f"{len(r.sheet.frames)} frames, layers {', '.join(r.sheet.layers)} ({cols}) -> {dest}")
+    for w in r.warnings:
+        typer.echo(f"  note: {w}")
+
+
 @app.command("batch")
 def batch_cmd(
     episode: Annotated[Path, typer.Argument(help="Folder whose sub-folders are cut folders (never modified).")],
