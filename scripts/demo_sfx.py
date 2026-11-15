@@ -144,6 +144,9 @@ def render(events: list[dict], seconds: float | None = None, seed: int = 3) -> n
     buf = np.zeros(int(total * SR) + SR)
     for e in events:
         snd = KINDS[e["kind"]](rng) * float(e.get("gain", 1.0))
+        pitch = float(e.get("pitch", 1.0))
+        if pitch != 1.0:  # a slightly different pitch for each use of a sound: resample
+            snd = np.interp(np.arange(0, len(snd) - 1, pitch), np.arange(len(snd)), snd)
         i = int(max(0.0, e["t"]) * SR)
         buf[i : i + len(snd)] += snd[: max(0, len(buf) - i)]
     buf = buf[: int(total * SR)]

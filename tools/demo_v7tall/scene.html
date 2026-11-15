@@ -1,0 +1,342 @@
+<!doctype html>
+<html lang="ja"><head><meta charset="utf-8"><title>Passato demo v5</title>
+<style>
+/*APPCSS*/
+/* ---- the scene, on top of the app's own look: every box below is a real component of the studio (.top .hud .stat .glass .row .sev .st .tl .mk .card .btns .rtrow .sheet .pass .bar) ---- */
+html,body{width:1920px;height:1200px;margin:0;overflow:hidden;display:block!important;background:#0c0a09;-webkit-user-select:none;user-select:none}
+#stage0{position:absolute;left:0;top:0;width:1920px;height:1200px;overflow:hidden;background:#0c0a09;font-family:system-ui,-apple-system,"Hiragino Sans","Yu Gothic","Noto Sans JP",sans-serif}
+.scene{position:absolute;inset:0;display:none;overflow:hidden}
+.app{position:absolute;left:0;top:0;transform-origin:0 0;display:flex;flex-direction:column;color:var(--ink);font:15px/1.5 system-ui,-apple-system,"Hiragino Sans","Yu Gothic","Noto Sans JP",sans-serif;
+  background:radial-gradient(1200px 700px at 78% -10%,rgba(255,74,43,.16),transparent 60%),radial-gradient(900px 600px at -10% 110%,rgba(255,176,46,.07),transparent 60%),var(--bg)}
+.app .abs,.abs{position:absolute}
+.app .row{opacity:1;transform:none;transition:none;cursor:default}
+.app .row.in{opacity:1}
+.app .rtrow{animation:none}
+.app canvas{width:100%;height:auto;display:block}
+.ov{position:absolute;inset:0;pointer-events:none}
+.app .work{grid-template-columns:320px minmax(0,1fr) 350px}
+.shade-b{position:absolute;left:0;right:0;bottom:0;height:430px;background:linear-gradient(transparent,rgba(8,6,5,.9))}
+.shade-t{position:absolute;left:0;right:0;top:0;height:470px;background:linear-gradient(rgba(8,6,5,.9),transparent)}
+.vig{position:absolute;inset:0;background:radial-gradient(ellipse at 50% 50%,transparent 50%,rgba(0,0,0,.55) 100%)}
+.kin{display:flex;flex-wrap:nowrap;white-space:pre;font-weight:900;color:#fff;text-shadow:0 6px 30px rgba(0,0,0,.85),0 0 40px rgba(255,74,43,.35);letter-spacing:.01em}
+.kin span{display:inline-block;will-change:transform,opacity}
+.red{color:#ff4a2b}
+.sentence{font-size:46px;font-weight:600;color:#fff0ea;text-shadow:0 3px 22px rgba(0,0,0,.9)}
+.chip{display:inline-flex;align-items:center;gap:10px;font:700 28px ui-monospace,Menlo,monospace;color:#fff;background:rgba(12,10,9,.74);border:1px solid rgba(255,255,255,.3);border-radius:12px;padding:6px 16px}
+.panel{position:absolute;background:rgba(14,11,10,.8);border:1px solid rgba(255,255,255,.18);border-radius:22px;backdrop-filter:blur(14px);box-shadow:0 24px 70px rgba(0,0,0,.55)}
+.bigtxt{font-weight:900;font-variant-numeric:tabular-nums;color:#fff}
+.swatch{width:150px;height:150px;border-radius:50%;border:6px solid #fff;box-shadow:0 12px 40px rgba(0,0,0,.6)}
+.cap{font-size:26px;font-weight:700;color:#e7d8d0;letter-spacing:.06em}
+.th2{position:absolute;overflow:hidden;border-radius:12px;border:2px solid rgba(255,255,255,.35);background:#111}
+.th2 img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+#flash{position:absolute;inset:0;pointer-events:none;background:#ff4a2b;opacity:0;mix-blend-mode:screen;z-index:50}
+#wflash{position:absolute;inset:0;pointer-events:none;background:#fff;opacity:0;z-index:51}
+#beatglow{position:absolute;inset:0;pointer-events:none;z-index:49}
+.keycap{font:800 54px ui-monospace,Menlo,monospace;color:#fff;min-width:104px;height:104px;padding:0 20px;display:grid;place-items:center;border-radius:20px;background:linear-gradient(#3a3532,#26221f);border:2px solid rgba(255,255,255,.28);box-shadow:0 8px 0 #0c0a09,0 18px 40px rgba(0,0,0,.6)}
+.keycap.dn{background:linear-gradient(135deg,#ff4a2b,#ff7a4d);transform:translateY(7px);box-shadow:0 1px 0 #0c0a09,0 10px 30px rgba(255,74,43,.7)}
+.keylab{font-size:26px;font-weight:700;color:#e7d8d0;text-align:center;margin-top:12px}
+.tchip{position:absolute;font:700 30px ui-monospace,Menlo,monospace;border-radius:16px;padding:8px 22px;background:rgba(255,255,255,.08);border:1px solid rgba(255,255,255,.3);color:#fff;white-space:nowrap}
+.tchip.v{background:rgba(255,74,43,.2);border-color:#ff4a2b}
+.pass2{position:absolute;inset:0;display:grid;place-items:center;pointer-events:none}
+.pass2 .t{font-size:560px;font-weight:900;line-height:1;color:#3ddc97;text-shadow:0 0 90px rgba(61,220,151,.75),0 0 220px rgba(61,220,151,.4);letter-spacing:.04em;white-space:nowrap}
+.pass2 .s{position:absolute;left:0;right:0;top:890px;text-align:center;font-size:56px;font-weight:700;color:#c8f7e0}
+.shock{position:absolute;left:960px;top:600px;border:10px solid #3ddc97;border-radius:50%;transform:translate(-50%,-50%)}
+.endlogo{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:30px;background:radial-gradient(1100px 760px at 50% 45%,rgba(255,74,43,.2),transparent 62%),#0c0a09}
+.endlogo .m{width:210px;height:210px;border-radius:52px;background:linear-gradient(135deg,#ff4a2b,#ff7a4d);display:grid;place-items:center;font-size:130px;font-weight:800;color:#fff}
+.endlogo .n{font-size:136px;font-weight:800;letter-spacing:.07em;color:#fff}
+.endlogo .t{font-size:56px;color:#efd2c7;letter-spacing:.1em}
+/* the compare page is a light page in the app: its own look */
+.cmp{background:#f4f1ea!important;color:#17140f;font:14px/1.55 system-ui,-apple-system,"Hiragino Sans","Yu Gothic","Noto Sans JP",sans-serif}
+.cmp .ctop{display:flex;align-items:center;gap:20px;padding:12px 24px;border-bottom:1px solid #17140f}.cmp .wm{font:400 26px/1 Georgia,serif}.cmp .wm i{color:#d9381e;font-style:normal}
+.cmp button{font:inherit;color:#17140f;background:transparent;border:1px solid #17140f;padding:5px 14px}.cmp button.on{background:#17140f;color:#f4f1ea}
+.cmp h1{font:400 30px/1.2 Georgia,serif;margin:0 0 6px}
+.cmp input{font:inherit;background:#fff;border:1px solid #17140f;padding:5px 8px;color:#17140f}
+.cmp .lay{display:grid;grid-template-columns:230px 1fr;gap:16px}
+.cmp .lst{border:1px solid #17140f;background:#fff}.cmp .lst div{display:flex;justify-content:space-between;border-bottom:1px solid rgba(23,20,15,.18);padding:6px 10px}.cmp .lst div.cur{background:#17140f;color:#f4f1ea}
+.cmp .stg{border:1px solid #17140f;background:#fff;padding:10px}.cmp .pic{position:relative;line-height:0;margin:0 auto}.cmp .pic img{width:100%;display:block;border:1px solid rgba(23,20,15,.25)}
+.cmp .pic .box{position:absolute;border:3px solid #ff00c8}.cmp .pic .tag{position:absolute;left:6px;top:6px;line-height:1.3;background:#17140f;color:#f4f1ea;padding:1px 10px;font-size:14px}
+</style></head><body>
+<div id="stage0"></div>
+<script>
+const DATA=/*DATA*/null;
+const W=1920,H=1200,BEAT=0.5,DUR=49;
+const clamp=(x,a=0,b=1)=>Math.min(b,Math.max(a,x)),lerp=(a,b,p)=>a+(b-a)*p;
+const E={lin:p=>p,out3:p=>1-Math.pow(1-p,3),in3:p=>p*p*p,io3:p=>p<.5?4*p*p*p:1-Math.pow(-2*p+2,3)/2,out5:p=>1-Math.pow(1-p,5),
+ back:p=>{const c1=1.9,c3=c1+1;return 1+c3*Math.pow(p-1,3)+c1*Math.pow(p-1,2)},in2:p=>p*p};
+const seg=(t,a,b,e=E.out3)=>e(clamp((t-a)/(b-a)));
+const fmt=n=>Math.round(n).toLocaleString('en-US');
+const st0=document.getElementById('stage0');
+function el(tag,cls,parent,html,style){const e=document.createElement(tag);if(cls)e.className=cls;if(html!=null)e.innerHTML=html;if(style)e.style.cssText=style;(parent||st0).appendChild(e);return e}
+function kin(parent,text,cls,style,hl){const w=el('div','kin '+(cls||''),parent,'',style);const sp=[];[...text].forEach((ch,i)=>{sp.push(el('span',hl&&hl(i,ch)?'red':'',w,ch))});return sp}
+function kinUpd(sp,t,t0,per=.035,dur=.4,rise=70,ease=E.out5,fade=1){sp.forEach((s,i)=>{const p=seg(t,t0+i*per,t0+i*per+dur,ease);s.style.opacity=clamp(p*1.6)*fade;s.style.transform=`translateY(${(1-p)*rise}px) scale(${lerp(1.5,1,p)}) rotate(${(1-p)*-6}deg)`})}
+// ---- images: loaded on demand (a render waits for what it draws) ------------------------------------------------------------------------
+const cache=new Map();
+async function img(src){let e=cache.get(src);if(!e){const i=new Image();i.src=src;e={i,p:i.decode().catch(()=>{})};cache.set(src,e);if(cache.size>90){const k=cache.keys().next().value;cache.delete(k)}}await e.p;return e.i}
+function draw(g,im,refW,sx,sy,sw,sh,dw,dh){g.fillStyle='#000';g.fillRect(0,0,dw,dh);const f=im.naturalWidth/refW,k=dw/sw;const x0=Math.max(sx,0),y0=Math.max(sy,0),x1=Math.min(sx+sw,refW),y1=Math.min(sy+sh,im.naturalHeight/f);if(x1<=x0||y1<=y0)return;g.imageSmoothingEnabled=k<5;g.drawImage(im,x0*f,y0*f,(x1-x0)*f,(y1-y0)*f,(x0-sx)*k,(y0-sy)*k,(x1-x0)*k,(y1-y0)*k)}
+const SFX=[];const sfx=(t,kind,gain=1)=>SFX.push({t,kind,gain});
+// ---- the real data ----------------------------------------------------------------------------------------------------------------------------
+const N=DATA.frames,FPS=DATA.fps;
+const CATCH=code=>DATA.catches.find(c=>c.code===code);
+const items=DATA.report_flags.map(f=>{const fr=f.frames[0],rt=DATA.retake.find(r=>r.frame===fr)||{},c=DATA.catches.find(c=>c.code===f.code&&c.frame===fr);
+  return {code:f.code,frame:fr,conf:f.confidence,sev:f.severity,tc:rt.tc||'',label:rt.label||f.code,msg:rt.msg||'',bbox:f.bbox,c,dir:c?c.dir:null}}).sort((a,b)=>a.frame-b.frame);
+const FALSE=items.find(i=>i.code==='FRAME_DUP_DROP');   // the flag the reviewer dismisses in the keyboard segment (a decision shown as a demonstration of the 2 key)
+const NHIGH=items.filter(i=>i.sev==='high').length;
+const SECS=DATA.check_seconds;
+const stillOf=it=>it.c?`${it.c.dir}/cur.jpg`:`extra/f${it.frame}.jpg`;
+const pct=it=>Math.round(it.conf*100);
+// ---- the app window (the studio's own top bar, hud, views) --------------------------------------------------------------------------------
+function mkApp(parent,LW,LH,cls){const a=el('div','app '+(cls||''),parent,'',`width:${LW}px;height:${LH}px`);a.LW=LW;a.LH=LH;return a}
+function camApp(a,cx,cy,extra){const s=W/a.LW*extra;a.style.transform=`translate(${960-cx*s}px,${H/2-cy*s}px) scale(${s})`}
+function mkTop(a,dot){return el('div','top',a,`<div class="logo"><img src="passato-logo.svg" style="width:34px;height:34px;display:block"><b>Passato</b></div><div class="tabs"><div class="tab on"><span class="dot ${dot||'bad'}"></span>demon_slayer_trailer.mp4</div></div><div class="langs"><button class="on" style="background:var(--red);color:#fff;border-color:var(--red)">日本語</button><button>English</button><button>中文</button></div>`)}
+function mkHud(a){const h=el('div','hud',a,['検査済みフレーム','検出','重大','経過'].map((l,i)=>`<div class="stat glass"><small>${l}</small><b class="${i===1||i===2?'red':''}">0</b></div>`).join(''));return [...h.querySelectorAll('b')]}
+function setHud(b,fr,found,high,secs){b[0].textContent=fmt(fr);b[1].textContent=Math.round(found);b[2].textContent=Math.round(high);b[3].textContent=secs.toFixed(1)+'s'}
+function rowHtml(it,chip){return `<span class="sev ${it.sev}"></span><div class="txt"><b>${it.label}</b><small>${it.tc} · コマ ${it.frame} · ${pct(it)}%</small></div>${chip||''}<span class="kind">動画</span>`}
+function mkTl(parent,style){const tl=el('div','tl glass',parent,'<div class="ph"></div>',style);const mks=items.map(it=>el('div','mk '+it.sev,tl,'',`left:${it.frame/(N-1)*100}%`));return {tl,mks,ph:tl.querySelector('.ph')}}
+// ================================================================== scene 1: the scan (the studio's scan view), 0-4 s
+const S1=el('div','scene');const A1=mkApp(S1,1280,800);mkTop(A1,'run');const hud1=mkHud(A1);
+const bar1=el('div','bar',A1,'<i></i>','');const fill1=bar1.querySelector('i');fill1.style.transition='none';
+const v1=el('main','view scan',A1,'');const main1=el('div','main',v1);const strip=el('div','strip glass',main1);const reel=el('div','reel',strip);
+const COLS=6,ROWS=5,TILES=COLS*ROWS,STRIDE=Math.ceil(N/TILES),TS=DATA.thumb_step;
+const tiles=[];for(let i=0;i<TILES;i++){const f=i*STRIDE;const d=el('div','th',reel,'<img alt=""><span></span>');const im=d.querySelector('img');im.src=`thumbs/${String(Math.floor(f/TS)).padStart(4,'0')}.jpg`;im.style.opacity=0;im.style.transition='none';const tc=(DATA.retake.length&&0)||'';d.querySelector('span').textContent=`${String(Math.floor(f/FPS/60)).padStart(2,'0')}:${String(Math.floor(f/FPS)%60).padStart(2,'0')}:${String(Math.floor(f%FPS)).padStart(2,'0')}`;tiles.push({d,im,f})}
+const heatBox=el('div','heat glass',main1,'<div class="cap">問題の集中</div><canvas id="heat1" width="1600" height="54"></canvas>');const heatC=heatBox.querySelector('canvas');
+const feedBox=el('aside','feed glass',v1,'<h2><span>見つかった問題</span><span class="fn">0</span></h2><div class="list"></div>');const feedList=feedBox.querySelector('.list'),feedN=feedBox.querySelector('.fn');
+const feedRows=items.map(it=>{const d=el('div','row in',feedList,rowHtml(it,''));d.style.display='none';return d});
+const FEED_T=items.map(it=>0);
+const K1=1.4,E1=Math.exp(K1*4)-1;const P1=u=>u>=4?N:N*(Math.exp(K1*Math.max(0,u))-1)/E1;const U_OF=p=>Math.log(1+p*E1/N)/K1;
+const U_HIT=items.map(it=>U_OF(it.frame));
+// the ticks speed up with the counter; the first two problems arrive with hits
+let lastK=-1;for(let u=0;u<4;u+=1/240){const k=Math.floor(P1(u)/14);if(k!==lastK){lastK=k;sfx(u,'count',.42+.25*u/4)}}
+sfx(0,'riser',.35);U_HIT.forEach((u,i)=>{if(i<2)sfx(u,'hit',.95);else sfx(u,'tick',.6)});sfx(3.9,'whoosh',.5);
+function r1(t){const u=t,p=P1(u),g=heatC.getContext('2d');
+  const found=items.filter(it=>it.frame<=p).length;setHud(hud1,p,found,items.filter(it=>it.frame<=p&&it.sev==='high').length,SECS*clamp(p/N));fill1.style.width=(p/N*100)+'%';
+  tiles.forEach((x,i)=>{const done=p>=(i+1)*STRIDE;x.im.style.opacity=done||p>x.f?1:0;x.d.classList.toggle('scanning',p>=x.f&&p<x.f+STRIDE&&u<4);x.d.classList.toggle('hot',items.some(it=>it.frame>=x.f&&it.frame<x.f+STRIDE&&it.frame<=p))});
+  g.clearRect(0,0,1600,54);g.fillStyle='rgba(255,255,255,.07)';g.fillRect(0,34,1600*Math.min(1,p/N),14);
+  DATA.heat.forEach((v,n)=>{if(v>0&&n<=p){const x=n/N*1600,a=Math.min(1,.45+v*.2),gr=g.createLinearGradient(0,0,0,54);gr.addColorStop(0,`rgba(255,74,43,${a})`);gr.addColorStop(1,'rgba(255,74,43,0)');g.fillStyle=gr;g.fillRect(x-4,6,8,42)}});
+  const sx=1600*Math.min(1,p/N);g.fillStyle='#fff';g.shadowColor='#ff4a2b';g.shadowBlur=18;g.fillRect(sx-1,2,2,50);g.shadowBlur=0;
+  let shown=0;feedRows.forEach((r,i)=>{const on=items[i].frame<=p;r.style.display=on?'flex':'none';if(on){shown++;r.style.order=-i;const age=u-U_HIT[i];r.style.background=age<.5?`rgba(255,74,43,${.5*(1-age/.5)+.055})`:'';r.style.transform=age<.5?`scale(${1+.03*(1-age/.5)})`:'none'}});feedN.textContent=shown;
+  let shk=0;U_HIT.slice(0,2).forEach(h=>{const d=u-h;if(d>=0&&d<.3)shk+=Math.exp(-d*14)});
+  const z=lerp(1.0,1.04,clamp(u/4));camApp(A1,640+Math.sin(u*90)*6*shk,400+Math.cos(u*70)*5*shk,z);
+}
+// ================================================================== scene 2: three catches in the anime, 4-20 s
+const SLOTS=[{t0:4,L:5.5},{t0:9.5,L:5.5},{t0:15,L:5.0}].map((s,i)=>({...s,code:DATA.slots[i].code,frame:DATA.slots[i].frame}));
+const SENT={COLOR_POP:'画面の一部の色が、1コマだけ変わっています',ELEMENT_DROP:'前後のコマにあった素材が、このコマだけ消えています',JITTER:'画面の一部が、このコマだけ位置ずれしています'};
+const NAME={COLOR_POP:'色パカ',ELEMENT_DROP:'素材抜け',JITTER:'ガタつき'};
+const S2=el('div','scene');
+const A2=mkApp(S2,1280,800);mkTop(A2,'bad');
+const stg2=el('div','stage',A2,'<canvas width="1920" height="1080"></canvas>','position:absolute;left:24px;top:104px;width:850px');const cv2=stg2.querySelector('canvas'),g2=cv2.getContext('2d');
+const tl2=mkTl(A2,'position:absolute;left:24px;top:592px;width:850px');
+const card2=el('div','card glass',A2,'<div style="grid-column:1/-1"><h3>問題を選んでください</h3><div class="meta"></div><div class="what"></div><div class="sw"></div></div>','position:absolute;left:890px;top:104px;width:366px;display:block;height:558px');
+const c2h=card2.querySelector('h3'),c2m=card2.querySelector('.meta'),c2w=card2.querySelector('.what'),c2s=card2.querySelector('.sw');
+const btn2=el('div','btns',card2,'<button class="yes">正しい</button><button class="no">誤検出</button>','position:absolute;left:14px;right:14px;bottom:14px;flex-direction:row;gap:10px');
+const hint2=el('div','abs',A2,'<span class="chip" style="font-size:15px;padding:3px 10px">● 再生中</span>','left:30px;top:110px;opacity:0');
+const OV2=el('div','ov',S2);const shT=el('div','shade-t',OV2,'','opacity:0');const shB=el('div','shade-b',OV2,'','opacity:0');const vg2=el('div','vig',OV2,'','opacity:0');
+const slots2=SLOTS.map((s,i)=>{const c=CATCH(s.code)&&DATA.catches.find(x=>x.code===s.code&&x.frame===s.frame);const p=DATA.play[c.dir];const flip=false;
+  const ctn=el('div','abs',OV2,'','left:0;top:60px;width:1920px;height:1080px;display:none');
+  const nm=kin(ctn,NAME[c.code],'', 'position:absolute;left:80px;top:34px;font-size:190px;line-height:1.05');
+  const sn=el('div','sentence',ctn,SENT[c.code],'position:absolute;left:84px;top:252px;font-size:44px;white-space:nowrap');
+  const tcc=el('div','chip',ctn,`● ${c.tc} · ${c.frame}コマ`,'position:absolute;left:84px;top:326px');
+  const cnt=el('div','chip',ctn,`検出 ${i+1} / 3`,'position:absolute;right:80px;top:48px;font-size:34px');
+  const wg=el('div','abs',ctn,'','left:0;top:0;width:1920px;height:1080px');
+  let widget={};
+  if(c.code==='COLOR_POP'){const pn=el('div','panel',wg,'','left:80px;top:760px;width:880px;height:250px');
+    el('div','swatch',pn,'',`position:absolute;left:56px;top:34px;background:rgb(${c.expected})`);el('div','swatch',pn,'',`position:absolute;left:344px;top:34px;background:rgb(${c.found})`);
+    el('div','cap',pn,'期待色','position:absolute;left:56px;top:200px;width:150px;text-align:center');el('div','cap',pn,'実際の色','position:absolute;left:344px;top:200px;width:150px;text-align:center');
+    el('div','bigtxt',pn,'→','position:absolute;left:232px;top:56px;font-size:96px;color:#ff7a4d');
+    widget.de=el('div','bigtxt',pn,'ΔE 0','position:absolute;left:520px;top:48px;font-size:84px;color:#ff4a2b;width:340px;text-align:center;white-space:nowrap');el('div','cap',pn,'色の違い（CIEDE2000）','position:absolute;left:520px;top:160px;width:340px;text-align:center;font-size:22px');widget.pn=pn}
+  if(c.code==='ELEMENT_DROP'){const pn=el('div','panel',wg,'','left:80px;top:800px;width:880px;height:200px');
+    el('div','bigtxt',pn,'白い輪郭＝前のコマにあった形','position:absolute;left:0;right:0;top:34px;text-align:center;font-size:52px');el('div','cap',pn,'このコマには、それが ありません','position:absolute;left:0;right:0;top:124px;text-align:center;font-size:40px;color:#ff7a4d');widget.pn=pn}
+  if(c.code==='JITTER'){const pn=el('div','panel',wg,'','left:80px;top:760px;width:880px;height:250px');
+    widget.t=el('div','bigtxt',pn,'ズレ 0 px','position:absolute;left:0;right:0;top:14px;text-align:center;font-size:140px;color:#ffb02e');el('div','cap',pn,'矢印＝動いた向きと量　（水色＝前のコマの位置）','position:absolute;left:0;right:0;top:190px;text-align:center;font-size:30px');widget.pn=pn}
+  const ba=el('div','panel',ctn,'','left:1000px;top:748px;width:840px;height:282px');
+  el('div','th2',ba,`<img src="${c.dir}/prev_crop.jpg">`,'left:20px;top:22px;width:380px;height:214px');el('div','th2',ba,`<img src="${c.dir}/cur_crop.jpg">`,'left:440px;top:22px;width:380px;height:214px;border-color:#ff4a2b');
+  el('div','cap',ba,'前のコマ','position:absolute;left:20px;top:240px;width:380px;text-align:center;font-size:24px');el('div','cap',ba,'このコマ','position:absolute;left:440px;top:240px;width:380px;text-align:center;font-size:24px;color:#ff7a4d');
+  el('div','bigtxt',ba,'→','position:absolute;left:392px;top:94px;font-size:56px;color:#ff7a4d;width:56px;text-align:center');
+  const note=el('div','abs',ctn,'検証用に挿入したミスを検出（社内テスト映像）','left:84px;top:1030px;font-size:22px;color:#cdbfb7;font-weight:600');
+  const b=c.bbox,Z=clamp(560/Math.max(b[3],b[2]*.62),1.35,2.3),bcx=b[0]+b[2]/2,bcy=b[1]+b[3]/2;
+  return {s,c,p,ctn,nm,sn,tcc,cnt,wg,widget,ba,note,b,Z,bcx,bcy,tf:s.L-2.5}});
+slots2.forEach((o,i)=>{const t0=o.s.t0,tf=o.tf;sfx(t0-.03,'whoosh',.7);sfx(t0+tf,'hit',1.0);sfx(t0+tf+.04,'whoosh',.55);sfx(t0+tf+.34,'pop',.8);sfx(t0+tf+.7,'tick',.7);sfx(t0+tf+1.45,'whoosh',.6)});
+const camStage=(k)=>camApp(A2,lerp(640,449,k),lerp(400,343.25,k),lerp(1,1.5059,k));
+async function r2slot(o,v){const c=o.c,tf=o.tf,L=o.s.L;
+  const frz=v>=tf,back=tf+1.8;                    // freeze at tf, hold, snap back at tf+1.8
+  const kz=frz&&v<back?E.back(clamp((v-tf)/.26)):(v>=back?1-E.out5(clamp((v-back)/.22)):0);   // 0 = the app, 1 = the player fills the screen
+  const kc=clamp(kz,0,1.15);camStage(clamp(kz,0,1.12));
+  // which frame of the footage
+  let idx;if(v<tf)idx=Math.max(0,72-Math.round((tf-v)*24));else if(v<back)idx=72;else idx=Math.min(o.p.count-1,72+1+Math.floor((v-back-.05)*24));
+  const hold=v>=tf&&v<back+.22;
+  const zk=hold?E.out5(clamp((v-tf-.02)/.3)):(v>=back+.22?0:0);                        // the zoom into the mistake (inside the player)
+  const zz=v>=back?(1-E.out5(clamp((v-back)/.22))):zk;
+  const Z=lerp(1,o.Z,zz),k=W/Z;
+  const hi=hold||idx===72;const src=hi?`${c.dir}/cur.jpg`:`play/${c.dir}/${String(idx).padStart(3,'0')}.jpg`;
+  const im=await img(src);
+  const tx=lerp(960,1180,zz),ty=lerp(540,520,zz);let sx=lerp(0,o.bcx-tx/Z,zz),sy=lerp(0,o.bcy-ty/Z,zz);
+  draw(g2,im,1920,sx,sy,1920/Z,1080/Z,1920,1080);
+  const S=Z; const X=x=>(x-sx)*S,Y=y=>(y-sy)*S;
+  // the mistake: a big outline, and what it is
+  const tb=v-tf;
+  if(hold||v>=back){const kb=hold?E.out5(clamp((tb-.12)/.2)):1-E.out5(clamp((v-back)/.18));g2.save();g2.globalAlpha=clamp(kb);const bx=X(o.b[0]),by=Y(o.b[1]),bw=o.b[2]*S,bh=o.b[3]*S;const gr=lerp(1.5,1,clamp(kb));
+    if(c.code==='JITTER'&&hold){const pv=await img(`${c.dir}/prev.jpg`);g2.save();g2.beginPath();g2.rect(bx,by,bw,bh);g2.clip();g2.filter='hue-rotate(160deg) saturate(1.6)';g2.globalAlpha=.9*clamp((tb-.3)/.2)*clamp(kb);g2.globalCompositeOperation='screen';g2.drawImage(pv,sx,sy,1920/Z,1080/Z,0,0,1920,1080);g2.restore()}
+    if(c.code==='ELEMENT_DROP'&&hold){const gh=await img(c.ghost);const ps=.5+.5*Math.sin(tb*14);g2.save();g2.globalAlpha=clamp((tb-.3)/.25)*(.6+.4*ps);g2.shadowColor='#fff';g2.shadowBlur=14;g2.drawImage(gh,bx,by,bw,bh);g2.restore()}
+    g2.strokeStyle='#ff4a2b';g2.lineWidth=8;g2.shadowColor='#ff4a2b';g2.shadowBlur=44;g2.strokeRect(bx-(gr-1)*bw/2,by-(gr-1)*bh/2,bw*gr,bh*gr);g2.shadowBlur=0;
+    if(c.code==='JITTER'&&hold){const kk=E.out5(clamp((tb-.55)/.4)),m=Math.hypot(c.shift[0],c.shift[1]),ang=Math.atan2(c.shift[1],c.shift[0]),len=m*S*kk*1.0,cx0=bx+bw/2,cy0=by+bh/2;g2.strokeStyle='#ffb02e';g2.fillStyle='#ffb02e';g2.lineWidth=12;g2.shadowColor='#ffb02e';g2.shadowBlur=20;g2.beginPath();g2.moveTo(cx0,cy0);g2.lineTo(cx0+Math.cos(ang)*len,cy0+Math.sin(ang)*len);g2.stroke();const ex=cx0+Math.cos(ang)*len,ey=cy0+Math.sin(ang)*len;g2.beginPath();g2.moveTo(ex+Math.cos(ang)*40,ey+Math.sin(ang)*40);g2.lineTo(ex+Math.cos(ang+2.5)*34,ey+Math.sin(ang+2.5)*34);g2.lineTo(ex+Math.cos(ang-2.5)*34,ey+Math.sin(ang-2.5)*34);g2.fill();g2.shadowBlur=0}
+    g2.restore()}
+  // the app around the player: the real card fills in when the player pauses on the problem
+  const shown=v>=tf+.08&&v<back+.22;c2h.textContent=shown?c.label:'問題を選んでください';c2m.textContent=shown?`タイムコード ${c.tc} · コマ ${c.frame} · 確信度 ${Math.round(c.confidence*100)}%`:'';c2w.textContent=shown?c.what:'';
+  c2s.innerHTML=shown&&c.code==='COLOR_POP'?`<span><i style="background:rgb(${c.expected})"></i>期待</span><span><i style="background:rgb(${c.found})"></i>実際</span>`:'';
+  tl2.mks.forEach((m,j)=>m.classList.toggle('sel',items[j].frame===c.frame&&shown));tl2.ph.style.left=(Math.min(N-1,Math.max(0,o.p.first+idx))/(N-1)*100)+'%';
+  // the overlay: big label, one plain sentence, the numbers, before and after
+  const showOv=hold||v>=back&&v<back+.22;const out=v>=back?1-seg(v,back,back+.18):1;
+  o.ctn.style.display=showOv?'block':'none';
+  kinUpd(o.nm,tb,.2,.07,.38,110,E.out5,out);const ps=seg(tb,.5,.78,E.out3);o.sn.style.opacity=ps*out;o.sn.style.transform=`translateX(${(1-ps)*-60}px)`;o.tcc.style.opacity=seg(tb,.65,.9)*out;o.cnt.style.opacity=seg(tb,.1,.3)*out;o.note.style.opacity=seg(tb,.9,1.1)*out;
+  const kw=seg(tb,.62,1.15,E.out5);o.widget.pn.style.opacity=kw*out;o.widget.pn.style.transform=`translateY(${(1-kw)*80}px)`;if(o.widget.de)o.widget.de.textContent='ΔE '+(c.delta_e*seg(tb,.75,1.5,E.out3)).toFixed(1);if(o.widget.t)o.widget.t.textContent='ズレ '+(c.shift_px*seg(tb,.75,1.4,E.out3)).toFixed(0)+' px';
+  const kb2=seg(tb,.8,1.3,E.out5);o.ba.style.opacity=kb2*out;o.ba.style.transform=`translateY(${(1-kb2)*90}px)`;
+  shT.style.opacity=showOv?seg(tb,0,.25)*out:0;shB.style.opacity=showOv?seg(tb,.2,.5)*out:0;vg2.style.opacity=showOv?out:0;
+}
+async function r3(t){let used=false;for(let i=0;i<slots2.length;i++){const o=slots2[i],v=t-o.s.t0;if(v>=0&&v<o.s.L){used=true;slots2.forEach(q=>{if(q!==o)q.ctn.style.display='none'});await r2slot(o,v)}}}
+// ================================================================== the work view of the studio (list, player, retake list), used three times
+function mkWork(parent,dot){const LW=1440,LH=900;const a=mkApp(parent,LW,LH);mkTop(a,dot||'bad');const hud=mkHud(a);const bar=el('div','bar',a,'<i></i>','');const fill=bar.querySelector('i');fill.style.transition='none';
+  const view=el('main','view',a,'');const work=el('div','work',view);
+  const lc=el('aside','col glass',work,'<h2>問題リスト</h2><div class="rows"></div>');const rowsBox=lc.querySelector('.rows');
+  const rows=items.map(it=>{const d=el('div','row in',rowsBox,'');d.html=rowHtml;return d});
+  const ctr=el('section','center',work,'');const stg=el('div','stage',ctr,'<canvas width="1280" height="720"></canvas>');const cv=stg.querySelector('canvas');
+  const tl=mkTl(ctr,'');
+  const card=el('div','card glass',ctr,'<div style="grid-column:1/-1"><h3></h3><div class="meta"></div><div class="what"></div></div>','display:block');
+  const rc=el('aside','col glass rt',work,'<h2>リテイク表 (0)</h2><div class="list"></div><button class="primary" style="margin-top:8px">リテイク表を出力</button>');
+  return {a,hud,fill,rows,rowsBox,stg,cv,g:cv.getContext('2d'),tl,card,ch:card.querySelector('h3'),cm:card.querySelector('.meta'),cw:card.querySelector('.what'),rh:rc.querySelector('h2'),rl:rc.querySelector('.list')}}
+function setRow(w,i,chip,cls){const r=w.rows[i],it=items[i];r.innerHTML=rowHtml(it,chip||'');r.className='row in'+(cls?' '+cls:'')}
+async function stageShow(w,it,zoom,tfrac){const im=await img(stillOf(it));const g=w.g,Z=zoom?clamp(520/Math.max(it.bbox?it.bbox[3]:1,it.bbox?it.bbox[2]*.62:1),1.3,2.2):1;
+  if(it.bbox&&zoom){const b=it.bbox,cx=b[0]+b[2]/2,cy=b[1]+b[3]/2;const Zk=lerp(1,Z,tfrac===undefined?1:tfrac);const sx=lerp(0,cx-960/Zk,tfrac===undefined?1:tfrac)*1,sy=lerp(0,cy-540/Zk,tfrac===undefined?1:tfrac);draw(g,im,1920,sx,sy,1920/Zk,1080/Zk,1280,720);const k=1280/(1920/Zk);g.strokeStyle='#ff4a2b';g.lineWidth=5;g.shadowColor='#ff4a2b';g.shadowBlur=24;g.strokeRect((b[0]-sx)*k,(b[1]-sy)*k,b[2]*k,b[3]*k);g.shadowBlur=0}
+  else draw(g,im,1920,0,0,1920,1080,1280,720)}
+// ---- scene A: 20-23, every frame checked automatically: the list fills, the timeline fills, the numbers run
+const S3=el('div','scene');const WA=mkWork(S3,'run');const OV3=el('div','ov',S3);const sb3=el('div','shade-b',OV3);
+const k3=kin(OV3,'全フレームを自動チェック','', 'position:absolute;left:80px;top:842px;font-size:124px');
+const c3a=el('div','chip',OV3,`${fmt(N)} フレーム`,'position:absolute;left:84px;top:978px;font-size:44px;padding:8px 26px');const c3b=el('div','chip',OV3,`${SECS.toFixed(1)} 秒`,'position:absolute;left:470px;top:978px;font-size:44px;padding:8px 26px;color:#ff7a4d');
+sfx(20-.03,'whoosh',.8);items.forEach((it,i)=>sfx(20.35+i*.15,'tick',.55));sfx(21.9,'pop',.6);
+async function rA(t){const u=t-20;camApp(WA.a,720,450,lerp(1.0,1.04,clamp(u/3)));const kc=seg(u,.05,.8,E.io3);
+  setHud(WA.hud,N*kc,items.length*seg(u,.3,1.5),NHIGH*seg(u,.3,1.5),SECS*kc);WA.fill.style.width=(kc*100)+'%';
+  items.forEach((it,i)=>{const t0=.35+i*.15,k=seg(u,t0,t0+.3,E.out5);const r=WA.rows[i];setRow(WA,i,'');r.style.opacity=k;r.style.transform=`translateX(${(1-k)*-40}px)`;r.style.background=u>t0&&u<t0+.4?`rgba(255,74,43,${.45*(1-(u-t0)/.4)+.055})`:''});
+  WA.tl.mks.forEach((m,i)=>{const k=seg(u,.35+i*.15,.65+i*.15,E.out5);m.style.opacity=k;m.style.transform=`scaleY(${lerp(3,1,k)})`});WA.tl.ph.style.left=(clamp((u-.05)/.75,0,1)*100)+'%';
+  const it0=items[Math.min(items.length-1,Math.floor(u*3.2))];await stageShow(WA,it0,false);WA.ch.textContent='';WA.rh.textContent='リテイク表 (0)';
+  kinUpd(k3,u,.1,.035,.4,90,E.out5,1-seg(u,2.9,3));sb3.style.opacity=seg(u,0,.3)*(1-seg(u,2.9,3));c3a.style.opacity=seg(u,.7,.95)*(1-seg(u,2.9,3));c3b.style.opacity=seg(u,.9,1.15)*(1-seg(u,2.9,3))}
+// ================================================================== scene B: 23-25.5, an extreme zoom on a speck a few pixels wide (a cel)
+const SP=DATA.speck;const S4=el('div','scene');const A4=mkApp(S4,1280,800);mkTop(A4,'bad');
+const stg4=el('div','stage',A4,'<canvas width="1920" height="1080"></canvas>','position:absolute;left:24px;top:104px;width:850px');const cv4=stg4.querySelector('canvas'),g4=cv4.getContext('2d');
+const card4=el('div','card glass',A4,'<div style="grid-column:1/-1"><h3>ゴミ</h3><div class="meta">セル A 0001 · 確信度 '+Math.round(SP.confidence*100)+'%</div><div class="what">線画に細かなゴミ（点）があります</div></div>','position:absolute;left:890px;top:104px;width:366px;display:block;height:380px');
+const OV4=el('div','ov',S4);const sh4=el('div','shade-b',OV4);const k4=kin(OV4,'どんなに小さなミスも','', 'position:absolute;left:80px;top:842px;font-size:124px');
+const sp4=el('div','chip',OV4,`${SP.w_px} × ${SP.h_px} px`,'position:absolute;right:120px;top:70px;font-size:80px;padding:12px 36px;color:#ff7a4d;border-color:#ff4a2b');
+const sp4b=el('div','chip',OV4,'セル全体 '+SP.image[0]+' × '+SP.image[1]+' px','position:absolute;right:120px;top:190px;font-size:34px');
+sfx(23-.03,'whoosh',.7);sfx(23.3,'riser',.8);sfx(24.25,'hit',1);sfx(24.3,'zap',.6);
+async function rB(t){const u=t-23,im=await img('speck/cel.png');const bx=SP.bbox[0]+SP.bbox[2]/2,by=SP.bbox[1]+SP.bbox[3]/2;const kz=E.io3(seg(u,.25,1.45,E.lin));
+  const Z=Math.exp(lerp(Math.log(1080/SP.image[1]*.95),Math.log(58),kz));const cx=lerp(SP.image[0]/2,bx,E.out3(clamp(kz*1.2))),cy=lerp(SP.image[1]/2,by,E.out3(clamp(kz*1.2)));const sx=cx-960/Z,sy=cy-540/Z;
+  draw(g4,im,SP.image[0],sx,sy,1920/Z,1080/Z,1920,1080);const X=x=>(x-sx)*Z,Y=y=>(y-sy)*Z;
+  const kb=seg(u,1.0,1.4,E.out5);g4.save();g4.globalAlpha=kb;const w=SP.bbox[2]*Z,h=SP.bbox[3]*Z,gr=lerp(2.4,1.12,kb);g4.strokeStyle='#ff4a2b';g4.lineWidth=7;g4.shadowColor='#ff4a2b';g4.shadowBlur=36;g4.strokeRect(X(SP.bbox[0])-(gr-1)*w/2-6,Y(SP.bbox[1])-(gr-1)*h/2-6,w*gr+12,h*gr+12);g4.restore();
+  camApp(A4,lerp(640,449,E.out5(seg(u,0,.25))),lerp(400,343.25,E.out5(seg(u,0,.25))),lerp(1,1.5059,E.out5(seg(u,0,.25))));
+  kinUpd(k4,u,.1,.035,.4,90,E.out5,1-seg(u,2.35,2.5));sh4.style.opacity=seg(u,0,.3)*(1-seg(u,2.35,2.5));sp4.style.opacity=seg(u,1.35,1.55)*(1-seg(u,2.35,2.5));sp4b.style.opacity=seg(u,1.5,1.7)*(1-seg(u,2.35,2.5));sp4.style.transform=`scale(${lerp(1.5,1,seg(u,1.35,1.6,E.back))})`}
+// ================================================================== scene C: 25.5-28, the kinds of mistakes it finds (the real count from the code)
+const S5=el('div','scene');const bg5=el('div','abs',S5,'','inset:0;background:radial-gradient(1200px 800px at 50% 45%,rgba(255,74,43,.22),transparent 65%),#0c0a09');
+const LAB=DATA.checks.labels;const chips5=LAB.map((l,i)=>{const col=i%5,row=Math.floor(i/5);const x=170+col*340,y=390+row*118;const c=el('div','tchip'+(l.video?' v':''),S5,l.ja,`left:${x}px;top:${y}px;width:300px;text-align:center`);const a=Math.atan2(y-600,x-960)+((i*37)%11)/5;return {c,x,y,ax:Math.cos(a)*1700,ay:Math.sin(a)*1100,t0:.1+i*.05}});
+const big5=el('div','bigtxt',S5,'0','position:absolute;left:0;width:760px;top:100px;font-size:250px;text-align:right;color:#ff4a2b;line-height:1.1');
+const k5=kin(S5,'種類のミスを検出','', 'position:absolute;left:790px;top:160px;font-size:130px');
+const sub5=el('div','chip',S5,`セル ${DATA.checks.cel} 種 ＋ 映像 ${DATA.checks.video} 種（赤枠）`,'position:absolute;left:800px;top:262px;font-size:34px');
+sfx(25.5-.03,'whoosh',.7);chips5.forEach((x,i)=>sfx(25.5+x.t0+.3,'count',.55+.3*i/25));sfx(25.5+.1+24*.05+.45,'hit',.9);
+function rC(t){const u=t-25.5;let n=0;chips5.forEach(x=>{const k=seg(u,x.t0,x.t0+.42,E.out5);if(k>=.98)n++;x.c.style.opacity=clamp(k*2);x.c.style.transform=`translate(${(1-k)*x.ax}px,${(1-k)*x.ay}px) scale(${lerp(.4,1,k)}) rotate(${(1-k)*40}deg)`});
+  big5.textContent=n;kinUpd(k5,u,.15,.04,.4,80);const land=u>1.75;big5.style.transform=`scale(${1+(land?.12*Math.exp(-(u-1.75)*9):0)})`;sub5.style.opacity=seg(u,1.5,1.8)}
+// ================================================================== scene D: 28-31.5, review with the keyboard only
+const S6=el('div','scene');const WD=mkWork(S6,'bad');const OV6=el('div','ov',S6);const sb6=el('div','shade-b',OV6);
+const k6=kin(OV6,'キーボードだけでサクサク確認','', 'position:absolute;left:80px;top:842px;font-size:110px');
+const keys=[['J','次へ'],['K','前へ'],['1','正しい'],['2','誤検出']].map((kv,i)=>{const w=el('div','abs',OV6,`<div class="keycap">${kv[0]}</div><div class="keylab">${kv[1]}</div>`,`right:${80+(3-i)*150}px;top:60px;width:130px`);return {w,cap:w.querySelector('.keycap')}});
+const MARK_T0=28.4,MARK_DT=.6;const FALSE_I=items.indexOf(FALSE);
+items.forEach((it,i)=>{const t0=MARK_T0+i*MARK_DT;sfx(t0,'key',.8);sfx(t0+.15,'key',.9)});sfx(28-.03,'whoosh',.7);
+async function rD(t){const u=t-28;camApp(WD.a,720,450,lerp(1.0,1.04,clamp(u/5.5)));setHud(WD.hud,N,items.length,NHIGH,SECS);WD.fill.style.width='100%';
+  let cur=-1,nmark=0,pressedKey=-1,pk=0;
+  items.forEach((it,i)=>{const t0=MARK_T0-28+i*MARK_DT;if(u>=t0)cur=i;if(u>=t0+.3)nmark=i+1;if(u>=t0&&u<t0+.18){pressedKey=0;pk=1}else if(u>=t0+.3&&u<t0+.48){pressedKey=i===FALSE_I?3:2;pk=1}});
+  const retake=[];items.forEach((it,i)=>{const done=i<nmark;const isF=i===FALSE_I;setRow(WD,i,done?(isF?'<span class="st no">誤検出</span>':'<span class="st ok">✓ 正しい</span>'):'',i===cur?'sel':'');if(done&&!isF)retake.push(it)});
+  WD.rl.innerHTML=retake.map((it,n)=>`<div class="rtrow"><span class="n">${n+1}</span><div><b>${it.label}</b><small>${it.tc} · コマ ${it.frame}</small></div></div>`).join('');WD.rh.textContent=`リテイク表 (${retake.length})`;
+  WD.tl.mks.forEach((m,i)=>m.classList.toggle('sel',i===cur));
+  if(cur>=0){const it=items[cur];const kf=clamp((u-(MARK_T0-28+cur*MARK_DT))/.3);await stageShow(WD,it,!!it.bbox,E.out3(kf));WD.ch.textContent=it.label;WD.cm.textContent=`タイムコード ${it.tc} · コマ ${it.frame} · 確信度 ${pct(it)}%`;WD.cw.textContent=it.msg;WD.tl.ph.style.left=(it.frame/(N-1)*100)+'%'}
+  else await stageShow(WD,items[0],false);
+  keys.forEach((k,i)=>{const on=pressedKey===i;k.cap.classList.toggle('dn',on);k.w.style.opacity=seg(u,0,.25)});
+  kinUpd(k6,u,.05,.03,.4,80,E.out5,1-seg(u,3.35,3.5));sb6.style.opacity=seg(u,0,.3)*(1-seg(u,3.35,3.5))}
+// ================================================================== scene E: 31.5-35, the retake list builds itself, row by row (the app's own sheet)
+const S7=el('div','scene');const A7=mkApp(S7,1440,900);mkTop(A7,'bad');
+const dim7=el('div','abs',A7,'','inset:0;background:rgba(0,0,0,.6)');
+const RT=items.filter(i=>i!==FALSE);
+const sheet=el('div','sheet',A7,`<h1>リテイク表</h1><div class="sub">demon_slayer_trailer.mp4 · ${RT.length}件 · 全フレーム ${fmt(N)}</div><div class="body"><table><thead><tr><th style="width:44px">No.</th><th style="width:120px">タイムコード</th><th style="width:70px">コマ</th><th style="width:140px">種類</th><th>内容</th><th style="width:150px">画像</th></tr></thead><tbody></tbody></table></div><div class="bar2"><span>${RT.length}件</span><button class="ghost">PDFを保存</button><button class="ghost">Excelを保存</button><button class="primary">閉じる</button></div>`,'position:absolute;left:90px;top:150px;width:1260px;height:720px');
+const tb7=sheet.querySelector('tbody');
+const trs=RT.map((it,i)=>{const tr=el('tr','',tb7,`<td>${i+1}</td><td style="font-family:ui-monospace,monospace">${it.tc}</td><td>${it.frame}</td><td><b>${it.label}</b></td><td>${it.msg}</td><td>${it.c&&it.c.bbox?`<img src="${it.c.dir}/cur_crop.jpg" style="height:46px;width:auto;display:block">`:`<img src="${it.c?it.c.dir+'/cur.jpg':''}" style="height:46px;width:auto;display:block">`}</td>`);return tr});
+const OV7=el('div','ov',S7);const sb7=el('div','shade-t',OV7);const k7=kin(OV7,'リテイク表を自動作成','', 'position:absolute;left:80px;top:28px;font-size:124px');
+sfx(31.5-.03,'whoosh',.7);RT.forEach((it,i)=>sfx(31.75+i*.3,'pop',.6));sfx(34.3,'click',.8);
+function rE(t){const u=t-33.5;camApp(A7,720,450,lerp(1.0,1.03,clamp(u/5)));
+  trs.forEach((tr,i)=>{const t0=.3+i*.6,k=seg(u,t0,t0+.4,E.out5);tr.style.opacity=k;tr.style.transform=`translateX(${(1-k)*300}px)`;tr.style.background=u>t0&&u<t0+.5?`rgba(255,74,43,${.3*(1-(u-t0)/.5)})`:''});
+  kinUpd(k7,u,.05,.035,.4,80,E.out5,1-seg(u,3.35,3.5));sb7.style.opacity=seg(u,0,.3)*(1-seg(u,3.35,3.5))}
+// ================================================================== scene F: 35-38.5, the version compare page in blink mode on a fixed shot
+const S8=el('div','scene');const A8=mkApp(S8,1280,800,'cmp');
+el('div','ctop',A8,'<span class="wm">Passato<i>.</i></span><span style="flex:1"></span><span><button>日本語</button> <button>EN</button> <button>中文</button></span>');
+const m8=el('div','abs',A8,'','left:24px;top:62px;right:24px');
+m8.innerHTML='<h1>バージョン比較</h1><div style="display:flex;gap:10px;margin:10px 0"><input style="flex:1" value="planted.mp4"><input style="flex:1" value="fixed.mp4"><button>比べる</button></div>';
+const lay8=el('div','lay',m8,'');const lst8=el('div','lst',lay8,'');
+const CF=DATA.catches.filter(c=>c.bbox);const FB=DATA.catches.find(c=>c.code===DATA.slots[1].code&&c.frame===DATA.slots[1].frame);
+lst8.innerHTML='<div style="font-weight:700;background:#eee"><span>違いのあるコマ</span></div>'+DATA.catches.map(c=>`<div class="${c.frame===FB.frame?'cur':''}"><span>コマ ${c.frame}</span><small>${c.label}</small></div>`).join('');
+const rt8=el('div','',lay8,'<div style="display:flex;gap:8px;align-items:center;margin-bottom:8px"><button>並べる</button><button>重ねる</button><button class="on">点滅</button><button>差分</button><span style="flex:1"></span><span>コマ '+FB.frame+'</span></div><div class="stg"><div class="pic" style="width:840px"><img class="ia" src="'+FB.dir+'/cur.jpg"><div class="tag">A</div><div class="box"></div></div></div><div style="color:#6b655a;font-size:12.5px;margin-top:6px">← → コマ送り / S 並べる / O 重ねる / B 点滅 / D 差分。ピンクの枠が違いのある場所です。</div>');
+const pic8=rt8.querySelector('.pic'),ia8=rt8.querySelector('.ia'),tag8=rt8.querySelector('.tag'),box8=rt8.querySelector('.box');
+const BB=DATA.blink[FB.dir].boxes[0];box8.style.cssText=`left:${BB[0]*100}%;top:${BB[1]*100}%;width:${BB[2]*100}%;height:${BB[3]*100}%`;
+const OV8=el('div','ov',S8);const sb8=el('div','shade-b',OV8);const k8=kin(OV8,'修正版と自動照合','', 'position:absolute;left:80px;top:842px;font-size:124px');
+const sh8=el('div','chip',OV8,`違い ${DATA.blink[FB.dir].share_pct}%（このコマ）`,'position:absolute;left:84px;top:978px;font-size:40px;padding:8px 26px');
+sfx(35-.03,'whoosh',.7);for(let i=0;i<9;i++)sfx(35.5+i*.37,'click',.28);
+async function rF(t){const u=t-38.5;camApp(A8,640,400,lerp(1.0,1.04,clamp(u/3.5)));const ph=Math.floor((u-.5)/.37);const isB=u>.5&&ph%2===0;
+  ia8.src=FB.dir+(isB?'/fixed.jpg':'/cur.jpg');await img(ia8.getAttribute('src'));try{await ia8.decode()}catch(e){}tag8.textContent=isB?'B  修正版':'A  元の版';box8.style.opacity=isB?0:1;
+  kinUpd(k8,u,.05,.04,.4,80,E.out5,1-seg(u,3.35,3.5));sb8.style.opacity=seg(u,0,.3)*(1-seg(u,3.35,3.5));sh8.style.opacity=seg(u,.6,.9)*(1-seg(u,3.35,3.5))}
+// ================================================================== scene G: 38.5-42, the problems turn to 修正済み one after the other
+const S9=el('div','scene');const WG=mkWork(S9,'run');const OV9=el('div','ov',S9);const sb9=el('div','shade-b',OV9);
+const k9=kin(OV9,'次々に「修正済み」へ','', 'position:absolute;left:80px;top:842px;font-size:124px');
+const vh=el('div','chip',OV9,DATA.verify_kept.headline,'position:absolute;left:84px;top:984px;font-size:32px;padding:6px 20px');
+const VER=items.filter(i=>i!==FALSE);const G0=42,GD=.2;
+VER.forEach((it,i)=>sfx(G0+.5+i*GD,'zap',.4));sfx(38.5-.03,'whoosh',.7);sfx(41.6,'riser',.7);
+async function rG(t){const u=t-G0;camApp(WG.a,720,450,lerp(1.0,1.03,clamp(u/3.5)));setHud(WG.hud,N,VER.length,NHIGH,SECS);let done=0;
+  items.forEach((it,i)=>{const j=VER.indexOf(it);const r=WG.rows[i];if(j<0){setRow(WG,i,'<span class="st no">誤検出</span>');r.style.opacity=.45;return}const t0=.5+j*GD;let chip,bgc='';
+    const wait=u<t0;if(wait)chip='<span class="st wait"><span class="sp"></span> 確認中</span>';else{chip='<span class="st fixed">✓ 修正済み</span>';done++;const a=u-t0;if(a<.4)bgc=`rgba(61,220,151,${.3*(1-a/.4)+.04})`}
+    setRow(WG,i,chip);r.style.background=bgc;r.style.opacity=1});
+  WG.fill.style.width=(done/VER.length*100)+'%';WG.fill.style.background='linear-gradient(90deg,#3ddc97,#9af0c8)';
+  WG.rh.textContent=`${done} / ${VER.length} 件 修正済み`;WG.rl.innerHTML='';
+  const LIVELY=VER.filter(i=>i.c&&i.c.bbox);const last=LIVELY[Math.min(LIVELY.length-1,Math.floor(Math.max(0,done-1)*LIVELY.length/VER.length))];{const im=await img(`${last.c.dir}/fixed.jpg`);draw(WG.g,im,1920,0,0,1920,1080,1280,720)}WG.ch.textContent='';
+  kinUpd(k9,u,.05,.035,.4,80,E.out5);sb9.style.opacity=seg(u,0,.3);vh.style.opacity=seg(u,2.15,2.45)}
+// ================================================================== scene H: 42-44, 合格; scene I: 44-52, the logo and the line, held
+const S10=el('div','scene');const pass=el('div','pass2',S10);const pt=el('div','t',pass,'合格');const ps=el('div','s',pass,'');const rings=[0,1].map(()=>el('div','shock',S10,'','width:100px;height:100px;opacity:0'));
+const dimBack=el('div','abs',S10,'','inset:0;background:radial-gradient(900px 600px at 50% 45%,rgba(61,220,151,.2),#0c0a09 70%)');S10.insertBefore(dimBack,pass);
+const wflash=el('div','',st0);wflash.id='wflash';
+sfx(42,'hit',1.0);sfx(42.04,'chime',.9);sfx(42.0,'whoosh',.5);sfx(44.0,'end',.5);
+function rH(t){const sp=t-45.5;let sc=1,op=0,shx=0,shy=0;if(sp>=0){const p=clamp(sp/.2);sc=lerp(4.2,1,E.out5(p));op=clamp(sp/.06);const k=Math.exp(-sp*9);shx=Math.sin(sp*90)*22*k;shy=Math.cos(sp*70)*16*k}
+  pass.style.opacity=op;pass.style.transform=`translate(${shx}px,${shy}px) scale(${sc})`;ps.textContent=`全件 修正済み  ${VER.length} / ${VER.length}`;ps.style.opacity=seg(t,45.75,46);
+  rings.forEach((r,k)=>{const q=(t-45.5-k*.12)/.9;if(q>0&&q<1){r.style.opacity=(1-q)*.9;const d=lerp(120,2600,E.out3(q));r.style.width=d+'px';r.style.height=d+'px'}else r.style.opacity=0});
+  wflash.style.opacity=sp>=0&&sp<.25?(1-sp/.25)*.85:0}
+const S11=el('div','scene');const lg=el('div','endlogo',S11);const lm=el('img','m',lg,'');lm.src='passato-logo.svg';lm.style.cssText='width:230px;height:230px;background:none;border-radius:0;box-shadow:none';const ln=el('div','n',lg,'Passato');const lt=el('div','t',lg,'全フレーム、納品前に合格へ。');
+function rI(t){const u=t-47.5;const k=seg(u,0,.35,E.back);lm.style.transform=`scale(${lerp(.2,1,k)}) rotate(${(1-k)*-25}deg)`;lm.style.opacity=clamp(u/.3);
+  const nk=seg(u,.1,.45,E.out5);ln.style.opacity=nk;ln.style.transform=`translateY(${(1-nk)*40}px)`;const tk=seg(u,.25,.6,E.out5);lt.style.opacity=tk;lt.style.transform=`translateY(${(1-tk)*30}px)`;
+  lm.style.filter=`drop-shadow(0 0 ${40+10*Math.sin(u*2.2)}px rgba(217,56,30,${.55+.1*Math.sin(u*2.2)}))`}
+// ================================================================== the global frame
+const flash=el('div','',st0);flash.id='flash';const bg=el('div','',st0);bg.id='beatglow';
+const CUTS=[0,4,9.5,15,20,23,25.5,28,33.5,38.5,42,45.5,47.5];
+const SCENES=[[S1,0,4.1,async t=>r1(t)],[S2,4,20.1,r3],[S3,20,23.1,rA],[S4,23,25.6,rB],[S5,25.5,28.1,async t=>rC(t)],[S6,28,33.6,rD],[S7,33.5,38.6,async t=>rE(t)],[S8,38.5,42.1,rF],[S9,42,45.6,rG],[S10,45.5,47.6,async t=>rH(t)],[S11,47.5,49.01,async t=>rI(t)]];
+async function render(t){
+  for(const [s,a,b,fn] of SCENES){const on=t>=a&&t<b;s.style.display=on?'block':'none';if(on){const into=t-a,out=b-t;let tr='',op=1;
+    if(a>0&&into<.18&&s!==S2){const p=E.out5(clamp(into/.18));tr=`scale(${lerp(.94,1,p)})`;op=clamp(into/.07)}
+    if(out<.1&&s!==S10&&s!==S11&&s!==S1){tr+=' scale(1.06)';op*=clamp(out/.1)*.6+.4}
+    s.style.transform=tr;s.style.opacity=op;await fn(t)}}
+  let f=0;for(const c of CUTS){const d=t-c;if(d>=0&&d<.3)f=Math.max(f,Math.exp(-d*14))}flash.style.opacity=f*.2;
+  const ph=(t%BEAT)/BEAT;bg.style.boxShadow=`inset 0 0 ${150+60*Math.exp(-ph*5)}px 14px rgba(255,74,43,${.04+.09*Math.exp(-ph*6)})`}
+[k3,k4,k6,k7,k8,k9].forEach(a=>a[0].parentElement.style.display='none');
+[c3a,c3b,sub5,vh,sh8,sp4b].forEach(e=>e.style.display='none');
+[sb3,sh4,sb6,sb7,sb8,sb9].forEach(e=>e.style.display='none');
+slots2.forEach(o=>{o.sn.style.display='none'});
+// the sound: the opening hook keeps its effects; after that only a few accents on the biggest moments, never the same sound twice in a row; the logo gets the impact
+const HOOK=SFX.filter(e=>e.t<3.5);SFX.length=0;HOOK.forEach(e=>SFX.push(e));
+const acc=(t,kind,gain,pitch)=>SFX.push({t,kind,gain,pitch});
+acc(7.0,'pop',.40,1.0);      // the first catch freezes
+acc(7.9,'tick',.34,.94);     // its before / after
+acc(24.3,'zap',.28,1.06);    // the speck is found
+acc(27.4,'pop',.36,.88);     // the count reaches 25
+acc(45.5,'chime',.40,1.0);   // 合格
+acc(47.5,'hit',.50,1.0);acc(47.5,'whoosh',.42,1.0);acc(47.85,'end',.22,1.0);   // the logo
+window.__render=render;window.__duration=DUR;window.__sfx=SFX;
+// preload the small things, then say ready
+Promise.all(tiles.map(x=>x.im.decode().catch(()=>{}))).then(()=>render(0)).then(()=>{window.__ready=true});
+</script></body></html>
