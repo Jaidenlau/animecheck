@@ -678,3 +678,11 @@ Why, and what would change it:
 * **Resolution only, not pixel shape.** Anamorphic or rotated metadata, interlaced field order, colour range and bit depth are not compared.
 * Tested on hand-made 128x96 clips written by OpenCV (24, 23.976 and 29.97 fps); not on real studio exports.
 
+## INTERLACE_COMB (Step 46)
+
+* **Measured on synthetic and hand-made pictures only.** The thresholds (activity 6, ratio 3, motion 4, 3 blocks, 20%) come from hand-made line-art scenes woven from two moments and from three clean synthetic clips; no real interlaced anime footage was available. Real combing on soft, blurred or low-contrast footage may be too weak to pass (a textured picture woven the same way produced only 1 combed block in the prototype) and is missed on purpose.
+* **Sampled, not every frame.** At most 240 frames are read; a combed frame between samples in a long clip can be missed, though a telecine pattern (two in five) is hit many times. Flags list combed sampled frames only (at most 60 per flag).
+* **Needs motion.** Combing exists only where the picture moves; a combed frame whose previous frame looks the same (a hold) shows nothing. A still frame cut from interlaced footage with no motion is not flagged.
+* **Dense horizontal patterns that move** (some screen tones, window blinds, scan-line overlays that scroll) can look like a comb and are flagged; the 誤検出 button is the remedy. Not seen in the clean clips.
+* The 4:2:0 chroma of an interlaced source (the colour combing) is not examined; only grey levels are.
+

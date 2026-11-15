@@ -557,10 +557,10 @@ SHAPE_STRONG_AREA_FACTOR: float = 3.0
 
 
 # SPEC 15 video QC (finished footage). Pixel sizes are at the analysis width (VIDEO_ANALYSIS_WIDTH); boxes are mapped back to the file.
-VIDEO_CODES: tuple[str, ...] = ("COLOR_POP", "ELEMENT_DROP", "JITTER", "FRAME_DUP_DROP", "BLANK_FRAME", "CUT_EDGE_FRAME", "VIDEO_SPEC")
+VIDEO_CODES: tuple[str, ...] = ("COLOR_POP", "ELEMENT_DROP", "JITTER", "FRAME_DUP_DROP", "BLANK_FRAME", "CUT_EDGE_FRAME", "VIDEO_SPEC", "INTERLACE_COMB")
 VIDEO_CODE_LABELS: dict[str, dict[str, str]] = {
-    "ja": {"COLOR_POP": "色パカ", "ELEMENT_DROP": "素材抜け", "JITTER": "ガタつき", "FRAME_DUP_DROP": "コマ重複・コマ落ち", "BLANK_FRAME": "空白フレーム", "CUT_EDGE_FRAME": "頭尻の1コマ残り", "VIDEO_SPEC": "解像度・フレームレート違い"},
-    "en": {"COLOR_POP": "Colour pop", "ELEMENT_DROP": "Element drop", "JITTER": "Jitter", "FRAME_DUP_DROP": "Duplicated or dropped frame", "BLANK_FRAME": "Blank frame", "CUT_EDGE_FRAME": "Stray frame at the head or tail", "VIDEO_SPEC": "Resolution or frame rate differs from the spec"},
+    "ja": {"COLOR_POP": "色パカ", "ELEMENT_DROP": "素材抜け", "JITTER": "ガタつき", "FRAME_DUP_DROP": "コマ重複・コマ落ち", "BLANK_FRAME": "空白フレーム", "CUT_EDGE_FRAME": "頭尻の1コマ残り", "VIDEO_SPEC": "解像度・フレームレート違い", "INTERLACE_COMB": "インターレースの残り"},
+    "en": {"COLOR_POP": "Colour pop", "ELEMENT_DROP": "Element drop", "JITTER": "Jitter", "FRAME_DUP_DROP": "Duplicated or dropped frame", "BLANK_FRAME": "Blank frame", "CUT_EDGE_FRAME": "Stray frame at the head or tail", "VIDEO_SPEC": "Resolution or frame rate differs from the spec", "INTERLACE_COMB": "Interlace combing left in the frames"},
 }
 VIDEO_CODE_MESSAGES: dict[str, dict[str, str]] = {
     "ja": {
@@ -571,6 +571,7 @@ VIDEO_CODE_MESSAGES: dict[str, dict[str, str]] = {
         "BLANK_FRAME": "黒または無地のコマが挟まっています",
         "CUT_EDGE_FRAME": "カットの頭（または尻）に、別の絵が1コマだけ残っています",
         "VIDEO_SPEC": "動画の解像度またはフレームレートが、スタジオの規格と違います",
+        "INTERLACE_COMB": "動く輪郭が櫛状にずれています（インターレースの残り）",
     },
     "en": {
         "COLOR_POP": "A region changes colour for one or two frames",
@@ -580,9 +581,10 @@ VIDEO_CODE_MESSAGES: dict[str, dict[str, str]] = {
         "BLANK_FRAME": "A black or flat frame sits between normal frames",
         "CUT_EDGE_FRAME": "A single frame of another picture is left at the head or tail of the cut",
         "VIDEO_SPEC": "The video's resolution or frame rate differs from the studio's spec",
+        "INTERLACE_COMB": "Moving edges show comb-like interlace artefacts",
     },
 }
-VIDEO_SEVERITY: dict[str, str] = {"COLOR_POP": "medium", "ELEMENT_DROP": "high", "JITTER": "medium", "FRAME_DUP_DROP": "medium", "BLANK_FRAME": "high", "CUT_EDGE_FRAME": "high", "VIDEO_SPEC": "high"}
+VIDEO_SEVERITY: dict[str, str] = {"COLOR_POP": "medium", "ELEMENT_DROP": "high", "JITTER": "medium", "FRAME_DUP_DROP": "medium", "BLANK_FRAME": "high", "CUT_EDGE_FRAME": "high", "VIDEO_SPEC": "high", "INTERLACE_COMB": "medium"}
 VIDEO_ANALYSIS_WIDTH: int = 320
 VIDEO_BLOCK_PX: int = 10  # block size of the region maps, at the analysis size
 VIDEO_MIN_REGION_SHARE: float = 0.015  # smallest region, as a share of the frame
@@ -635,6 +637,17 @@ VIDEO_EDGE_CONFIDENCE: float = 0.75
 # VIDEO_SPEC
 VIDEO_SPEC_CONFIDENCE: float = 0.95  # the file's own properties against a stated spec: exact
 VIDEO_SPEC_FPS_TOLERANCE: float = 0.0005  # relative: 23.976 (24000/1001) matches 23.976 and not 24; 29.97 does not match 30
+
+# INTERLACE_COMB
+VIDEO_COMB_SAMPLES: int = 240  # frames read at full size for the check
+VIDEO_COMB_MOTION: float = 4.0  # a block moves when its mean grey difference to the previous frame is at least this
+VIDEO_COMB_ACTIVITY: float = 6.0  # the two fields of a block differ by at least this (mean grey levels) before it can count
+VIDEO_COMB_RATIO: float = 3.0  # ... and by at least this times the difference inside a field
+VIDEO_COMB_MIN_BLOCKS: int = 3  # combed blocks a frame needs
+VIDEO_COMB_MIN_SHARE: float = 0.2  # ... and this share of the moving blocks
+VIDEO_COMB_CLUSTER_GAP: int = 12  # combed frames this close are one flag
+VIDEO_COMB_CONFIDENCE: float = 0.8  # two or more combed frames
+VIDEO_COMB_SINGLE_CONFIDENCE: float = 0.7  # one combed frame
 
 VIDEO_THUMB: tuple[int, int] = (32, 18)
 VIDEO_TRANSITION_WINDOWS: tuple[int, ...] = (3, 5, 8, 12, 16)

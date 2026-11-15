@@ -12,7 +12,7 @@ CODE_LABELS_ZH: dict[str, str] = {
     "WRONG_COLOR": "颜色错误", "MISSED_PAINT": "漏上色", "DUST": "杂点", "LINE_GAP": "断线", "WRONG_LAYER": "图层错误", "FRAME_ORDER": "编号错误",
     "REGISTRATION": "错位", "FLICKER": "闪色", "TRACE_LEFT": "色线残留", "SEMI_TRANSPARENT": "半透明上色", "LINE_COLOR": "线条颜色错误",
     "ALPHA_HOLE": "透底/溢出", "CANVAS_SPEC": "规格不符", "NAMING": "命名不规范", "LAYER_COUNT": "图层数不一致", "SHAPE_JUMP": "阴影・高光形状跳变", "WRONG_VARIANT": "换色方案错误", "REUSE_MISMATCH": "兼用不一致", "HOLD_BROKEN": "定格内有变化", "OFF_MODEL": "疑似作画崩坏", "TIMING_MISMATCH": "时序不符",
-    "COLOR_POP": "颜色突变（色パカ）", "ELEMENT_DROP": "素材缺失", "JITTER": "抖动错位", "FRAME_DUP_DROP": "重复帧/丢帧", "BLANK_FRAME": "空白帧", "CUT_EDGE_FRAME": "头尾残留1帧", "VIDEO_SPEC": "分辨率/帧率不符",
+    "COLOR_POP": "颜色突变（色パカ）", "ELEMENT_DROP": "素材缺失", "JITTER": "抖动错位", "FRAME_DUP_DROP": "重复帧/丢帧", "BLANK_FRAME": "空白帧", "CUT_EDGE_FRAME": "头尾残留1帧", "VIDEO_SPEC": "分辨率/帧率不符", "INTERLACE_COMB": "隔行扫描残留",
 }
 SEVERITY = {
     "ja": {"high": "要リテイク", "medium": "要修正", "low": "確認推奨"},
@@ -51,6 +51,7 @@ PLAIN: dict[str, dict[str, dict[str, str]]] = {
         "BLANK_FRAME": {"what": "黒または無地のコマが挟まっています。", "todo": "空白コマが入っていないか確認し、必要なら削除・差し替えてください。"},
         "CUT_EDGE_FRAME": {"what": "カットの最初または最後に、別のカットの絵が1コマだけ入っています。", "todo": "その1コマを削除するか、カットの頭尻を正しい位置に合わせ直してください。"},
         "VIDEO_SPEC": {"what": "動画の解像度またはフレームレートが、スタジオの規格と合っていません。", "todo": "書き出し設定（サイズとフレームレート）を規格に合わせて、書き出し直してください。"},
+        "INTERLACE_COMB": {"what": "動いている輪郭が、櫛の歯のようにずれて見えます。インターレースの処理が残っています。", "todo": "インターレース解除（デインターレース）をかけ直して、書き出し直してください。"},
     },
     "en": {
         "WRONG_COLOR": {"what": "A painted colour differs from the colour model.", "todo": "Repaint it with the colour from the colour model."},
@@ -81,6 +82,7 @@ PLAIN: dict[str, dict[str, dict[str, str]]] = {
         "BLANK_FRAME": {"what": "A black or flat frame sits between normal frames.", "todo": "Check for a blank frame; delete or replace it if it is not intended."},
         "CUT_EDGE_FRAME": {"what": "One frame of another picture is left at the very start or end of the cut.", "todo": "Remove that one frame or re-trim the head or tail of the cut."},
         "VIDEO_SPEC": {"what": "The video's resolution or frame rate does not match the studio's spec.", "todo": "Re-export with the spec's size and frame rate."},
+        "INTERLACE_COMB": {"what": "Moving edges look like a comb: interlacing was not fully removed.", "todo": "Deinterlace the source again and re-export."},
     },
     "zh": {
         "WRONG_COLOR": {"what": "所上的颜色与色指定不符。", "todo": "请按色指定（调色板）的颜色重新上色。"},
@@ -111,6 +113,7 @@ PLAIN: dict[str, dict[str, dict[str, str]]] = {
         "BLANK_FRAME": {"what": "中间夹有黑色或纯色的空白帧。", "todo": "请确认是否混入空白帧，必要时删除或替换。"},
         "CUT_EDGE_FRAME": {"what": "镜头的最前或最后残留了另一镜头的一帧画面。", "todo": "请删除该帧，或重新修剪镜头的头尾。"},
         "VIDEO_SPEC": {"what": "视频的分辨率或帧率与工作室规格不符。", "todo": "请按规格的尺寸与帧率重新导出。"},
+        "INTERLACE_COMB": {"what": "运动的轮廓出现梳齿状错位，说明隔行扫描没有处理干净。", "todo": "请重新做去隔行处理并重新导出。"},
     },
 }
 
@@ -141,13 +144,13 @@ CODE_LABELS_KO: dict[str, str] = {
     "WRONG_COLOR": "색상 오류", "MISSED_PAINT": "칠 누락", "DUST": "먼지", "LINE_GAP": "선 끊김", "WRONG_LAYER": "레이어 오류", "FRAME_ORDER": "번호 오류",
     "REGISTRATION": "위치 어긋남", "FLICKER": "색 깜빡임", "TRACE_LEFT": "색선 잔존", "SEMI_TRANSPARENT": "반투명 칠", "LINE_COLOR": "선 색상 오류",
     "ALPHA_HOLE": "투명 구멍·삐져나옴", "CANVAS_SPEC": "규격 불일치", "NAMING": "명명 규칙 위반", "LAYER_COUNT": "레이어 수 불일치", "SHAPE_JUMP": "그림자·하이라이트 형태 튐", "WRONG_VARIANT": "색변경 세트 오류", "REUSE_MISMATCH": "겸용 셀 불일치", "HOLD_BROKEN": "정지 구간 내 변화", "OFF_MODEL": "작화 붕괴 의심", "TIMING_MISMATCH": "타이밍 불일치",
-    "COLOR_POP": "색 튐(色パカ)", "ELEMENT_DROP": "소재 누락", "JITTER": "흔들림", "FRAME_DUP_DROP": "중복·누락 프레임", "BLANK_FRAME": "빈 프레임", "CUT_EDGE_FRAME": "컷 머리·꼬리 1프레임 잔존", "VIDEO_SPEC": "해상도·프레임레이트 불일치",
+    "COLOR_POP": "색 튐(色パカ)", "ELEMENT_DROP": "소재 누락", "JITTER": "흔들림", "FRAME_DUP_DROP": "중복·누락 프레임", "BLANK_FRAME": "빈 프레임", "CUT_EDGE_FRAME": "컷 머리·꼬리 1프레임 잔존", "VIDEO_SPEC": "해상도·프레임레이트 불일치", "INTERLACE_COMB": "인터레이스 잔존",
 }
 CODE_LABELS_VI: dict[str, str] = {
     "WRONG_COLOR": "Sai màu", "MISSED_PAINT": "Sót tô màu", "DUST": "Bụi", "LINE_GAP": "Đứt nét", "WRONG_LAYER": "Sai layer", "FRAME_ORDER": "Sai số thứ tự",
     "REGISTRATION": "Lệch vị trí", "FLICKER": "Nháy màu", "TRACE_LEFT": "Còn nét màu", "SEMI_TRANSPARENT": "Tô màu bán trong suốt", "LINE_COLOR": "Sai màu nét",
     "ALPHA_HOLE": "Lỗ hổng hoặc tràn màu", "CANVAS_SPEC": "Sai quy cách", "NAMING": "Sai quy tắc đặt tên", "LAYER_COUNT": "Số layer không khớp", "SHAPE_JUMP": "Bóng hoặc highlight nhảy hình", "WRONG_VARIANT": "Sai bộ màu biến thể", "REUSE_MISMATCH": "Cel dùng chung bị khác bản gốc", "HOLD_BROKEN": "Thay đổi trong đoạn giữ hình", "OFF_MODEL": "Nghi vẽ lệch mẫu", "TIMING_MISMATCH": "Sai thời gian",
-    "COLOR_POP": "Màu đổi đột ngột", "ELEMENT_DROP": "Mất chi tiết", "JITTER": "Rung lệch", "FRAME_DUP_DROP": "Trùng hoặc mất khung hình", "BLANK_FRAME": "Khung hình trống", "CUT_EDGE_FRAME": "Còn sót 1 khung đầu/cuối cut", "VIDEO_SPEC": "Sai độ phân giải hoặc tốc độ khung hình",
+    "COLOR_POP": "Màu đổi đột ngột", "ELEMENT_DROP": "Mất chi tiết", "JITTER": "Rung lệch", "FRAME_DUP_DROP": "Trùng hoặc mất khung hình", "BLANK_FRAME": "Khung hình trống", "CUT_EDGE_FRAME": "Còn sót 1 khung đầu/cuối cut", "VIDEO_SPEC": "Sai độ phân giải hoặc tốc độ khung hình", "INTERLACE_COMB": "Còn sót vết xen kẽ (interlace)",
 }
 WHAT_KO: dict[str, str] = {
     "WRONG_COLOR": "칠한 색이 색지정과 다릅니다.", "MISSED_PAINT": "선으로 둘러싸인 영역에 색이 칠해져 있지 않습니다.", "DUST": "그림과 상관없는 작은 점(먼지)이 남아 있습니다.",
@@ -156,7 +159,7 @@ WHAT_KO: dict[str, str] = {
     "SEMI_TRANSPARENT": "칠의 일부가 반투명입니다.", "LINE_COLOR": "색지정에 없는 색의 선이 있습니다.", "ALPHA_HOLE": "칠 안에 비치는 구멍이 있거나 윤곽 밖에 칠만 남아 있습니다.",
     "CANVAS_SPEC": "이미지 크기·비트 심도·해상도가 납품 규격과 다릅니다.", "NAMING": "파일명 또는 레이어명이 스튜디오의 명명 규칙에 맞지 않습니다.", "LAYER_COUNT": "레이어 수가 타임시트 열이나 이미지 파일과 맞지 않습니다.",
     "SHAPE_JUMP": "그림자나 하이라이트의 형태·위치가 이 동화만 앞뒤와 다릅니다.", "WRONG_VARIANT": "이 컷에 지정된 색변경(예: 밤·노을)과 다른 색 세트로 칠해져 있습니다.", "REUSE_MISMATCH": "다른 컷과 겸용하는 셀이 원본 셀과 같지 않습니다.", "HOLD_BROKEN": "타임시트에서 정지(움직이지 않음)로 지정된 동안 그림이 바뀌었습니다.", "OFF_MODEL": "캐릭터 일부의 형태가 이 동화만 앞뒤와 크게 다릅니다(나머지 선화는 일치).", "TIMING_MISMATCH": "납품 프레임에서 그림이 바뀌는 시점이 타임시트와 맞지 않습니다.", "COLOR_POP": "화면 일부의 색이 1~2프레임만 바뀌었습니다.", "ELEMENT_DROP": "앞뒤 프레임에 있는 소재가 이 프레임에서만 사라졌습니다.",
-    "JITTER": "화면 일부가 이 프레임에서만 위치가 어긋났습니다.", "FRAME_DUP_DROP": "이 샷의 타이밍과 맞지 않는 프레임이 있습니다(중복 또는 누락).", "BLANK_FRAME": "검은색 또는 단색 프레임이 끼어 있습니다.", "CUT_EDGE_FRAME": "컷의 맨 앞이나 맨 뒤에 다른 컷의 그림이 1프레임만 남아 있습니다.", "VIDEO_SPEC": "영상의 해상도 또는 프레임레이트가 스튜디오 규격과 맞지 않습니다.",
+    "JITTER": "화면 일부가 이 프레임에서만 위치가 어긋났습니다.", "FRAME_DUP_DROP": "이 샷의 타이밍과 맞지 않는 프레임이 있습니다(중복 또는 누락).", "BLANK_FRAME": "검은색 또는 단색 프레임이 끼어 있습니다.", "CUT_EDGE_FRAME": "컷의 맨 앞이나 맨 뒤에 다른 컷의 그림이 1프레임만 남아 있습니다.", "VIDEO_SPEC": "영상의 해상도 또는 프레임레이트가 스튜디오 규격과 맞지 않습니다.", "INTERLACE_COMB": "움직이는 윤곽이 빗살 모양으로 어긋나 보입니다. 인터레이스가 완전히 제거되지 않았습니다.",
 }
 WHAT_VI: dict[str, str] = {
     "WRONG_COLOR": "Màu đã tô khác với bảng màu chỉ định.", "MISSED_PAINT": "Vùng được bao bởi nét chưa được tô màu.", "DUST": "Còn sót một chấm nhỏ (bụi) không thuộc bản vẽ.",
@@ -165,7 +168,7 @@ WHAT_VI: dict[str, str] = {
     "SEMI_TRANSPARENT": "Một phần màu tô bị bán trong suốt.", "LINE_COLOR": "Có nét vẽ với màu không có trong bảng màu chỉ định.", "ALPHA_HOLE": "Màu tô có lỗ trong suốt hoặc còn màu nằm ngoài đường viền.",
     "CANVAS_SPEC": "Kích thước, độ sâu bit hoặc độ phân giải ảnh khác quy cách giao hàng.", "NAMING": "Tên file hoặc tên layer không theo quy tắc đặt tên của studio.", "LAYER_COUNT": "Số layer không khớp với cột timesheet hoặc file ảnh.",
     "SHAPE_JUMP": "Bóng hoặc highlight chỉ ở bản vẽ này khác với các bản vẽ trước và sau.", "WRONG_VARIANT": "Được tô bằng bộ màu biến thể (ví dụ ban đêm, hoàng hôn) khác với bộ màu mà cut này yêu cầu.", "REUSE_MISMATCH": "Cel dùng chung với cut khác không giống cel gốc.", "HOLD_BROKEN": "Hình thay đổi trong khi timesheet chỉ định giữ nguyên hình.", "OFF_MODEL": "Một phần hình dạng nhân vật chỉ ở bản vẽ này khác nhiều so với các bản vẽ trước và sau (phần nét còn lại khớp).", "TIMING_MISMATCH": "Thời điểm đổi hình trong các khung hình giao nộp không khớp với bảng thời gian (timesheet).", "COLOR_POP": "Màu của một phần hình thay đổi chỉ trong 1–2 khung hình.", "ELEMENT_DROP": "Chi tiết có ở khung hình trước và sau nhưng mất ở khung hình này.",
-    "JITTER": "Một phần hình bị lệch vị trí chỉ ở khung hình này.", "FRAME_DUP_DROP": "Có khung hình không khớp với nhịp của shot (trùng hoặc mất khung).", "BLANK_FRAME": "Có khung hình đen hoặc một màu trơn xen giữa.", "CUT_EDGE_FRAME": "Còn sót đúng một khung hình của cảnh khác ở đầu hoặc cuối cut.", "VIDEO_SPEC": "Độ phân giải hoặc tốc độ khung hình của video không khớp với quy cách của studio.",
+    "JITTER": "Một phần hình bị lệch vị trí chỉ ở khung hình này.", "FRAME_DUP_DROP": "Có khung hình không khớp với nhịp của shot (trùng hoặc mất khung).", "BLANK_FRAME": "Có khung hình đen hoặc một màu trơn xen giữa.", "CUT_EDGE_FRAME": "Còn sót đúng một khung hình của cảnh khác ở đầu hoặc cuối cut.", "VIDEO_SPEC": "Độ phân giải hoặc tốc độ khung hình của video không khớp với quy cách của studio.", "INTERLACE_COMB": "Các đường viền chuyển động bị răng cưa như lược: chưa khử xen kẽ hết.",
 }
 
 
