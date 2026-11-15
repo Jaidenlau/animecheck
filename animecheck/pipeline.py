@@ -232,8 +232,6 @@ def run_pipeline(
     from animecheck import retake_list as rl
     from animecheck.i18n import LANGS
     from animecheck.io.adapters import image_seq, pbc, tga, tlv
-    from animecheck.io.importer import DeliveryError
-
     langs = LANGS if lang == "all" else (lang,)
     if any(x not in LANGS for x in langs) or any(x not in ("xlsx", "html", "csv", "pdf") for x in formats):
         raise RunError("--lang は ja / en / zh / all、--format は xlsx, html, csv, pdf の組み合わせです。", "--lang must be ja, en, zh or all; --format a list of xlsx, html, csv, pdf.")
@@ -244,12 +242,13 @@ def run_pipeline(
     say(f"形式 / Format: {KINDS[d.kind][0]} / {KINDS[d.kind][1]}")
     made_out = not out.exists()
     out.mkdir(parents=True, exist_ok=True)
-    expected = (tga.TgaError, image_seq.ImageSeqError, tlv.TlvError, pbc.PbcError, DeliveryError, CutFormatError, FileExistsError)
+    expected: tuple[type[BaseException], ...] = (tga.TgaError, image_seq.ImageSeqError, tlv.TlvError, pbc.PbcError, CutFormatError, FileExistsError)
     try:
-        try:
+        try:  # the PSD side needs the optional psd-tools: without it every other format must still work
             from animecheck.io.adapters.psd import PsdImportError
+            from animecheck.io.importer import DeliveryError
 
-            expected = expected + (PsdImportError,)
+            expected = expected + (PsdImportError, DeliveryError)
         except ImportError:
             pass
         say("変換 / Converting ..." if d.kind != "cut" else "カットフォルダをそのまま検査 / Checking the cut folder in place")

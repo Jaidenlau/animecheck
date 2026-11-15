@@ -78,31 +78,6 @@ jobs:
           if-no-files-found: ignore
 
   mac:
-        description: "Also build the Mac app (billed at 10x)"
-        type: boolean
-        default: false
-
-permissions:
-  contents: read
-
-jobs:
-  windows:
-    runs-on: windows-latest
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
-        with:
-          python-version: "3.12"
-          cache: pip
-      - run: python -m pip install -e ".[web]" pyinstaller
-      - run: python scripts/build_pyinstaller.py --zip Passato-windows.zip
-      - uses: actions/upload-artifact@v4
-        with:
-          name: Passato-windows
-          path: Passato-windows.zip
-          retention-days: 14
-
-  mac:
     if: inputs.mac
     runs-on: macos-latest
     steps:

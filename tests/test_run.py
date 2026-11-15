@@ -339,3 +339,20 @@ def test_pictures_too_big_for_the_machine_get_a_heads_up_and_still_run(clean: Pa
     res = run(str(clean), "--out", str(tmp_path / "out"))
     assert res.exit_code == 0 and "メモリ不足" in res.output and "out of memory" in res.output, res.output
     check_outputs(tmp_path / "out")
+
+
+def test_run_works_on_a_machine_without_the_optional_psd_package(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """CI installs only the base and web packages: a TGA delivery must not need psd-tools, and a PSD delivery must say what to install."""
+    import sys
+
+    for name in [m for m in sys.modules if m.startswith(("animecheck.io.importer", "animecheck.io.adapters.psd", "psd_tools"))]:
+        monkeypatch.delitem(sys.modules, name, raising=False)
+    monkeypatch.setitem(sys.modules, "psd_tools", None)  # an import of it now raises ImportError
+    res = run(str(tga_delivery(tmp_path)), "--out", str(tmp_path / "out"))
+    assert res.exit_code == 0, res.output
+    check_outputs(tmp_path / "out")
+    psd = tmp_path / "psd_delivery"
+    psd.mkdir()
+    (psd / "A_0001.psd").write_bytes(b"8BPS")
+    refused(run(str(psd), "--out", str(tmp_path / "o2")), "追加パッケージ", "optional package")
+    assert not (tmp_path / "o2").exists()

@@ -189,7 +189,7 @@ def test_check_without_the_option_is_unchanged_and_with_it_demotes(tmp_path: Pat
     model.save(tmp_path / "m.json")
     on = CliRunner().invoke(cli.app, ["check", str(tmp_path / "c_broken"), "--out", str(tmp_path / "b.html"), "--false-alarm-filter", str(tmp_path / "m.json")])
     assert on.exit_code == 0 and "0 problems found" in on.output and "problems found" in plain.output and "0 problems found" not in plain.output
-    flags = json.loads((tmp_path / "b.json").read_text())["flags"]
+    flags = json.loads((tmp_path / "b.json").read_text(encoding="utf-8"))["flags"]
     assert flags and all(f["confidence"] < config.REPORT_MIN_CONFIDENCE for f in flags)
     bad = CliRunner().invoke(cli.app, ["check", str(tmp_path / "c_broken"), "--out", str(tmp_path / "c.html"), "--false-alarm-filter", str(tmp_path / "nope.json")])
     assert bad.exit_code == 1

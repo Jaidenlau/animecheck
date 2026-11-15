@@ -32,6 +32,10 @@ def load_seed(keys: Path) -> bytes:
 
 
 def main() -> int:
+    for stream in (sys.stdout, sys.stderr):  # a Windows console on a western code page cannot show the Japanese messages: show ? instead of stopping
+        reconfigure = getattr(stream, "reconfigure", None)
+        if reconfigure is not None:
+            reconfigure(errors="replace")
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--keys", type=Path, default=KEYS, help="folder with the private key (default: ~/Desktop/passato-data/keys)")
     sub = ap.add_subparsers(dest="cmd", required=True)

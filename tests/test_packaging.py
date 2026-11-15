@@ -72,3 +72,13 @@ def test_a_console_that_cannot_show_japanese_does_not_stop_a_run(tmp_path: Path)
     res = subprocess.run([sys.executable, "-c", code, "run", str(ROOT / "demo" / "cut_pass"), "--out", str(tmp_path / "out")], env=env, capture_output=True, timeout=300)
     assert res.returncode == 0, res.stderr.decode("utf-8", "replace")[-600:]
     assert b"Traceback" not in res.stderr and (tmp_path / "out" / "retake_list_ja.html").is_file()
+
+
+def test_the_workflow_files_have_one_of_each_top_level_key() -> None:
+    """A duplicated block (jobs:, permissions:, on:) makes GitHub refuse the whole file, and nothing else notices until someone runs it."""
+    for rel in (".github/workflows/build.yml", ".github/workflows/ci.yml"):
+        top = [ln.split(":")[0] for ln in _text(rel).splitlines() if ln and not ln[0].isspace() and not ln.startswith("#") and ":" in ln]
+        assert len(top) == len(set(top)), (rel, top)
+        assert {"name", "on", "jobs"} <= set(top)
+    b = _text(".github/workflows/build.yml")
+    assert [ln.strip() for ln in b.splitlines() if ln.startswith("  ") and not ln.startswith("   ") and ln.strip().endswith(":") and ln.strip() in ("windows:", "windows-clean-test:", "mac:")] == ["windows:", "windows-clean-test:", "mac:"]
