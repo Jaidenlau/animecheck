@@ -32,6 +32,7 @@ Code = Literal[
     "REUSE_MISMATCH",
     "HOLD_BROKEN",
     "OFF_MODEL",
+    "TIMING_MISMATCH",
 ]
 
 
@@ -248,12 +249,13 @@ class CutMeta(BaseModel):
     holds: list[Hold] = Field(default_factory=list)  # holds (止め) in which nothing may change, SPEC 7.19
     reused: list[ReusedCel] = Field(default_factory=list)  # cels taken from other cuts (兼用), SPEC 7.18
     detect_materials: bool = True  # tell background animation and 3D CG layers from cels by their pixels and skip them (SPEC 7.21); false = check every layer as a cel
+    delivered: str | None = None  # the delivered frames of this cut (a video file or a folder of numbered frame images, relative to the cut folder), for the timing check (SPEC 7.22); absent = none
     variant: str | None = None  # the colour variant (色変え) this cut is meant to be painted in (palette.json ``variants``); None = the base palette
 
     @model_serializer(mode="wrap")
     def _omit_unset_extras(self, handler):  # type: ignore[no-untyped-def]
         out = handler(self)
-        for key in ("variant", "reused", "holds"):
+        for key in ("variant", "reused", "holds", "delivered"):
             if not out.get(key):
                 out.pop(key, None)
         if out.get("detect_materials", True):

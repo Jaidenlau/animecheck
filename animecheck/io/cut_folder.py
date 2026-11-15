@@ -93,6 +93,8 @@ def load_cut(path: str | Path, use_masks: bool = True) -> Cut:
     for h in meta.holds:
         if h.layer is not None and h.layer not in meta.layers:
             raise CutFormatError(f"{root / 'cut.json'}: holds {h.start}-{h.end}: layer {h.layer} is not a layer of this cut ({', '.join(meta.layers)})")
+    if meta.delivered is not None and not (root / meta.delivered).exists():
+        raise CutFormatError(f"{root / 'cut.json'}: delivered frames not found: {root / meta.delivered} / 納品フレームが見つかりません: {root / meta.delivered}")
     raw_palette = Palette(**_read_json(root / "palette.json"))
     try:
         palette = raw_palette.resolve(meta.variant)  # the colours every check judges this cut against (SPEC 4, colour variants)

@@ -509,7 +509,8 @@ const CODES = {
     WRONG_VARIANT: { what:"このカットで指定された色変え（例：夜・夕方）と違う色セットで塗られています。", todo:"カットに指定された色変えの色指定で塗り直してください。" },
     REUSE_MISMATCH: { what:"他のカットと兼用するセルが、元のセルと同じではありません。", todo:"元のカットのセルと照らし合わせ、兼用のはずなら元と同じものに差し替えてください。" },
     HOLD_BROKEN: { what:"タイムシートで止め（動かさない指定）になっている間に、絵が変わっています。", todo:"止めの間は同じ絵のままにするか、動かすならタイムシートの指定を直してください。" },
-    OFF_MODEL: { what:"キャラクターの一部の形が、この動画だけ前後の動画と大きく違っています（他の線は一致しています）。", todo:"前後の動画と見比べて、意図した作画でなければ形を直してください。ポーズや表情の変化なら問題ありません。" }
+    OFF_MODEL: { what:"キャラクターの一部の形が、この動画だけ前後の動画と大きく違っています（他の線は一致しています）。", todo:"前後の動画と見比べて、意図した作画でなければ形を直してください。ポーズや表情の変化なら問題ありません。" },
+    TIMING_MISMATCH: { what:"納品されたコマで絵が切り替わるタイミングが、タイムシートと合っていません。", todo:"タイムシートと納品フレームを見比べて、絵の長さ（コマ数）をそろえてください。" }
   },
   en: {
     WRONG_COLOR: { what:"A painted colour differs from the colour model.", todo:"Repaint it with the colour from the colour model." },
@@ -531,7 +532,8 @@ const CODES = {
     WRONG_VARIANT: { what:"It is painted with a different colour variant (for example night or sunset) than the one this cut calls for.", todo:"Repaint it with the colour set of the variant the cut specifies." },
     REUSE_MISMATCH: { what:"A cel shared with another cut is not the same as the original cel.", todo:"Compare it with the original cut's cel and replace it with the original if it is meant to be shared." },
     HOLD_BROKEN: { what:"The picture changes while the timesheet says it is held still.", todo:"Keep the same picture for the whole hold, or correct the timesheet if it is meant to move." },
-    OFF_MODEL: { what:"Part of the character's shape is very different in this drawing only; the rest of the line art matches.", todo:"Compare with the drawings before and after and correct the shape unless the change is intended (a pose or expression change is fine)." }
+    OFF_MODEL: { what:"Part of the character's shape is very different in this drawing only; the rest of the line art matches.", todo:"Compare with the drawings before and after and correct the shape unless the change is intended (a pose or expression change is fine)." },
+    TIMING_MISMATCH: { what:"The frames where the picture changes in the delivery do not match the timesheet.", todo:"Compare the timesheet with the delivered frames and make each drawing last as many frames as the sheet says (or correct the sheet)." }
   },
   zh: {
     WRONG_COLOR: { what:"所涂的颜色与色指定不符。", todo:"请用色指定（调色板）里的颜色重新上色。" },
@@ -553,7 +555,8 @@ const CODES = {
     WRONG_VARIANT: { what:"上色使用的换色方案（如夜晚、黄昏）与本镜头指定的不一致。", todo:"请按本镜头指定的换色方案的色指定重新上色。" },
     REUSE_MISMATCH: { what:"与其他镜头共用的赛璐珞，与原始赛璐珞不一致。", todo:"请与原镜头的赛璐珞对照；如应共用，请替换为原件。" },
     HOLD_BROKEN: { what:"摄影表指定为定格（不动）期间，画面发生了变化。", todo:"请在定格期间保持同一画面；如应有动作，请修正摄影表。" },
-    OFF_MODEL: { what:"角色部分形状仅在这一张与前后动画差异很大（其余线条一致）。", todo:"请与前后动画对照；如非有意为之，请修正形状（姿势或表情的变化则没有问题）。" }
+    OFF_MODEL: { what:"角色部分形状仅在这一张与前后动画差异很大（其余线条一致）。", todo:"请与前后动画对照；如非有意为之，请修正形状（姿势或表情的变化则没有问题）。" },
+    TIMING_MISMATCH: { what:"交付帧中画面切换的时间点与摄影表不一致。", todo:"请对照摄影表与交付帧，使每张动画的持续帧数一致（或修正摄影表）。" }
   }
 };
 const TOUR = [

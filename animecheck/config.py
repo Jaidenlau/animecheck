@@ -36,6 +36,7 @@ CODES: tuple[str, ...] = (
     "REUSE_MISMATCH",
     "HOLD_BROKEN",
     "OFF_MODEL",
+    "TIMING_MISMATCH",
 )
 
 # SPEC Appendix B. Japanese is the default; English is the fallback.
@@ -61,6 +62,7 @@ CODE_LABELS: dict[str, dict[str, str]] = {
         "REUSE_MISMATCH": "兼用違い",
         "HOLD_BROKEN": "止め違い",
         "OFF_MODEL": "作画崩れの疑い",
+        "TIMING_MISMATCH": "タイミング違い",
     },
     "en": {
         "WRONG_COLOR": "Wrong colour",
@@ -83,6 +85,7 @@ CODE_LABELS: dict[str, dict[str, str]] = {
         "REUSE_MISMATCH": "Reused cel differs",
         "HOLD_BROKEN": "Change inside a hold",
         "OFF_MODEL": "Possible off-model drawing",
+        "TIMING_MISMATCH": "Timing differs from the timesheet",
     },
 }
 
@@ -108,6 +111,7 @@ CODE_MESSAGES: dict[str, dict[str, str]] = {
         "REUSE_MISMATCH": "兼用セルが元のカットのセルと違います",
         "HOLD_BROKEN": "止めのはずの間に絵が変わっています",
         "OFF_MODEL": "キャラクターの形がこの動画だけ前後と大きく違います（線画の他の部分は一致）",
+        "TIMING_MISMATCH": "納品されたコマの絵の切り替わりが、タイムシートと合っていません",
     },
     "en": {
         "WRONG_COLOR": "A colour differs from the colour model",
@@ -130,6 +134,7 @@ CODE_MESSAGES: dict[str, dict[str, str]] = {
         "REUSE_MISMATCH": "A reused cel differs from the original cel",
         "HOLD_BROKEN": "The picture changes inside a hold",
         "OFF_MODEL": "The character's shape differs strongly in this drawing only; the rest of the line art matches",
+        "TIMING_MISMATCH": "The delivered frames change drawing at different frames than the timesheet says",
     },
 }
 
@@ -521,6 +526,17 @@ SPILL_CONFIDENCE: float = 0.8
 CANVAS_CONFIDENCE: float = 0.95
 NAMING_CONFIDENCE: float = 0.9
 LAYER_COUNT_CONFIDENCE: float = 0.9
+
+# 7.22 TIMING_MISMATCH (SPEC): each drawing's duration on the timesheet against the delivered frames. Grey levels are of 96x54 thumbnails (0-255).
+TIMING_THUMB: tuple[int, int] = (96, 54)
+TIMING_SAME_MAD: float = 0.4  # two delivered frames closer than this are the same picture (a drawing held); video compression noise stays far below it
+TIMING_CHANGE_MAD: float = 1.0  # at least this much is a change of picture; between the two is neither (not counted either way)
+TIMING_MIN_SAME_SHARE: float = 0.15  # a delivery with fewer held frames than this is moving all the time (a camera move): its timing cannot be judged, nothing is flagged
+TIMING_MATCH_TOLERANCE: int = 2  # a sheet change and a delivered change this many frames apart (after the running offset) are the same change, shifted (1 when sheet changes are two frames apart)
+TIMING_CONFIDENCE: float = 0.8  # a boundary that moved
+TIMING_MISSING_CONFIDENCE: float = 0.75  # a visible change on the sheet that the delivery lacks, or a change in the delivery that the sheet lacks
+TIMING_COUNT_CONFIDENCE: float = 0.85  # the delivery has more or fewer frames than the sheet
+TIMING_UNREADABLE_CONFIDENCE: float = 0.9
 
 
 # SPEC 7.16 shape jump check (影・ハイライトの形飛び). Pixel limits are for a 1080-line frame and scale with the frame height.

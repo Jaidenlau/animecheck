@@ -656,3 +656,11 @@ Why, and what would change it:
 * **The package is a zip with a console exe, not an installer.** A double-click opens a black console window that must stay open.
 * **PSD support in the package** is checked on a PSD delivery made by our own test fixture, not on a real studio PSD.
 
+## TIMING_MISMATCH (Step 43)
+
+* **Needs the delivered frames, which a cut folder does not normally have.** `cut.json` `delivered` must name a video or a folder of frames of the finished cut. Nothing in the converters (`run`, `from-tga`, ...) fills it in, so today it is set by hand. A studio that delivers only the per-drawing cels cannot be checked for timing.
+* **Tested on hand-made cuts only** (160x90, solid shapes) and a synthetic cut rendered from itself: no real studio delivery, no real compression of a real finished cut. The thresholds (0.4 same, 1.0 change on 96x54 grey thumbnails) are chosen to sit well above lossless noise and mp4v noise on those; H.264 at low bitrates on real footage may need a larger dead band. Not measured.
+* **A delivery that moves all the time is not judged** (a camera move or a pan over every frame): it gets no change flags, so a timing error inside such a shot is missed. A frame-count difference is still reported.
+* **Cannot tell which side is wrong.** It says the delivery and the sheet disagree and gives both durations; whether the sheet or the render is right is for a person to decide. A drawing held one frame longer is two flags (that drawing is a frame too long, the next a frame too short).
+* **Changes too close together can be matched to the wrong partner** (sheet changes every frame or two with a shift of two frames); the tolerance drops to one frame there, which turns a two-frame shift into a missing and an extra change.
+

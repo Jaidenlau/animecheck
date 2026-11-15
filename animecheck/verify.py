@@ -20,7 +20,7 @@ from pydantic import BaseModel, Field
 from animecheck import config
 from animecheck.i18n import PLAIN, code_label
 
-FILE_LEVEL = ("FRAME_ORDER", "NAMING", "CANVAS_SPEC", "LAYER_COUNT")  # flags about a whole drawing or layer, with no box
+FILE_LEVEL = ("FRAME_ORDER", "NAMING", "CANVAS_SPEC", "LAYER_COUNT", "TIMING_MISMATCH")  # flags about a whole drawing or layer, with no box
 PIXEL_TOL = 10  # a cel pixel counts as changed when a channel differs by more than this (re-exports shift a value or two)
 MIN_CHANGE_PX = 8  # a changed patch smaller than this is noise
 MARGIN_PX = 10  # how far around a flagged box the retake may legitimately have worked

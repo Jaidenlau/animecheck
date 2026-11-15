@@ -23,6 +23,7 @@ from animecheck.checks.registration import RegistrationCheck
 from animecheck.checks.reuse import ReuseCheck
 from animecheck.checks.shape_jump import ShapeJumpCheck
 from animecheck.checks.studio_spec import CanvasSpecCheck, NamingCheck
+from animecheck.checks.timing import TimingCheck
 from animecheck.checks.trace_lines import TraceLinesCheck
 from animecheck.checks.variant import VariantCheck
 from animecheck.checks.wrong_layer import WrongLayerCheck
@@ -53,6 +54,7 @@ ALL_CHECKS: tuple[type[Check], ...] = (
     ReuseCheck,
     HoldCheck,
     OffModelCheck,
+    TimingCheck,
 )
 
 

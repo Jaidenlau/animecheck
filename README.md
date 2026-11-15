@@ -178,6 +178,7 @@ If macOS refuses to open it the first time ("Apple cannot check it for malicious
 | REGISTRATION | ズレ | A drawing that jumps off the path its neighbours give it, with the next drawing jumping back |
 | FLICKER | ちらつき | A part that changes colour on one or two drawings and changes back |
 | TRACE_LEFT | 色トレス残り | A leftover red, blue or green trace line |
+| TIMING_MISMATCH | タイミング違い | When the delivered frames change drawing against the timesheet (needs `delivered` in cut.json: a video or a folder of frames) |
 
 A false alarm costs more than a miss, because inspectors stop trusting a tool that cries wolf. When a check is unsure it lowers its confidence or stays silent.
 
