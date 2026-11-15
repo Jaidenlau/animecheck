@@ -50,6 +50,8 @@ class FrameOrderCheck(Check):
         out: list[Flag] = []
         for d in referenced:
             absent = [k for k in _REQUIRED if cut.path_for(k, layer, d) is None]
+            if layer in cut.skipped and cut.skipped[layer].source == "auto" and len(absent) < len(_REQUIRED):
+                continue  # a background or CG layer has no line art: one picture per drawing is all it needs (SPEC 7.21)
             if not absent:
                 continue
             frames = cut.timesheet.frames_showing(layer, d)

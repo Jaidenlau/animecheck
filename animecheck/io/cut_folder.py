@@ -14,8 +14,10 @@ from pathlib import Path
 
 import numpy as np
 from PIL import Image
+from pydantic import ValidationError
 
 from animecheck.layers import skipped_cel_layers
+from animecheck.materials import classify_layers, skipped_note
 from animecheck.schemas import Cut, CutMeta, Palette, StudioSpec, TimeSheet
 
 KINDS = ("line", "paint", "shadow", "shadow2", "highlight", "key")
@@ -81,8 +83,22 @@ def load_cut(path: str | Path, use_masks: bool = True) -> Cut:
     root = Path(path)
     if not root.is_dir():
         raise CutFormatError(f"not a folder: {root}")
-    meta = CutMeta(**_read_json(root / "cut.json"))
-    palette = Palette(**_read_json(root / "palette.json"))
+    try:
+        meta = CutMeta(**_read_json(root / "cut.json"))
+    except ValidationError as e:
+        raise CutFormatError(f"{root / 'cut.json'}: {e}") from e
+    for r in meta.reused:
+        if r.layer not in meta.layers:
+            raise CutFormatError(f"{root / 'cut.json'}: reused cel {r.layer}_{r.drawing}: layer {r.layer} is not a layer of this cut ({', '.join(meta.layers)})")
+    for h in meta.holds:
+        if h.layer is not None and h.layer not in meta.layers:
+            raise CutFormatError(f"{root / 'cut.json'}: holds {h.start}-{h.end}: layer {h.layer} is not a layer of this cut ({', '.join(meta.layers)})")
+    raw_palette = Palette(**_read_json(root / "palette.json"))
+    try:
+        palette = raw_palette.resolve(meta.variant)  # the colours every check judges this cut against (SPEC 4, colour variants)
+    except ValueError as e:
+        raise CutFormatError(f"{root / 'cut.json'}: {e}") from e
+    variants = {name: raw_palette.resolve(name) for name in raw_palette.variant_names()} if raw_palette.variants else {}
     timesheet = _read_timesheet(root / "timesheet.csv", meta.layers)
     files = _scan_files(root)
     if use_masks and meta.transparent_dir:
@@ -91,7 +107,14 @@ def load_cut(path: str | Path, use_masks: bool = True) -> Cut:
         skipped = skipped_cel_layers(root, meta, [*meta.layers, *(la for kind in KINDS for la in files.get(kind, {}))])
     except ValueError as e:
         raise CutFormatError(str(e)) from e
-    return Cut(root=root, meta=meta, palette=palette, timesheet=timesheet, files=files, skipped=skipped, studio=_read_studio(root))
+    materials: dict[str, str] = {}
+    if meta.detect_materials:  # a background animation or a 3D CG layer is not painted from the colour model (SPEC 7.21)
+        materials = classify_layers(root, meta, palette, files, set(skipped))
+        for layer, kind in materials.items():
+            if kind in ("background", "cg"):
+                skipped[layer] = skipped_note(layer, meta.layer_names.get(layer, layer), kind)
+    return Cut(root=root, meta=meta, palette=palette, timesheet=timesheet, files=files, skipped=skipped, studio=_read_studio(root), variants=variants,
+               materials=materials)
 
 
 def _read_studio(root: Path) -> StudioSpec | None:

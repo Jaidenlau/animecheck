@@ -41,6 +41,10 @@ def main(ctx: typer.Context) -> None:
     if ctx.invoked_subcommand and ctx.invoked_subcommand != "log-path":
         applog.install_excepthook()
         applog.start_command(ctx.invoked_subcommand)
+    if ctx.invoked_subcommand and not ctx.invoked_subcommand.startswith("update-"):
+        from animecheck import updates
+
+        updates.apply_active()  # the installed, signed update's settings (never fatal: one that does not verify is ignored)
 
 
 def _log_error(command: str, e: Exception) -> None:
@@ -137,6 +141,7 @@ def make_evalset(
 def check_cmd(
     cut: Annotated[Path, typer.Argument(help="Cut folder to check (never modified).")],
     out: Annotated[Path, typer.Option("--out", help="Report file to write; report.json goes next to it.")] = Path("report.html"),
+    false_alarm_filter: Annotated[Optional[Path], typer.Option("--false-alarm-filter", help="OFF by default. A trained filter model (SPEC 18): a shown flag that looks like a false alarm moves to the low-confidence list.")] = None,
 ) -> None:
     """Run every check on a cut and write the HTML and JSON report."""
     _licence_gate()
@@ -147,6 +152,16 @@ def check_cmd(
         typer.echo(str(e), err=True)
         raise typer.Exit(1) from e
     report = run_all(loaded)
+    if false_alarm_filter is not None:
+        from animecheck import falsealarm
+
+        try:
+            model = falsealarm.Model.load(false_alarm_filter)
+        except (OSError, ValueError) as e:
+            typer.echo(f"{false_alarm_filter}: {e}", err=True)
+            raise typer.Exit(1) from e
+        cache: dict = {}
+        report = report.model_copy(update={"flags": falsealarm.apply(report.flags, model, lambda f: falsealarm.crop_for_flag(loaded, f, cache))})
     html_path = write_html(out, loaded, report)
     json_path = html_path.with_suffix(".json")
     json_path.write_text(report_to_json(report), encoding="utf-8")
@@ -461,6 +476,28 @@ def from_tga_cmd(
     typer.echo(f"Wrote {res.out}: {res.drawings} drawings, layers {','.join(res.layers)}, {res.frames} frames, {res.size[0]}x{res.size[1]}")
 
 
+@app.command("from-images")
+def from_images_cmd(
+    src: Annotated[Path, typer.Argument(help="Folder of numbered PNG or TIFF files (A0001.png, A_0001.tif, A-001.png, or A/0001.png). Never modified.")],
+    out: Annotated[Path, typer.Option("--out", help="New cut folder (must not exist or be empty).")],
+    palette: Annotated[Optional[Path], typer.Option("--palette", help="palette.json; default is palette.json in the source folder.")] = None,
+    timesheet: Annotated[Optional[Path], typer.Option("--timesheet", help="timesheet.csv; default is one frame per drawing number.")] = None,
+    kind: Annotated[str, typer.Option("--kind", help="Plane for files not in a line/paint/shadow/highlight folder.")] = "paint",
+    fps: Annotated[int, typer.Option(help="Frames per second.")] = 24,
+) -> None:
+    """Convert a folder of numbered PNG or TIFF files (8 or 16 bits, RGB or RGBA) into a v0 cut folder."""
+    from animecheck.io.adapters import image_seq
+
+    try:
+        res = image_seq.convert_image_folder(src, out, palette=palette, timesheet=timesheet, default_kind=kind, fps=fps)
+    except image_seq.TgaError as e:
+        typer.echo(str(e), err=True)
+        raise typer.Exit(1) from e
+    for n in res.notes:
+        typer.echo(f"  - {n}")
+    typer.echo(f"Wrote {res.out}: {res.drawings} drawings, layers {','.join(res.layers)}, {res.frames} frames, {res.size[0]}x{res.size[1]}")
+
+
 @app.command("from-tlv")
 def from_tlv_cmd(
     src: Annotated[Path, typer.Argument(help="An OpenToonz level (.tlv). Its palette (.tpl) is read from the same place. Never modified.")],
@@ -697,6 +734,67 @@ def import_colour_sheet_cmd(
         raise typer.Exit(1)
     out.write_text(json.dumps(json.loads(built.palette.model_dump_json()), ensure_ascii=False, indent=2), encoding="utf-8")
     typer.echo(f"Wrote {out}: {built.used} parts for {built.palette.character!r}. Check it before using it on a real cut.")
+
+
+@app.command("update-install")
+def update_install_cmd(
+    package: Annotated[Path, typer.Argument(help="An update package (.passato-update) you were given. Checked completely before anything is installed.")],
+) -> None:
+    """Install a signed update package from a file (offline; thresholds and wording only, never code)."""
+    from animecheck import updates
+
+    try:
+        item = updates.install(package)
+    except (updates.UpdateError, OSError) as e:
+        typer.echo(str(e), err=True)
+        raise typer.Exit(1) from e
+    for lang in updates.LANGS:
+        typer.echo(updates.message(item, lang))
+    typer.echo("次回の起動から有効です / It takes effect the next time the app starts / 下次启动时生效")
+
+
+@app.command("update-status")
+def update_status_cmd() -> None:
+    """Show the installed updates and the one in force."""
+    from animecheck import updates
+
+    items = updates.installed()
+    cur = updates.active_serial()
+    if not items:
+        for lang in updates.LANGS:
+            typer.echo(updates.message(None, lang))
+        return
+    for i in items:
+        typer.echo(("* " if i.serial == cur else "  ") + updates.message(i, "ja") + " / " + updates.message(i, "en"))
+
+
+@app.command("update-rollback")
+def update_rollback_cmd() -> None:
+    """Go back to the update before the active one (or to the app's own settings). Nothing is deleted."""
+    from animecheck import updates
+
+    try:
+        item = updates.rollback()
+    except updates.UpdateError as e:
+        typer.echo(str(e), err=True)
+        raise typer.Exit(1) from e
+    for lang in updates.LANGS:
+        typer.echo(updates.message(item, lang))
+
+
+@app.command("support-bundle")
+def support_bundle_cmd(
+    out: Annotated[Path, typer.Option("--out", help="Where to write the zip (サポート用データ). Nothing is sent anywhere.")] = Path("passato-support.zip"),
+) -> None:
+    """サポート用データを書き出す: a zip of logs and settings (no images, no studio files) you can choose to send us."""
+    from animecheck import support
+
+    b = support.build(out)
+    typer.echo(f"サポート用データを書き出しました / Wrote the support data: {b.path}")
+    for name, size in b.files.items():
+        typer.echo(f"  {name}  {size} bytes")
+    typer.echo("画像やスタジオのファイルは含まれません。送るかどうかはご自身で決めてください。 / No images or studio files are inside. Whether to send it is up to you.")
+
 
 
 @app.command("studio")

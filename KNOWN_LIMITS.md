@@ -561,3 +561,81 @@ Tested on hand-made samples only (CSV, a hold-mark traditional sheet, an in-memo
 ## Step 40: version compare view
 
 Frames are compared by number only: a re-timed version (frames inserted or dropped) shows every later frame as different; no alignment is attempted (the TV-vs-BD harness, Step 38, aligns video). A cut is compared as the camera sees it (all layers stacked), so a change inside one layer that is hidden by another is not seen. A re-graded or differently cropped version differs everywhere. Videos are scanned at 480 px, so a change smaller than about 0.04% of the picture is not boxed; a long clip takes as long as reading it twice. The page is checked in a browser on a synthetic cut pair (screenshots of all four modes, Japanese and English), not on real studio versions.
+## Parallel branch: input formats, colour variants, reused cels, held frames, off-model (Steps 32 to 36)
+
+Everything here was built and tested on **synthetic and hand-made art only**: no studio cut with colour variants, 兼用 or 止め declarations was available,
+and the declaration formats (`variants`, `variant`, `reused`, `holds` in `palette.json` / `cut.json`) are my reading of the request, not a studio's.
+
+* **`.clip` is not read (Step 32).** CLIP STUDIO PAINT files are a proprietary container (a chunked file with an embedded SQLite database and compressed tile
+  data) with no public specification, and there was no sample on this Mac to build or test a parser against. A guessed parser would be unverified code on the path of
+  studio deliveries, so none was written. Export from CLIP STUDIO as a PNG or TIFF sequence (`from-images`) or a layered PSD (the PSD adapter). A real `.clip`
+  sample would let a reader be built and checked.
+* **Image sequences.** 16-bit channels are scaled to 8 bits, so the checks see 8-bit paint (a colour managed at 16 bits loses its lowest 8 bits). Greyscale, indexed and
+  CMYK files are refused rather than guessed. A line plane saved without alpha is imported as it is (the paper is opaque) and the notes say so; the adapter does not
+  decide which pixels are paper. The web upload does not yet accept PNG / TIFF sequences (only the TGA and PSD folders); the command line does.
+* **Colour variants (7.17).** Judged on flat regions only, like 7.1: soft edges and gradients that blend a variant's colours are not counted. A variant whose colours
+  are within ΔE 6 of the cut's own tells nothing and a cut that differs only in such colours is not flagged. A drawing is judged wrong only when most of the
+  discriminating paint is the other variant (60%); a drawing half in each variant is left to WRONG_COLOR. `synthetic/variants.py` repaints by exact colour, so the
+  test cuts are flat.
+* **Reused cels (7.18).** Compares files, not intent: a cel that was legitimately touched up (a new highlight) is a difference. The original is found by the path in
+  `cut.json`; a moved folder gives a low "cannot be verified" flag. 1 to 3 differing pixels stay below the display line.
+* **Held frames (7.19).** Holds come only from `cut.json` (`holds`). The XDTS adapter and the timesheet CSV do not keep hold marks (they collapse them into repeated
+  drawing numbers), and a drawing held under one number cannot change, so without a declaration the check has nothing to judge. Wiring the XDTS hold symbols
+  into `holds` is a small adapter change that needs a real timesheet to check.
+* **Off-model (7.20): low recall by design, not validated on real art.** `scripts/eval_off_model.py` on 6 clean production cuts (960x540, 24 frames, seeds 1 to 6):
+  **0 flags** (none at 0.6 or above, none below). The same cuts with one drawing's head squeezed to 55% width (`synthetic/inject_offmodel.py`): found on **5 of 6** at
+  0.45 (the low-confidence list), **0 of 6 at 0.6 or above**, 0 flags on other drawings. The strong confidence (0.65) needs a held pose with two like drawings on each side,
+  and a walking figure never holds one, so on the production preset it never fires; the hand-made held-pose figures in `tests/test_off_model.py` show it can. One miss (seed 3) is a
+  drawing the check could not judge (the figure moved or the neighbours disagreed). Expect a blink, a smear or an intended pose between two like drawings to be flagged
+  at 0.45 as well: that is why it is low. Thresholds were set on synthetic figures; real cels are needed before they mean anything for a studio.
+
+## Hard materials (Step 37, SPEC 7.21): what was measured
+
+Four synthetic presets (`textured`, `bg_animation`, `crowd`, `cg_mixed`) and a classifier of layers (`materials.py`, run by `load_cut`). All numbers are on synthetic art.
+
+* **Clean cuts of every new preset: 0 flags at 0.6 or above** (2 seeds each, 960x540 and, for textured and crowd, 1920x1080). Without detection the background and CG presets raised
+  20 to 29 and about 637 WRONG_COLOR flags per cut plus 6 FRAME_ORDER ("line file not found") flags; with it they raise none and the layers are listed under 未検査レイヤー.
+* **`evalset50_v8` is identical before and after** (`animecheck eval`, 50 cuts: every code's injected / found / missed / false-alarm counts, 0 flags on the 50 clean cuts, 3 low-confidence
+  flags on them), so recall is unchanged: WRONG_COLOR 110/110, MISSED_PAINT 98/109, DUST 109/109, LINE_GAP 52/111, WRONG_LAYER 110/111, FRAME_ORDER 110/110, REGISTRATION 12/113, FLICKER 100/117, TRACE_LEFT 110/110.
+* **Textured and crowd need no handling on synthetic art.** The pencil-textured preset (stroke alpha dips under the line threshold in places, graphite grain near strokes) raises only 1 to 3 LINE_GAP flags at 0.4,
+  and a 72-figure crowd none, because the existing checks already stay quiet on them (palette regions need identical colours; dust has a long guard distance). They are noticed (`Cut.materials`) and still
+  checked. A real brush texture or a real crowd of 50 figures at 40 px may do worse: that needs real cels.
+* **Classification on the real data at hand** (OpenToonz sample, PaintBucket-Character, the practice pack): no layer is called background, CG or textured. "crowd" fires on the colour-model sheet
+  (22 pieces: its labels) and on one PaintBucket frame (24 pieces of 3D-render line dashes), which does nothing because crowd is only noted.
+* **The risk of the skip.** A layer is skipped only when it is mostly outside the colour model AND either covers 60% of the frame or is shaded rather than flat. A converted real screenshot (`from-frame`)
+  or a cel whose `palette.json` is far from its paint could meet that and be listed as not checked instead of checked; the report always lists it, and `cut.json` `"detect_materials": false` checks it as a cel.
+  Real 背景動画 and 3DCG layers were not available; the thresholds are set on synthetic ones.
+
+## Offline updates and the support bundle (Step 38, SPEC 17)
+
+* **An update carries thresholds and wording, not code.** A packaged (PyInstaller) app cannot replace its own code safely, and an overlay of Python modules would not even be loaded by the frozen importer, so a code
+  change is a new installer. The update format has a signed file list, so a third kind of file could be added later.
+* **Only settings that code reads as `config.NAME` take effect.** `DEFAULT_TOLERANCE_DELTA_E` is copied at import time and is refused; a test fails if another module starts importing a setting by name. A constant that other constants
+  in `config.py` were computed from (derived at import) would change only itself.
+* **The signature key is the licence key** (domain-separated, so a licence is never an update). One leaked private key would sign both. No key rotation or revocation exists: a bad package can only be undone with `update-rollback`.
+  The check of `serial` is against what is installed on this computer, so deleting the updates folder allows an old package again.
+* **Not tried in a real browser:** the buttons use a file input and a blob download from the page. The endpoints and the page text are tested against a real server; the click path (file chooser, the download of the zip under the page's
+  `default-src 'none'` policy) was not driven with Playwright here.
+* **The support bundle keeps cut folder names and the studio name of the licence** (support needs them); the README says so. Home folder and user name are removed by text replacement, so a user name of fewer than 3 characters is not
+  replaced by name (the home path still is). A traceback line from a studio's own scripts, if any, is not recognised as private.
+
+## False-alarm filter v0 (Step 39, SPEC 18): measured, NOT recommended
+
+Off by default (`check --false-alarm-filter MODEL.json`). Trained on every flag of the 50 broken cuts of `evalset50_v8` (plus nothing from `feedback.jsonl`: none exists yet), judged at the display line (0.6):
+
+| set | filter | shown flags | false alarms | found / injected | precision | recall |
+|---|---|---|---|---|---|---|
+| `evalset50_v8`, 5-fold cross-validation (50 cuts; each cut judged by a model that never saw it) | off | 1229 | 8 | 811 / 1000 | 0.9935 | 0.8110 |
+| | **on** | 1214 | 6 | 798 / 1000 | 0.9951 | **0.7980** |
+| production preset, 8 held-out cuts (960x540, 24 frames, 12 injected errors each, seeds 101 to 108), model trained on all of v8 | off | 158 | 7 | 84 / 96 | 0.9557 | 0.8750 |
+| | **on** | 124 | 4 | 61 / 96 | 0.9677 | **0.6354** |
+
+**Verdict: do not turn it on.** Precision rises a little (by 0.002 and 0.012) but recall falls on both (by 1.3 and 24 points): on the production set the filter lowers 3 false alarms and 23 findings that were right.
+The "no recall loss" threshold rule holds on the data the model learned from (tested) and does not carry over to other cuts, which is the whole difficulty.
+
+Why, and what would change it:
+* **There is almost nothing to filter on synthetic art.** 8 false alarms in 1229 shown flags on v8 (0.65%). A filter that must keep every injected error cannot gain much from 8 examples, and it does not generalise from them. The checks are already tuned for precision on this art.
+* **The features are weak for what makes a flag wrong.** A flag is wrong because of drawing knowledge (is this mark part of the character?). Brightness, edge density and box size of a crop say little about that; the check's own confidence carries most of the information already.
+* **Real false alarms are not in the data.** The false alarms that matter (DUST on grain, MISSED_PAINT openings, LINE_GAP on open strokes on real cels, see the sections above) have no ground truth here. Judged flags from real cels (正しい / 誤検出 in the app, `export-feedback`, then `eval_filter.py report ... --feedback FILE`) are the data this needs; with a few hundred of them the same script re-measures it and prints the same recommendation.
+* The model, threshold and features are one fixed v0: no tuning of regularisation or features was done against the held-out set (it was run once).
+

@@ -72,6 +72,7 @@ LABELS_COLLAR = 6  # extra region on layer A under close_colors
 
 PRESETS: tuple[str, ...] = (
     "hair_strands", "finger_slits", "thin_lines", "thick_lines", "line_mix", "close_colors", "mixed_holds", "overlap_abc", "gradients", "aa_lines", "resized", "cel", "production",
+    "textured", "bg_animation", "crowd", "cg_mixed",
 )
 HARD_PRESETS: tuple[str, ...] = (
     "hair_strands", "finger_slits", "line_mix", "close_colors", "mixed_holds", "overlap_abc",
@@ -343,6 +344,24 @@ def _ball_labels(p: GenerateParams, g: _Geometry, j: int, n: int) -> np.ndarray:
     img = Image.new("L", (p.width, p.height), 0)
     ImageDraw.Draw(img).ellipse((x - r, y - r, x + r, y + r), fill=1)
     return np.asarray(img).copy()
+
+
+CROWD_COLS, CROWD_ROWS = 12, 6  # crowd: figures per row and column (72 small characters)
+
+
+def _crowd_labels(p: GenerateParams, i: int) -> np.ndarray:
+    """``crowd``: layer A is a grid of small characters, each drawn by the ordinary character builder in its own small cell with its own
+    phase, so the cut is clean by construction like every other label map. Cells are independent; a figure clipped by its cell's edge is
+    just a shape cut off there."""
+    sw, sh = p.width // CROWD_COLS, p.height // CROWD_ROWS
+    out = np.zeros((p.height, p.width), np.uint8)
+    for r in range(CROWD_ROWS):
+        for c in range(CROWD_COLS):
+            n = r * CROWD_COLS + c
+            sub = p.model_copy(update={"width": sw, "height": sh})
+            cell = _character_labels(sub, _geometry(p.seed * 1000 + n), i + n % p.drawings)
+            out[r * sh : (r + 1) * sh, c * sw : (c + 1) * sw] = cell[:sh, :sw]
+    return out
 
 
 def _clean_labels(labels: np.ndarray, min_px: int = MIN_REGION_PX) -> np.ndarray:
@@ -659,6 +678,8 @@ def generate_cut(out_dir: str | Path, params: GenerateParams | None = None) -> P
 
     features = expand_presets(p.presets)
     width = p.line_width
+    if "crowd" in features:
+        width = 2  # small figures: a thinner line
     if "thin_lines" in features:
         width = THIN_PX
     elif "thick_lines" in features:
@@ -684,6 +705,8 @@ def generate_cut(out_dir: str | Path, params: GenerateParams | None = None) -> P
             extras = _Extras()
             if layer == "A" and "cel" in features:
                 raw, extras.strokes = cel_labels(p.width, p.height, i, count, geo.sway, geo.ph_bob, geo.ph_arm, geo.head, geo.body)
+            elif layer == "A" and "crowd" in features:
+                raw = _crowd_labels(p, i)
             elif layer == "A":
                 raw = _character_labels(p, geo, i, features, extras)
             elif layer == "B":
@@ -752,6 +775,15 @@ def generate_cut(out_dir: str | Path, params: GenerateParams | None = None) -> P
         for plane in ("line", "paint", "shadow", "transparent"):
             for path in sorted((out / plane).glob("*.png")) if (out / plane).is_dir() else []:
                 _resize_back(path, RESIZE_SCALE)
+    if "textured" in features or "bg_animation" in features or "cg_mixed" in features:
+        from animecheck.synthetic import materials
+
+        if "textured" in features:
+            materials.apply_texture(out, p.seed)
+        if "bg_animation" in features:
+            materials.add_background_layer(out, p.seed, p.width, p.height)
+        if "cg_mixed" in features:
+            materials.add_cg_layer(out, p.seed, p.width, p.height)
     write_truth(Truth(cut_id=p.cut_id, errors=[]), out / "truth.json")
     return out
 

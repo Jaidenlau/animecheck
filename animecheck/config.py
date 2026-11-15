@@ -32,6 +32,10 @@ CODES: tuple[str, ...] = (
     "NAMING",
     "LAYER_COUNT",
     "SHAPE_JUMP",
+    "WRONG_VARIANT",
+    "REUSE_MISMATCH",
+    "HOLD_BROKEN",
+    "OFF_MODEL",
 )
 
 # SPEC Appendix B. Japanese is the default; English is the fallback.
@@ -53,6 +57,10 @@ CODE_LABELS: dict[str, dict[str, str]] = {
         "NAMING": "命名規則違反",
         "LAYER_COUNT": "レイヤー数の不一致",
         "SHAPE_JUMP": "影・ハイライトの形飛び",
+        "WRONG_VARIANT": "色変え違い",
+        "REUSE_MISMATCH": "兼用違い",
+        "HOLD_BROKEN": "止め違い",
+        "OFF_MODEL": "作画崩れの疑い",
     },
     "en": {
         "WRONG_COLOR": "Wrong colour",
@@ -71,6 +79,10 @@ CODE_LABELS: dict[str, dict[str, str]] = {
         "NAMING": "Naming rule broken",
         "LAYER_COUNT": "Layer count mismatch",
         "SHAPE_JUMP": "Shadow or highlight shape jump",
+        "WRONG_VARIANT": "Wrong colour variant",
+        "REUSE_MISMATCH": "Reused cel differs",
+        "HOLD_BROKEN": "Change inside a hold",
+        "OFF_MODEL": "Possible off-model drawing",
     },
 }
 
@@ -92,6 +104,10 @@ CODE_MESSAGES: dict[str, dict[str, str]] = {
         "NAMING": "名前が命名規則に合っていません",
         "LAYER_COUNT": "レイヤーの数がタイムシートと合っていません",
         "SHAPE_JUMP": "影やハイライトの形・位置がこの動画だけ前後と合っていません",
+        "WRONG_VARIANT": "このカットの色変え（指定の色セット）と違う色セットで塗られています",
+        "REUSE_MISMATCH": "兼用セルが元のカットのセルと違います",
+        "HOLD_BROKEN": "止めのはずの間に絵が変わっています",
+        "OFF_MODEL": "キャラクターの形がこの動画だけ前後と大きく違います（線画の他の部分は一致）",
     },
     "en": {
         "WRONG_COLOR": "A colour differs from the colour model",
@@ -110,6 +126,10 @@ CODE_MESSAGES: dict[str, dict[str, str]] = {
         "NAMING": "A name does not follow the naming rule",
         "LAYER_COUNT": "The layers do not match the timing sheet",
         "SHAPE_JUMP": "A shadow or highlight differs in this drawing only; the drawings before and after agree",
+        "WRONG_VARIANT": "Painted with a different colour variant than the cut's",
+        "REUSE_MISMATCH": "A reused cel differs from the original cel",
+        "HOLD_BROKEN": "The picture changes inside a hold",
+        "OFF_MODEL": "The character's shape differs strongly in this drawing only; the rest of the line art matches",
     },
 }
 
@@ -634,3 +654,70 @@ VIDEO_SKIP_MIN_STEP_PX: float = 0.8  # a camera step shorter than this (analysis
 VIDEO_SKIP_STEADY_CV: float = 0.2
 VIDEO_PULLDOWN_FPS: tuple[float, float] = (29.9, 30.1)
 VIDEO_PULLDOWN_COVER: float = 0.8
+
+# --- Colour variants (色変え), SPEC 7.17 ---------------------------------------------------------------------------------------------------
+# Two colour sets count as different at a colour only if they are at least this far apart (ΔE 6 is the palette check's "far" line). Colours
+# nearer than that, or shared by two variants, say nothing about which variant a drawing was painted in and are not counted.
+VARIANT_SEPARATION_DELTA_E: float = 6.0
+# A drawing is painted in the wrong variant when at least this share of the painted area that tells the variants apart (the area that is one
+# variant's colour and not the cut's own) is another variant's colour. A few regions in another variant's colour are WRONG_COLOR's, not this.
+VARIANT_MIN_SHARE: float = 0.6
+# From this share the whole drawing is in the other variant and the confidence is the higher one.
+VARIANT_STRONG_SHARE: float = 0.9
+VARIANT_CONFIDENCE: float = 0.9
+VARIANT_PARTIAL_CONFIDENCE: float = 0.75
+# The area of other-variant colour needed before the share means anything: a fraction of the frame, never under 30 px (paint regions under
+# 20 px are not looked at by the palette check either).
+VARIANT_MIN_AREA_FRACTION: float = 0.0002
+VARIANT_MIN_AREA_PX: int = 30
+
+# --- Pixel comparison of two drawings that should be the same: reused cels (7.18) and held frames (7.19) -----------------------------------
+# A pixel differs when a channel differs by more than this many levels of 255: a re-export or a colour-managed copy moves values by a few
+# levels, a real change moves them by far more.
+COMPARE_PIXEL_TOLERANCE: int = 6
+# Colour is compared only where one of the two pixels is visible (alpha above this); under it the RGB of a transparent pixel is noise.
+COMPARE_VISIBLE_ALPHA: int = 16
+# Differing pixels this close together are one change, so one patch is one flag and not a scatter of them.
+COMPARE_MERGE_PX: int = 3
+# A change of at least this many differing pixels is clear (0.9); from COMPARE_MIN_AREA_PX it is likely (0.7); under it 0.4, below the
+# display line: a pixel or two is as likely noise from a re-export as a mistake (precision over recall).
+COMPARE_STRONG_AREA_PX: int = 20
+COMPARE_MIN_AREA_PX: int = 4
+COMPARE_CONFIDENCE: float = 0.9
+COMPARE_SMALL_CONFIDENCE: float = 0.7
+COMPARE_TINY_CONFIDENCE: float = 0.4
+COMPARE_MAX_FLAGS_PER_PLANE: int = 8  # a plane that differs everywhere does not become a flood of flags
+# The original of a reused cel could not be read: nothing was verified, so it stays below the display line.
+REUSE_UNVERIFIED_CONFIDENCE: float = 0.5
+
+# --- Off-model drawings (作画崩れ), SPEC 7.20 -----------------------------------------------------------------------------------------------
+OFF_MAX_SHIFT_PX: float = 4.0  # the figure may not move more than this (at 1080 lines) between p, n and q, or the triplet is not judged
+OFF_LINE_COVERAGE: float = 0.7  # at least this share of the line art of n lies on its neighbours': the same figure, not a redraw. Lower than
+# the shadow check's 0.85 because the deformed part itself is part of the line art and a large deformation uncovers a large share of it.
+OFF_TOLERANCE_PX: int = 5  # how far an outline may sit from both neighbours' and still be "the same shape"
+OFF_MIN_AREA_PX: int = 400  # smallest patch of changed outline that counts (scaled with the square of the height ratio)
+OFF_LINE_WINDOW_GROW: int = 3  # the line art is compared in the patch's box grown by this many tolerances (the wide window would dilute it)
+OFF_LINE_CHANGE_SHARE: float = 0.25  # share of the line art in the patch's window that must differ: a change of paint alone is not off-model
+OFF_OUTSIDE_COVERAGE_MIN: float = 0.9  # share of n's line art outside the window that lies on the neighbours': "otherwise matches"
+OFF_CONFIDENCE: float = 0.45  # below REPORT_MIN_CONFIDENCE: an intended pose, blink or smear looks the same, so only the low list
+OFF_STRONG_CONFIDENCE: float = 0.65  # never higher
+OFF_STRONG_SHIFT_PX: float = 3.0
+OFF_STRONG_OUTSIDE_COVERAGE: float = 0.97
+OFF_STRONG_AGREE: float = 0.95  # IoU of the neighbours (two on each side) in the window
+OFF_STRONG_AREA_FACTOR: float = 1.5
+
+# --- Hard materials, SPEC 7.21 -------------------------------------------------------------------------------------------------------------
+# A layer is judged on a copy of one or two of its paint drawings decimated by two. All the numbers are for 8-bit art.
+MATERIAL_MIN_OPAQUE_PX: int = 2000  # fewer opaque pixels (decimated) than this: nothing to judge, the layer is a cel
+MATERIAL_NEAR_LEVELS: int = 24  # a pixel is "near the colour model" when every channel is within this many levels of one of its colours
+MATERIAL_BACKGROUND_COVERAGE: float = 0.6  # a layer that opaquely covers this share of the frame is a full-frame picture, not a cel
+MATERIAL_SHADED_COLOURS: int = 200  # a CG layer has at least this many distinct colours (a flat cel has a few dozen to a few hundred, but is flat)
+MATERIAL_CG_FLAT_SHARE: float = 0.5  # CG is shaded: under this share of its pixels equal their neighbours
+MATERIAL_GRAIN_MAX_STEP: int = 40  # steps between neighbouring pixels larger than this are edges, not grain
+MATERIAL_GRAIN_MIN_STEP: float = 3.0  # grain: the mean small step is at least this many levels (a smooth ramp is about 1)
+MATERIAL_FOREIGN_NEAR: float = 0.30  # background / CG only when under this share of the layer is near the colour model: it is not painted from it
+MATERIAL_TEXTURE_FLAT_SHARE: float = 0.15  # a cel is flat: most opaque pixels equal their neighbours (anti-aliased art 0.3 to 0.9); brush grain leaves almost none
+MATERIAL_TEXTURE_NEAR: float = 0.60  # textured cel: the colours still lie around the colour model's
+CROWD_MIN_PIECES: int = 20  # separate pieces of line art of figure size at which a drawing is a crowd (a cel has a handful)
+CROWD_MIN_PIECE_PX: int = 60  # (decimated) pixels of line a piece needs to count
+CROWD_MAX_HEIGHT_FRACTION: float = 0.35  # a piece taller than this share of the frame is a main figure, not a crowd member

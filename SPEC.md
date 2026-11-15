@@ -118,6 +118,8 @@ cut_001/
 
 **TGA image sequences.** `animecheck from-tga <folder> --out <cut>` (adapter `io/adapters/tga.py`, Pillow only) converts numbered TGAs (`A0001.tga`, `A_0001.tga`, `A-001.tga`, or `A/0001.tga`) into this format. It reads 8-bit RGB and RGBA, RLE or not, with any origin flag (the image always comes out upright). A TGA is one plane: a `line/`, `paint/`, `shadow/` or `highlight/` folder (or 線, 塗り, 影, ハイライト) names it, otherwise `--kind` (default paint). Drawing numbers are kept, so a gap stays a gap and check 7.6 reports it. A sequence has no timing: the adapter writes one frame per drawing number unless `--timesheet` is given. `palette.json` comes from `--palette` or the source folder. Unsupported (indexed, greyscale, 15/16-bit), truncated or damaged files, mixed sizes, and duplicate drawings are refused with a Japanese and an English message naming the file; nothing is written unless every file is good, and the source is never modified.
 
+**PNG and TIFF image sequences.** `animecheck from-images <folder> --out <cut>` (adapter `io/adapters/image_seq.py`, Pillow only) converts numbered `.png`, `.tif` and `.tiff` files the same way `from-tga` does: the same names (`A0001`, `A_0001`, `A-001`, `A/0001`), the same plane folders (`line`, `paint`, `shadow`, `highlight`, or 線, 塗り, 影, ハイライト; otherwise `--kind`, default paint), the same timesheet rule (one frame per drawing number unless `--timesheet`), the same `palette.json` rule. It reads RGB and RGBA at 8 or 16 bits per channel; 16-bit channels are scaled to 8 (`round(v / 257)`) and the notes say how many files were. A file without alpha is opaque; a line, shadow or highlight plane saved that way is listed in the notes (the paper is not transparent and the adapter never guesses which pixels are paper). Refused with a Japanese and an English message naming the file, nothing written: greyscale, indexed, CMYK and 1-bit images, multi-page TIFFs, empty or damaged files, mixed sizes, two files for one drawing, a name with no layer or number. CLIP STUDIO PAINT `.clip` files are NOT read directly: the format is a proprietary container (chunked file with an embedded SQLite database and compressed tile data) with no public specification, and no sample file was available to build or test a parser against, so a guessed parser would be unverified code on the path of studio deliveries. A `.clip` is exported from CLIP STUDIO as a PNG or TIFF sequence (or a layered PSD, which the PSD adapter reads) and goes through the adapters above.
+
 **Naming:** `<layer letter>_<drawing number 4 digits>.png`. Layer letters A, B, C are standard cel layers in anime (A is usually the main character). One drawing can be shown on several frames (held on 2s or 3s), which is why the timesheet exists.
 
 **palette.json**
@@ -138,6 +140,8 @@ cut_001/
 ```
 
 `gradients` is optional (default none). Each entry is a pair of colour names between which the studio allows a smooth blend (グラデーション) or airbrush (ブラシ): a part name means its normal colour, `<part>_shadow` and `<part>_highlight` its other colours. A name that is not in the palette is an error. Declared pairs are tolerated a little more by 7.1 and 7.5 (below); a pair that is not declared can still be recognised from its shape.
+
+**Colour variants (色変え).** `palette.json` may hold named variants of the colour model: `"variants": {"night": {"skin": {"normal": [..], "shadow": [..]}, "hair": {"normal": [..]}}, "sunset": {..}}`. Each variant maps a part name to the colours that differ (`normal`, `shadow`, `shadow2`, `highlight`); a part or colour left out is the base palette's. The base palette itself is the variant `default` (the name is reserved). A part name that is not in the palette is an error. `cut.json` says which variant a cut is meant to be painted in: `"variant": "night"`. The loader then resolves that variant into the cut's palette, so every check judges the cut against the colour set it should use (7.1 WRONG_COLOR, 7.5, 7.8, ...). A variant the palette does not have is refused when the cut is loaded, naming the variants it does have. A cut that names no variant is judged against the base palette, and 7.17 does not run. A palette without `variants` and a cut.json without `variant` are written exactly as before.
 
 Normal colours belong on the paint layer. Shadow colours belong on the shadow layer. If a studio paints shadows on the same layer, `cut.json` says `"shadow_on_paint_layer": true` and the wrong-layer check is skipped.
 
@@ -381,6 +385,73 @@ Method (per layer, per plane among `shadow`, `shadow2`, `highlight`; drawings in
 
 Injection (`synthetic/inject_shape.py`, own module so older eval sets stay byte-identical): in a drawing with both neighbours, the plane file only is changed: the mask is moved by 14 to 30 px, or one blob is removed, or a blob of 40 to 60 px is grown over a clean area; the line and paint files are untouched. Truth box is the changed area.
 
+### 7.17 Wrong colour variant check (色変え違い)
+
+Goal: a drawing painted in another variant's colours than the cut's own.
+
+Method (only for a cut that names a `variant` of a palette that has variants):
+
+1. Take the flat paint regions of every drawing as in 7.1 step 1 and 2, on the paint, shadow, shadow2 and highlight planes.
+2. A region's colour is *the cut's own* when it is within the tolerance (ΔE under `tolerance_delta_e`) of a colour of the cut's variant, and *another variant's* when it is within the tolerance of a colour of that variant. Only colours that tell the two apart count: a colour of variant V that is at least `VARIANT_SEPARATION_DELTA_E` (6) from every colour of the cut's own variant (and the reverse). A colour the two variants share, or that is nearer than that, says nothing and is left out.
+3. For each other variant V, the share is the painted area in V-only colours divided by the area in V-only plus own-only colours. A drawing is painted in V when the share is at least `VARIANT_MIN_SHARE` (0.6) and the V-only area is at least `VARIANT_MIN_AREA_FRACTION` of the frame (0.02%, never under 30 px). The variant with the most V-only area wins.
+4. Flag WRONG_VARIANT, high severity. Drawings of one layer painted in the same wrong variant are one flag (a cut painted in the wrong set is one finding, not one per drawing): `drawing` is the first of them, `frames` are all their frames, `bbox` is None; a single drawing gets the box around its V-only regions. Confidence 0.9 when the share is at least 0.9 (every drawing of the flag), else 0.75.
+5. 7.1 does not repeat the finding: in a drawing judged painted in V, regions in V-only colours are not reported as WRONG_COLOR. Anything else in that drawing, and every drawing not judged wrong, is judged as before. A few regions in another variant's colour (share under 0.6) are ordinary WRONG_COLOR; so is a colour that exists in no variant.
+
+False alarm guards: a cut with no declared variant is not judged; shared colours are ignored; the check only reads pixels.
+
+### 7.18 Reused cel check (兼用)
+
+Goal: a cel shared with another cut is the same picture as the original.
+
+`cut.json` lists the cels this cut takes from another cut: `"reused": [{"layer": "B", "drawing": "0003", "source": "../cut_002", "source_layer": "B", "source_drawing": "0007", "tolerance": 6}]`. `source` is the folder of the original cut (relative to this cut's folder, or absolute); `source_layer` and `source_drawing` default to `layer` and `drawing`; `tolerance` (levels of 255, default `COMPARE_PIXEL_TOLERANCE` = 6) is optional. A layer that is not a layer of the cut is refused when the cut is loaded. The original is only read.
+
+Method, for every declared cel (skipped for a not-checked layer, SPEC 4; skipped when this cut has no file for the drawing, since 7.6 reports that):
+
+1. The original must be a readable cut folder that has the drawing; if not, one flag at `REUSE_UNVERIFIED_CONFIDENCE` (0.5, below the display line) says it cannot be verified. A different canvas size is one flag, 0.95.
+2. For each plane (line, paint, shadow, shadow2, highlight): present on both sides, the two images are compared pixel for pixel. A pixel differs when its alpha differs by more than the tolerance, or, where either pixel is visible (alpha over 16), a colour channel does. Differing pixels within `COMPARE_MERGE_PX` (3) of each other are one change, measured by its raw differing pixels. Present on one side only: a flag 0.9 unless that file is blank. Files of different size: a flag 0.95.
+3. Each change is flagged REUSE_MISMATCH, high severity, with its box and the plane named: 0.9 from `COMPARE_STRONG_AREA_PX` (20) differing pixels, 0.7 from `COMPARE_MIN_AREA_PX` (4), else 0.4 (below the display line: a few pixels are as likely noise from a re-export). At most `COMPARE_MAX_FLAGS_PER_PLANE` (8) changes per plane.
+
+### 7.19 Held frame check (止め)
+
+Goal: nothing changes inside a hold the timesheet declares.
+
+`cut.json` lists the holds: `"holds": [{"layer": "A", "start": 5, "end": 12}]`, frames inclusive; with no `layer` the hold is on every checked layer. A start under 1, an end before the start, or a layer that is not a layer of the cut is refused when the cut is loaded. Real timesheets (XDTS) do not keep hold marks (7.6 and the XDTS adapter collapse them into repeated drawing numbers), so a studio's holds are written into `cut.json` by whoever converts the cut; the check never infers a hold.
+
+Method, per layer of a hold, on the frames of the sheet that lie in it (fewer than two, or no cel at all: nothing to judge):
+
+1. The drawing on the first frame is the reference. A cel that is shown on some frames of the hold and empty on others is a change: one flag, 0.9, `bbox` None, on the frames that differ from the first.
+2. Every other drawing number in the hold is compared with the reference plane by plane exactly as in 7.18 (same tolerance, merge, confidences, one-sided plane 0.9). A different number with the same pixels is not a change. A drawing held under one number all the way cannot change.
+3. HOLD_BROKEN, high severity, on the drawing that differs, with the frames it is on inside the hold.
+
+### 7.20 Off-model check (作画崩れ)
+
+Goal: a character's shape goes wrong in one drawing while the rest of the drawing matches its neighbours. Judged like 7.16, on the character's outline (paint alpha above 128 together with the line art) instead of a shadow.
+
+Method (per layer; drawings in sheet order, holds collapsed, only drawings that have both a line and a paint file; three or more are needed):
+
+1. For drawing n with p before and q after, the figure must be steady: the shifts p to n and n to q (7.7's estimate) are at most `OFF_MAX_SHIFT_PX` (4, scaled with frame height from 1080) and at least `OFF_LINE_COVERAGE` (0.7) of the line pixels of the smaller drawing lie within 3 px of the other's, in both pairs. Otherwise not judged, never flagged.
+2. Move p's and q's outlines onto n. **Extra**: n's outline farther than `OFF_TOLERANCE_PX` (5) from both; **missing**: deep inside both neighbours (eroded by the tolerance) and not within the tolerance of n. Components of at least `OFF_MIN_AREA_PX` (400, scaled with the square of the height ratio) are candidates.
+3. The neighbours must agree there: IoU of p's and q's outlines in the candidate's window (box grown by 10 tolerances) at least 0.85.
+4. The line art must have changed there (in the patch's box grown by `OFF_LINE_WINDOW_GROW` = 3 tolerances, at least `OFF_LINE_CHANGE_SHARE` = 0.25 of n's line pixels, or of the neighbours', are more than 3 px from the other's) and must match outside the windows of all the patches of the drawing (at least `OFF_OUTSIDE_COVERAGE_MIN` = 0.9 of n's line pixels outside them lie within 3 px of the neighbours'). A change of the paint with the line unchanged is not an off-model drawing: the other checks see it.
+5. Confidence is `OFF_CONFIDENCE` **0.45** (low-confidence list, severity low, 確認推奨): an odd drawing between two like ones is also what an intended pose, a blink or a smear looks like. Raised to `OFF_STRONG_CONFIDENCE` **0.65** (medium) only when the evidence is strong: both shifts at most 3 px (1080), the line art outside the window matches to 0.97, the neighbours agree to 0.95, the patch is at least 1.5 times the minimum area, and the pose is held: the two drawings before n and the two after it all agree with each other in the window to 0.95 (a motion passing through the place cannot satisfy this). Never above 0.65.
+6. First and last drawings, a run of two odd drawings, and neighbours that disagree are not judged.
+
+### 7.21 Hard materials (背景動画, 3DCG, 質感のあるセル, 群衆)
+
+Goal: do not call a layer a bad cel when it is not a cel. The checks assume flat, exact paint inside line art painted from the colour model; a real delivery also holds background animation (背景動画), 3D CG, textured paint and crowd scenes.
+
+`load_cut` judges every cel layer that is not already on the not-checked list (Section 4), from one or two of its paint drawings (plus one line drawing for a crowd), on a copy decimated by two (`animecheck/materials.py`, thresholds `MATERIAL_*` and `CROWD_*` in `config.py`). Measurements: opaque coverage of the frame, the share of opaque pixels equal to all four neighbours (flat share), the distinct colours, the share of pixels within 24 levels of a colour of the colour model (palette-near), and the mean small step between neighbours (roughness: grain is several levels, a smooth ramp about one).
+
+1. **background** (背景動画): palette-near under 0.30 and the layer opaquely covers at least 0.6 of the frame. **Not checked.**
+2. **cg** (3DCG): palette-near under 0.30, flat share under 0.5 and at least 200 distinct colours: shaded, not flat. **Not checked.** A cel painted wholly in wrong colours is flat, stays a cel, and is the colour check's to flag.
+3. **textured**: flat share under 0.15, palette-near at least 0.6 and roughness at least 3: the colour model's colours with grain on them (a smooth gradient has no grain). Noted in `Cut.materials`; still checked as a cel.
+4. **crowd**: at least 20 separate pieces of line art of figure size (under 0.35 of the frame height, over 60 decimated px). Noted; still checked as a cel.
+5. Both drawings judged must agree, or the layer is a cel. A doubtful layer is a cel (precision over recall: skipping a real cel hides its mistakes). `cut.json` `"detect_materials": false` turns the judgement off.
+6. A background or CG layer is added to the cut's not-checked layers with source `auto` and a reason in both languages, so the report lists it under 未検査レイヤー (Section 9); nothing is skipped silently. Every check that reads pixels skips it (Section 4); 7.6 still reads its numbering, but asks only that a drawing has some picture file: such a layer has no line art.
+7. Textured and crowd layers are only noted because the existing checks already stay silent on them at the display line: the synthetic textured preset raises 1 to 3 LINE_GAP flags at 0.4 and the crowd preset none (KNOWN_LIMITS.md). Lowering their confidence on a guess would only cost recall.
+
+Synthetic presets (`generate --preset`, opt-in, so every older eval set is byte-identical; each must give zero flags at 0.6 or above on a clean cut): `textured` (grain on the flat paint, uneven pencil alpha and speckle on the line art), `bg_animation` (layer D: a full-frame painterly picture that pans on every drawing, paint only), `crowd` (layer A is 72 small characters in a grid, drawn by the ordinary character builder in small cells), `cg_mixed` (layer F: shaded sphere and cylinder, anti-aliased, no outline). `synthetic/materials.py`.
+
 ## 8. Fixes (v0: two only)
 
 `animecheck fix ./cut --out ./cut_fixed` applies only deterministic fixes and writes `fixes.json` listing every change. Originals untouched.
@@ -601,6 +672,30 @@ Section 15: `check-video`, shot detection, Farneback alignment, five checks (COL
 **Step 30: retake verification.**
 `animecheck verify-retake <old> <new> [--report <old report>] [--out dir] [--lang ja|en|zh] [--serve]`, cut folders or clips. Every flag of the old report at 0.6 or above becomes *fixed* (a re-check of the new version no longer reports it: same code, same drawing, overlapping box; for a clip, same code within 2 frames after aligning the clips by picture) or *not fixed*, with a flag saying whether the area was edited. *New changes* are everything that differs between the versions outside the flagged areas (each box grown by 10 px or 10% of its size): changed pixels beyond a tolerance of 10 levels, a drawing added or removed, a changed timesheet, palette or canvas (for a clip: blocks whose mean grey changes by more than 14 at the analysis size, frame-count change). *New problems* are flags of the new version that the old one did not have. Output: `verify_report.json` and a self-contained `verify_report.html` with before and after pictures (Japanese, English, Chinese), also served at `/verify` by `--serve`. Neither version is ever written. Done when: `tests/test_verify.py` passes.
 
+**Step 32 (parallel branch): input formats.**
+`from-images` (PNG and TIFF sequences, 8 and 16 bit, with alpha; Section 4). `.clip` is not read (Section 4 says why). Done when: `tests/test_image_seq.py` passes (each format, depth and channel count; big-endian TIFF; naming; refusals in both languages; atomic output; a 16-bit round trip of a synthetic cut has no flag at 0.6 or above).
+
+**Step 33 (parallel branch): colour variants.**
+`palette.json` `variants`, `cut.json` `variant`, 7.17 WRONG_VARIANT (`checks/variant.py`, `variants.py`; `synthetic/variants.py` repaints a synthetic cut in a variant for tests). Done when: `tests/test_variants.py` passes (resolving, refusals, a cut judged against its own variant, a cut or one drawing in the wrong variant is one finding and not a WRONG_COLOR per region, a single wrong-coloured region stays WRONG_COLOR, shared colours, undeclared variant, a clean synthetic cut has no flag at 0.6 or above in each variant).
+
+**Step 34 (parallel branch): reused cels.**
+`cut.json` `reused`, 7.18 REUSE_MISMATCH (`checks/reuse.py`, shared pixel comparison `checks/_compare.py`). Done when: `tests/test_reuse.py` passes (identical, within tolerance, a changed patch per plane, tiny and medium changes, a plane on one side only, a different source layer and drawing, a different canvas, an unreadable original, an absolute path, a not-checked layer, the original untouched, refusal of an unknown layer, a clean synthetic cut reused from its copy has no flag at 0.6 or above and a damaged copy is found).
+
+**Step 35 (parallel branch): held frames.**
+`cut.json` `holds`, 7.19 HOLD_BROKEN (`checks/hold.py`, same comparison as 7.18). Done when: `tests/test_hold.py` passes (a change inside a hold is found on the drawing that changed, outside it is not, a renumbered identical drawing is not a change, a cel that appears or goes, a plane on one drawing only, bad holds refused at load, a clean synthetic cut with holds on its held pairs has no flag at 0.6 or above and a hold across its motion is found).
+
+**Step 36 (parallel branch): off-model detection.**
+7.20 OFF_MODEL (`checks/off_model.py`), low confidence by design (0.45; 0.65 only for a held pose with the odd drawing among two like ones on each side). Done when: `tests/test_off_model.py` passes (steady pose silent, a collapsed or swollen head found, low with one neighbour on a side and strong with two, small change, steady change, disagreeing neighbours, two odd drawings, moving or redrawn figure, paint-only change, first and last drawing, holds collapsed, no flag at 0.6 or above on production cuts). Numbers in KNOWN_LIMITS.md.
+
+**Step 37 (parallel branch): hard materials.**
+7.21: `materials.py` (classification in `load_cut`), `synthetic/materials.py` and the presets `textured`, `bg_animation`, `crowd`, `cg_mixed`. Done when: `tests/test_materials.py` passes (each kind on hand-made pictures, a cel painted in wrong colours stays a cel, every older preset and the production preset stay plain cels, a clean cut of every new preset has no flag at 0.6 or above, background and CG layers are listed and not checked, the cel layers of the same cut are still checked, the opt-out), and `animecheck eval` on `evalset50_v8` gives the same recall as before (KNOWN_LIMITS.md).
+
+**Step 38 (parallel branch): offline updates and the support bundle.**
+Section 17: `updates.py`, `support.py`, `scripts/make_update.py`, the commands `update-install`, `update-status`, `update-rollback`, `support-bundle` and the two buttons of the page. Done when: `tests/test_updates.py`, `tests/test_support.py` and `tests/test_web_updates.py` pass (a valid package installs and applies, every kind of bad package is refused with nothing written, a licence cannot pass as an update, serial and minimum version, protected and unknown settings, rollback, a tampered installed update is ignored, the bundle holds only the allowed files and no studio data, the home folder is removed from the logs, both endpoints need the token, neither module makes a network call).
+
+**Step 39 (parallel branch): false-alarm filter v0.**
+Section 18: `falsealarm.py`, `scripts/eval_filter.py`, `check --false-alarm-filter`. Done when: `tests/test_falsealarm.py` passes (features, training, the threshold never loses an injected error on its training data, a shown flag is lowered and nothing is raised or added, model file round trip, feedback rows, off by default and numpy only, the CLI option) and the on / off numbers on `evalset50_v8` and a held-out production set are in KNOWN_LIMITS.md with a recommendation.
+
 **Step 16: notes mode and live reload (developer only).**
 `animecheck serve --demo --notes` adds a floating 「メモ」 button: click it, click any element, type a note, save. A note stores the screen, the element's CSS selector and visible text, a PNG crop of that area (in `ui_notes/`, drawn in the browser from the page's own DOM, no library), the text and a timestamp, in `ui_notes.json` at the repo root (git-tracked: no studio data). Notes show as numbered pins and can be edited, deleted, marked done with a one-line reply. In notes mode the page reloads itself when any UI file changes. `animecheck notes` prints the open notes. The Mac app starts with `--notes`. Never on without the flag: no endpoint and no script exist otherwise.
 Done when: `tests/test_notes.py` passes (saving, editing, deleting, bad input refused, token required, page script only in notes mode, live-reload version changes with a UI file, the notes command, the Mac app flag).
@@ -691,6 +786,37 @@ Clean footage (synthetic clips with real camera moves and animation on ones and 
 
 ---
 
+## 17. Offline updates and the support bundle (Step 38)
+
+Both are the person's own action on their own computer. The app makes no network call for either: an update arrives as a file somebody hands over, and the support data is a file the person saves and chooses whether to send.
+
+### 17.1 Update from file
+`animecheck update-install <file.passato-update>` (and the page's 「更新ファイルから更新…」 / Update from file… button, which posts the file's bytes to `/api/update-install`) installs a signed update package (`animecheck/updates.py`). The package is a zip: `update.json` (the signed description: format, id, `serial`, `min_app_version`, issue date, notes in ja / en / zh, and every file's name, size and SHA-256) and the files it lists. The signature is Ed25519 over the canonical JSON of the description, with the prefix `passato-update-v1\n` so a licence (Section 16) can never pass as an update; the key is the issuer's, whose public half is `licence.PUBLIC_KEY_HEX`. `scripts/make_update.py` signs on the issuer's computer and refuses to sign a package the app would refuse.
+
+Everything is checked before anything is written; a failure names the reason in Japanese and English and installs nothing: a damaged zip or bad CRC; entry names that are not plain file names (no folders, no `..`, no absolute paths, no backslashes, no duplicates); sizes (1 MB a file, 5 MB in all); the signature; the format number; that no entry is missing from or extra to the signed list; each file's size and hash; `serial` higher than every installed one (an older package cannot be installed over a newer one); `min_app_version` not above this app's; and each file's content.
+
+An update may carry data only, so it works in the packaged app and cannot run code. Two files are allowed: `config_overrides.json` (`{"NAME": number}`: a new value for an existing upper-case numeric constant of `animecheck.config`, of the same kind (a whole number for an integer setting); `REPORT_MIN_CONFIDENCE`, `VERSION` and `DEFAULT_TOLERANCE_DELTA_E` can never be changed) and `labels.json` (new wording for entries that already exist in `CODE_LABELS` or `CODE_MESSAGES`, in a language that already exists). A new version of the program itself is not an update package: a packaged app cannot replace itself safely, so that is a new installer.
+
+Installed updates live in `<settings>/updates/<serial>/` (the folder of the licence file; `ANIMECHECK_SETTINGS_DIR` overrides it) with `active.json` naming the one in force. At the start of every command the app applies the active update after verifying it again (signature and every file's hash); one that does not verify is ignored and logged, never fatal. `update-rollback` makes the previous update (or none) active and deletes nothing; `update-status` lists them.
+
+### 17.2 Support bundle
+`animecheck support-bundle --out file.zip` (and the page's 「サポート用データを書き出す」 / Write support data button, a download from `/api/support-bundle`) writes one zip (`animecheck/support.py`) holding only: `README.txt` (what is and is not inside, in Japanese and English), `system.json` (app version, OS, Python, library versions, CPU and memory, the names (not values) of `ANIMECHECK_*` variables that are set), `settings.json` (the licence's state, id, studio, plan, dates and features, never its signature; the active update and what it changed), `updates.json` (installed updates' ids and notes) and `logs/` (the app's rotating log, up to 5 files). Never: pictures, cut folders, drawings, timesheets, palettes, reports or any other studio file. The home folder and user name are replaced by `~` and `<user>` in everything written; cut folder names stay in the log and the README says so. The app never sends the file.
+
+---
+
+## 18. False-alarm filter v0 (Step 39)
+
+A small learned filter that can lower the confidence of a flag that looks like a false alarm. **Off by default.** It is not one of the checks and `run_all` never calls it: `animecheck check --false-alarm-filter MODEL.json` turns it on for one run (`animecheck/falsealarm.py`; the module is not even imported otherwise). Numpy only: no new dependency.
+
+- **Effect.** Only a flag that would be shown (confidence at or above 0.6) can be touched. If the model's probability that the flag is right is under the model's threshold, the flag moves to the low-confidence list (confidence at most 0.5, severity low, and its messages say it looks like a false alarm). Nothing is deleted, no confidence is ever raised, no flag is added, no pixel is read for anything but the crop.
+- **Features** of one flag: its confidence; which check raised it (one-hot) and that times the confidence; whether it has a box and the box's log width, height, area and aspect; and statistics of the crop of the report's picture around the flag (box plus context, the crop `export-feedback` writes): mean brightness and its spread, ink share, not-paper share, edge density, distinct colours, saturation, crop size. The same function reads a row of a `feedback.jsonl` and a flag of a cut.
+- **Model.** Logistic regression on standardised features, L2, classes balanced, full-batch gradient descent with momentum; the model is a JSON file (`Model.save`) that lists its feature names and refuses to load against a different list.
+- **Threshold.** The highest value at which no injected error of the training data loses all its flags (each error's best flag keeps its probability above the threshold): a recall loss on the data the model learned from is never accepted.
+- **Training data.** Synthetic evals (every flag of the broken cuts, labelled by whether it hits an injected error, `scripts/eval_filter.py build`) plus any `feedback.jsonl` (正しい = right, 誤検出 = false alarm; each row counts as its own cut).
+- **Measurement and recommendation.** `scripts/eval_filter.py report V8.jsonl PROD.jsonl` prints precision and recall at the display line with the filter off and on, for (1) the first eval set by cross-validation (cuts dealt into folds, every cut judged by a model that never saw it) and (2) a held-out set judged by a model trained on the first. It recommends turning the filter on only if precision rose and recall did not fall on both. The result of the first run is in KNOWN_LIMITS.md.
+
+---
+
 ## Appendix A: CLAUDE.md
 
 ```
@@ -739,6 +865,10 @@ Read SPEC.md before any task. It is the source of truth. If a task conflicts wit
 | NAMING | 命名規則違反 | 名前が命名規則に合っていません |
 | LAYER_COUNT | レイヤー数の不一致 | レイヤーの数がタイムシートと合っていません |
 | SHAPE_JUMP | 影・ハイライトの形飛び | 影やハイライトの形・位置がこの動画だけ前後と合っていません |
+| WRONG_VARIANT | 色変え違い | このカットの色変え（指定の色セット）と違う色セットで塗られています |
+| REUSE_MISMATCH | 兼用違い | 兼用セルが元のカットのセルと違います |
+| HOLD_BROKEN | 止め違い | 止めのはずの間に絵が変わっています |
+| OFF_MODEL | 作画崩れの疑い | キャラクターの形がこの動画だけ前後と大きく違います（線画の他の部分は一致） |
 | COLOR_POP | 色パカ | 領域の色が1〜2コマだけ変わっています |
 | ELEMENT_DROP | 素材抜け | 前後のコマにある素材がこのコマだけ消えています |
 | JITTER | ガタつき | 画面の一部がこのコマだけ位置ずれしています |
