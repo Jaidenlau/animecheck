@@ -37,6 +37,7 @@ class Context:
     ignore: list[tuple[int, int, int, int, int, int]]  # x0, y0, x1, y1 (analysis px), from_frame, to_frame
     pulldown: set[int]
     notes: list[str] = field(default_factory=list)
+    spec: dict[str, float] = field(default_factory=dict)  # video.width / height / fps of the studio profile (VIDEO_SPEC); empty = no spec given
 
     # -- cadence ---------------------------------------------------------------------------------------------
     def length(self, pic: Picture) -> int:
@@ -56,8 +57,8 @@ class Context:
         out: list[VideoFlag] = []
         s = clip.scale
         for f in flags:
-            if any(self.transition[i] for i in f.frames if 0 <= i < len(self.transition)):
-                continue  # a fade or dissolve explains it
+            if f.code != "VIDEO_SPEC" and any(self.transition[i] for i in f.frames if 0 <= i < len(self.transition)):
+                continue  # a fade or dissolve explains it (not a wrong size or frame rate: that is the whole file)
             if f.bbox is not None and self._in_overlay_or_ignore(f, s):
                 continue
             if f.code in ("COLOR_POP", "ELEMENT_DROP", "JITTER") and any(self.effect[i] or (self.violent[i] and f.code != "JITTER") for i in f.frames if 0 <= i < len(self.effect)):
@@ -257,7 +258,27 @@ def load_ignore_boxes(profile: str | Path | None, clip: Clip) -> list[tuple[int,
     return out
 
 
+def load_video_spec(profile: str | Path | None, notes: list[str] | None = None) -> dict[str, float]:
+    """``video.width``, ``video.height`` and ``video.fps`` of a studio_profile.json: the studio's spec. A value that is not a positive number is left out and said in ``notes``."""
+    if profile is None:
+        return {}
+    data = json.loads(Path(profile).read_text(encoding="utf-8"))
+    raw = (data.get("video") or {}) if isinstance(data, dict) else {}
+    out: dict[str, float] = {}
+    for key in ("width", "height", "fps"):
+        if key not in raw:
+            continue
+        v = raw[key]
+        if isinstance(v, bool) or not isinstance(v, (int, float)) or v <= 0:
+            if notes is not None:
+                notes.append(f"studio profile: video.{key} is not a positive number ({v!r}); left out")
+            continue
+        out[key] = float(v) if key == "fps" else int(v)
+    return out
+
+
 def build_context(clip: Clip, profile: str | Path | None = None, progress=None) -> Context:  # type: ignore[no-untyped-def]
+    notes: list[str] = []
     step = (lambda i: progress("context", i, 4)) if progress is not None else (lambda i: None)
     th = thumbs(clip)
     step(1)
@@ -267,5 +288,5 @@ def build_context(clip: Clip, profile: str | Path | None = None, progress=None) 
     step(3)
     return Context(
         transition=find_transitions(th), effect=effect, effect_kind=kind, violent=find_violent(clip), overlays=find_overlays(clip),
-        ignore=load_ignore_boxes(profile, clip), pulldown=find_pulldown(clip),
+        ignore=load_ignore_boxes(profile, clip), pulldown=find_pulldown(clip), notes=notes, spec=load_video_spec(profile, notes),
     )

@@ -671,3 +671,10 @@ Why, and what would change it:
 * **No injector and no recall measurement on real footage.** The video injector plants errors inside pictures only, never on the first or last pictures, so `eval-video` shows 0 injected. Tested on hand-made 128x96 clips and on three clean synthetic clips (0 flags). Not tested: real episodes with slates, colour bars or audio tones at the head.
 * A clip that opens on a deliberate single-frame flash or title card of a different picture (rare) is flagged; the remedy is the 誤検出 button.
 
+## VIDEO_SPEC (Step 45)
+
+* **No spec, no flag.** The check only runs when the studio profile has `video.width`, `video.height` or `video.fps`; the app has no built-in spec and no screen for entering one yet (the studio profile wizard covers the cel `canvas` only). A studio's spec must be written into `studio_profile.json` by hand.
+* **The frame rate is the one the container states** (OpenCV's reading of the file), not measured from the frame timestamps: a variable-frame-rate file reports an average, and a file whose pictures were retimed without rewriting the container is not caught. Cadence problems inside the footage are FRAME_DUP_DROP's.
+* **Resolution only, not pixel shape.** Anamorphic or rotated metadata, interlaced field order, colour range and bit depth are not compared.
+* Tested on hand-made 128x96 clips written by OpenCV (24, 23.976 and 29.97 fps); not on real studio exports.
+
