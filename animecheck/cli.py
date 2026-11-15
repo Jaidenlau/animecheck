@@ -176,6 +176,42 @@ def check_cmd(
     typer.echo(f"Report: {html_path}  JSON: {json_path}")
 
 
+@app.command("run")
+def run_cmd(
+    delivery: Annotated[Path, typer.Argument(help="A studio's delivery: a folder of TGA, PNG / TIFF or PSD files, an OpenToonz .tlv (or a folder with one), a PaintBucket-Character folder, or one of our cut folders. Never modified.")],
+    out: Annotated[Path, typer.Option("--out", help="New folder for the converted cut, report.html / report.json and the retake list (must not exist or be empty).")],
+    palette: Annotated[Optional[Path], typer.Option("--palette", help="palette.json (the colour model); default is the one in the delivery folder.")] = None,
+    studio_profile: Annotated[Optional[Path], typer.Option("--studio-profile", help="PSD deliveries: studio_profile.json (layer and file names); default is the one in the delivery folder.")] = None,
+    timesheet: Annotated[Optional[Path], typer.Option("--timesheet", help="timesheet.csv for TGA and PNG / TIFF deliveries; default is one frame per drawing number.")] = None,
+    lang: Annotated[str, typer.Option("--lang", help="Language of the retake list: ja (default), en, zh or all.")] = "ja",
+    fmt: Annotated[str, typer.Option("--format", help="Retake list files: a comma list of xlsx, html, csv, pdf.")] = "xlsx,html",
+    fps: Annotated[int, typer.Option(help="Frames per second for deliveries that do not say.")] = 24,
+) -> None:
+    """One command: detect the format of a delivery, convert it, check every frame and write the Japanese report and the retake list (リテイク表)."""
+    from animecheck import pipeline
+
+    _licence_gate()
+    formats = tuple(x.strip() for x in fmt.split(",") if x.strip())
+    try:
+        res = pipeline.run_pipeline(delivery, out, palette=palette, studio_profile=studio_profile, timesheet=timesheet, fps=fps, lang=lang, formats=formats, say=typer.echo)
+    except pipeline.RunError as e:
+        _log_error("run", e)
+        typer.echo(str(e), err=True)
+        raise typer.Exit(1) from e
+    for c in res.cuts:
+        for n in c.notes:
+            typer.echo(f"  - {n}")
+        for s in c.skipped_layers:  # nothing is silently ignored
+            typer.echo(f"未検査レイヤー / Not checked: {s}")
+        if c.problems == 0:
+            typer.echo(f"{c.name}: 合格（0件） / pass: no problems at or above the display line ({c.low_confidence} low-confidence)")
+        else:
+            sev = c.by_severity
+            typer.echo(f"{c.name}: 要修正（{c.problems}件: 高 {sev['high']} / 中 {sev['medium']} / 低 {sev['low']}） / {c.problems} problems ({c.low_confidence} low-confidence)")
+        typer.echo(f"  レポート / Report: {c.report_html}")
+        typer.echo(f"  リテイク表 / Retake list: {', '.join(str(p) for p in c.retake_files)}")
+
+
 @app.command("check-video")
 def check_video_cmd(
     video: Annotated[Path, typer.Argument(help="Finished footage, .mp4 or .mov (never modified).")],

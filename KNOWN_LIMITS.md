@@ -639,3 +639,10 @@ Why, and what would change it:
 * **Real false alarms are not in the data.** The false alarms that matter (DUST on grain, MISSED_PAINT openings, LINE_GAP on open strokes on real cels, see the sections above) have no ground truth here. Judged flags from real cels (正しい / 誤検出 in the app, `export-feedback`, then `eval_filter.py report ... --feedback FILE`) are the data this needs; with a few hundred of them the same script re-measures it and prints the same recommendation.
 * The model, threshold and features are one fixed v0: no tuning of regularisation or features was done against the held-out set (it was run once).
 
+## `animecheck run` (Step 41)
+
+* **One cut per run** (except PaintBucket-Character, which gives one report folder per clip). A folder with several TLV levels is refused with the advice to pass them one at a time: a TLV is one level, and the adapter writes one cel letter per cut, so merging several into one cut would be a guess. An episode of cut folders is still `batch` / `episode`.
+* **Format detection is by file extension and folder layout, not by looking inside.** A folder that mixes kinds is read as the first of: our cut, PaintBucket-Character, TLV, PSD, TGA, PNG / TIFF. A PNG sequence that sits beside PSDs is therefore never seen. A delivery of our kind with a wrong `cut.json` is refused by the cut loader's message.
+* **PSD deliveries still need the studio's `studio_profile.json` and a `palette.json`** (a colour model image goes through `import --palette-image`, which asks questions, so `run` does not take it). No real studio PSD has been through this command yet; the PSD, TGA, PNG and TLV paths are tested on hand-made files and the synthetic cut only.
+* **`.clip`, RETAS PaintMan files and Harmony projects are not read** (Section 4). `run` says so and points to the export.
+* **The output folder is the report, the converted cut and the retake list together** and can be large for big TGA sequences (the converted cut is PNG). It is kept so the report's close-ups and `fix` keep working.

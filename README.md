@@ -218,6 +218,10 @@ cut_001/
 
 `examples/cut_001` is a tiny hand-made example. The full definition is in `SPEC.md`, Section 4.
 
+## One command for a studio delivery
+
+`animecheck run <delivery> --out DIR` takes what a studio sent (a folder of TGA, PNG / TIFF or PSD files, an OpenToonz `.tlv`, a PaintBucket-Character folder, or one of our cut folders), finds the format itself, converts it into a new cut folder, checks every frame and writes `DIR/report.html` (Japanese by default), `report.json` and the retake list (`retake_list_ja.xlsx` and `.html`; `--lang all` and `--format csv,pdf` are options). The delivery is never changed. PSD deliveries also need `studio_profile.json` and `palette.json` in the folder (or `--studio-profile` and `--palette`).
+
 ## Importing real studio files
 
 Real formats are converted into the cut folder format by adapters in `animecheck/io/adapters/`.
