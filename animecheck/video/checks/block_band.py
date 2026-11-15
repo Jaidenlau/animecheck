@@ -86,10 +86,12 @@ class BlockBandCheck(VideoCheck):
             return []
         blocky: list[tuple[int, tuple[int, int, int, int] | None]] = []
         banded: list[tuple[int, tuple[int, int, int, int] | None]] = []
+        measured: dict[int, tuple[float, float]] = {}
         for i, gray, _ in gray_frames(clip.path, sample_indices(clip.count, config.VIDEO_BLOCK_SAMPLES, first=0)):
             ratio, peak = block_stat(gray)
             if ratio >= config.VIDEO_BLOCK_RATIO and peak >= config.VIDEO_BLOCK_PEAK:
                 blocky.append((i, None))
+                measured[i] = (ratio, peak)
             share, box = band_share(gray)
             if share >= config.VIDEO_BAND_SHARE:
                 banded.append((i, box))
@@ -103,7 +105,9 @@ class BlockBandCheck(VideoCheck):
                 box = cluster[0][1]
                 bb = None if box is None else (int(box[0] / s), int(box[1] / s), int(box[2] / s) + 1, int(box[3] / s) + 1)
                 if kind == "block":
-                    flags.append(make_flag(clip, self.code, frames, config.VIDEO_BLOCK_CONFIDENCE, "smooth areas without block edges", "visible block edges",
+                    top = max((measured[i] for i, _ in cluster), key=lambda m: m[0])
+                    flags.append(make_flag(clip, self.code, frames, config.VIDEO_BLOCK_CONFIDENCE, "smooth areas without block edges",
+                                           f"block edges {min(top[0], 99.0):.1f}x the rest, {top[1]:.1f} grey levels",
                                            detail_ja=f"ブロックノイズ（{len(cluster)}コマ）", detail_en=f"block noise ({len(cluster)} sampled frames)"))
                 else:
                     flags.append(make_flag(clip, self.code, frames, config.VIDEO_BLOCK_CONFIDENCE, "a smooth gradient", "a gradient in visible bands", bbox_blocks=bb,
