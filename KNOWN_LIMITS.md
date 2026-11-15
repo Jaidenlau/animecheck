@@ -649,3 +649,10 @@ Why, and what would change it:
 * **Hardening findings (Step 41).** Measured on this Mac: one 9000x9000 frame peaks at 3.5 GB (about 44 bytes per pixel) and 12 drawings at 4K (two planes each) at 1.8 GB in 13 s. `run` is not memory-aware like `batch`: it only warns when `batch.estimate_folder_mb` exceeds 60% of the RAM, and that estimate is deliberately high (about 5 times the measured peak for a single huge frame), so the warning can appear on a run that would have fit. Pictures over Pillow's limit (about 179 million pixels) are refused by Pillow, as a message. Not tested: Windows paths longer than 260 characters, network drives, a file being written while it is read.
 * **False alarms are not changed by this step.** The share of clean real cels that still show a flag at or above 0.6 (13% in the table above) is unchanged; `run` shows the count and the low-confidence count, nothing more.
 
+## The Windows package (Step 42)
+
+* **The CI machine is not a studio PC.** It is an English windows-latest image with Python and developer tools installed (the script takes Python off the PATH and uses no checkout, so the exe is shown to be self-contained, but nothing else is "plain"). It has no antivirus beyond Defender, no Japanese locale, no SmartScreen reputation prompt (a CI run has no browser-downloaded zip), no company policy and no firewall prompt. So the install guide's advice about SmartScreen, antivirus and firewall is from how Windows is documented to behave, **not tested on a real studio PC**.
+* **Unsigned.** No code-signing certificate (none bought). The hash file is the allow-listing route for IT.
+* **The package is a zip with a console exe, not an installer.** A double-click opens a black console window that must stay open.
+* **PSD support in the package** is checked on a PSD delivery made by our own test fixture, not on a real studio PSD.
+

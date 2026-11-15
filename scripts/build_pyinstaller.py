@@ -23,7 +23,7 @@ ENTRY = ROOT / "scripts" / "passato_app.py"
 def command() -> list[str]:
     cmd = [sys.executable, "-m", "PyInstaller", "--noconfirm", "--clean", "--name", "Passato", "--windowed" if sys.platform == "darwin" else "--console", "--onedir",
            "--collect-data", "animecheck", "--collect-submodules", "animecheck", "--collect-submodules", "skimage", "--collect-data", "skimage",
-           "--collect-submodules", "uvicorn", "--hidden-import", "uvicorn.logging", "--hidden-import", "uvicorn.loops.auto", "--hidden-import", "uvicorn.protocols.http.auto",
+           "--collect-submodules", "psd_tools", "--collect-data", "psd_tools", "--collect-submodules", "uvicorn", "--hidden-import", "uvicorn.logging", "--hidden-import", "uvicorn.loops.auto", "--hidden-import", "uvicorn.protocols.http.auto",
            "--distpath", str(ROOT / "dist"), "--workpath", str(ROOT / "build"), "--specpath", str(ROOT / "build"), str(ENTRY)]
     return cmd
 

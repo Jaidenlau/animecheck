@@ -222,6 +222,10 @@ cut_001/
 
 `animecheck run <delivery> --out DIR` takes what a studio sent (a folder of TGA, PNG / TIFF or PSD files, an OpenToonz `.tlv`, a PaintBucket-Character folder, or one of our cut folders), finds the format itself, converts it into a new cut folder, checks every frame and writes `DIR/report.html` (Japanese by default), `report.json` and the retake list (`retake_list_ja.xlsx` and `.html`; `--lang all` and `--format csv,pdf` are options). The delivery is never changed. PSD deliveries also need `studio_profile.json` and `palette.json` in the folder (or `--studio-profile` and `--palette`).
 
+## Windows package
+
+`Build apps` (Actions, by hand) builds `Passato-windows.zip` with its `.sha256` file and then unzips it on a fresh Windows machine and runs `Passato.exe run` on the demo cuts, an empty folder and a PSD delivery. The guide for a studio PC is `docs/install_ja.md` (PDF next to it); the one-page security note is `docs/security_ja.md`. The package is not code-signed, so Windows may show a SmartScreen warning; the guide says what to do.
+
 ## Importing real studio files
 
 Real formats are converted into the cut folder format by adapters in `animecheck/io/adapters/`.

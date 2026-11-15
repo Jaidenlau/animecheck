@@ -6,6 +6,7 @@ from pathlib import Path
 import json
 import os
 import shutil
+import sys
 import tempfile
 import time
 from concurrent.futures import ProcessPoolExecutor
@@ -33,10 +34,23 @@ DEMO_FOLDER = Path(__file__).resolve().parent.parent / "demo"  # built by script
 app = typer.Typer(no_args_is_help=True, add_completion=False, pretty_exceptions_enable=False, help="AnimeCheck checks, it never draws.")
 
 
+def _safe_streams() -> None:
+    """Output goes to a console or a file whose code page may not hold a character (a Windows console set to cp1252, output redirected to a file): show a ? instead of stopping with UnicodeEncodeError."""
+    for stream in (sys.stdout, sys.stderr):
+        reconfigure = getattr(stream, "reconfigure", None)
+        if reconfigure is not None:
+            try:
+                reconfigure(errors="replace")
+            except (OSError, ValueError):
+                pass
+
+
 @app.callback()
 def main(ctx: typer.Context) -> None:
     """AnimeCheck: check anime finishing work before delivery."""
     from animecheck import applog
+
+    _safe_streams()
 
     if ctx.invoked_subcommand and ctx.invoked_subcommand != "log-path":
         applog.install_excepthook()

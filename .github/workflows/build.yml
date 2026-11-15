@@ -1,11 +1,83 @@
 # Packaged apps, by hand only (Actions > Build apps > Run workflow). PyInstaller is a build-time tool installed here, never a dependency of the project.
-# Windows: Passato-windows.zip (Passato.exe and its folder). macOS (10x the minutes): only when "mac" is ticked, Passato-mac.zip with Passato.app.
+# Windows: Passato-windows.zip (Passato.exe and its folder) and Passato-windows.zip.sha256, then a clean-PC test that unzips it on a fresh machine and runs it. macOS (10x the minutes): only when "mac" is ticked, Passato-mac.zip with Passato.app.
 name: Build apps
 
 on:
   workflow_dispatch:
     inputs:
       mac:
+        description: "Also build the Mac app (billed at 10x)"
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+      - run: python -m pip install -e ".[web,psd]" pyinstaller
+      - run: python scripts/build_pyinstaller.py --zip Passato-windows.zip
+      - name: SHA-256 file (the studio's IT can allow-list the zip by this hash)
+        shell: pwsh
+        run: |
+          $h = (Get-FileHash Passato-windows.zip -Algorithm SHA256).Hash.ToLower()
+          "$h  Passato-windows.zip" | Out-File -FilePath Passato-windows.zip.sha256 -Encoding ascii
+          Get-Content Passato-windows.zip.sha256
+      - name: A PSD delivery for the clean-PC test
+        run: python scripts/ci_make_psd_sample.py psd_sample
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Passato-windows
+          path: |
+            Passato-windows.zip
+            Passato-windows.zip.sha256
+          retention-days: 14
+      - uses: actions/upload-artifact@v4
+        with:
+          name: psd-sample
+          path: psd_sample
+          retention-days: 3
+
+  # A fresh machine, the zip unpacked as a studio would: no checkout of the code, no Python on the PATH.
+  windows-clean-test:
+    needs: windows
+    runs-on: windows-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: |
+            demo
+            scripts/ci_windows_smoke.ps1
+          sparse-checkout-cone-mode: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: Passato-windows
+          path: pkg
+      - uses: actions/download-artifact@v4
+        with:
+          name: psd-sample
+          path: psd_sample
+      - name: Unzip and run Passato.exe on the demo cuts, an empty folder and a PSD delivery
+        shell: pwsh
+        run: ./scripts/ci_windows_smoke.ps1 -Zip pkg/Passato-windows.zip -Demo demo -Work "$env:RUNNER_TEMP/clean" -PsdSample psd_sample
+      - name: Keep the logs of the clean-PC run
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: clean-pc-logs
+          path: ${{ runner.temp }}/clean/*.txt
+          retention-days: 7
+          if-no-files-found: ignore
+
+  mac:
         description: "Also build the Mac app (billed at 10x)"
         type: boolean
         default: false
