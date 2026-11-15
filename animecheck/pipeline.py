@@ -46,6 +46,7 @@ class Detected:
     kind: str
     path: Path  # the folder, or the one .tlv file
     seen: str = ""
+    ignored: dict[str, int] = field(default_factory=dict)  # other supported kinds in the same folder, not read in this run
 
 
 @dataclass
@@ -108,7 +109,8 @@ def detect(src: Path) -> Detected:
             if kind == "tlv" and len(by["tlv"]) > 1:
                 names = ", ".join(p.name for p in by["tlv"][:5])
                 raise RunError(f"TLVが{len(by['tlv'])}個あります（{names}）。1つずつ指定してください。", f"There are {len(by['tlv'])} TLV levels ({names}): pass one .tlv file at a time.")
-            return Detected(kind, by["tlv"][0] if kind == "tlv" else src, f"{len(by[kind])} files")
+            skip = {k: len(v) for k, v in by.items() if k != kind and v and not (kind == "psd" and k == "images")}  # a colour model PNG beside PSDs is normal
+            return Detected(kind, by["tlv"][0] if kind == "tlv" else src, f"{len(by[kind])} files", skip)
     others = sorted({p.suffix.lower() for p in files if p.suffix})[:8]
     if any(p.suffix.lower() in VIDEO_EXT for p in files):
         raise RunError("動画ファイルしかありません。映像の検査は animecheck check-video を使ってください。", "Only video files here: use animecheck check-video for footage.")
@@ -141,6 +143,31 @@ def _tidy(out: Path, created: bool) -> None:
         import shutil
 
         shutil.rmtree(out, ignore_errors=True)
+
+
+def _check_palette(d: Detected, palette: Path | None) -> None:
+    """A palette.json that exists but is not a colour model is a message about that file, not an unexpected error."""
+    if d.kind not in ("tga", "images", "psd"):
+        return
+    path = palette or d.path / "palette.json"
+    if not path.is_file():
+        return
+    try:
+        Palette(**json.loads(path.read_text(encoding="utf-8")))
+    except (OSError, ValueError, TypeError) as e:
+        where = f" ({e.msg}, {e.lineno}行目 / line {e.lineno})" if isinstance(e, json.JSONDecodeError) else ""
+        raise RunError(f"色指定 {path.name} を読めません（色指定のJSONではありません）{where}", f"Cannot read the colour model {path.name}: it is not a colour-model JSON{where}.") from e
+
+
+def _memory_note(cut_path: Path) -> str | None:
+    """A heads-up (never a refusal) when the batch module's deliberately high estimate does not fit the machine's RAM share."""
+    from animecheck import batch
+
+    need, have = batch.estimate_folder_mb(cut_path), batch.default_memory_mb()
+    if need <= have:
+        return None
+    return (f"画像が大きいため、メモリ不足になる可能性があります（目安 {need / 1024:.1f} GB、使える目安 {have / 1024:.1f} GB）。他のアプリを閉じてください。 / "
+            f"The pictures are large: this may run out of memory (estimate {need / 1024:.1f} GB, about {have / 1024:.1f} GB available). Close other apps.")
 
 
 def _convert(d: Detected, work: Path, *, palette: Path | None, studio_profile: Path | None, timesheet: Path | None, fps: int, say: Callable[[str], None]) -> list[tuple[str, Path, list[str]]]:
@@ -213,6 +240,7 @@ def run_pipeline(
     src, out = Path(src), Path(out)
     d = detect(src)
     _check_out(src, out)
+    _check_palette(d, palette)
     say(f"形式 / Format: {KINDS[d.kind][0]} / {KINDS[d.kind][1]}")
     made_out = not out.exists()
     out.mkdir(parents=True, exist_ok=True)
@@ -227,7 +255,15 @@ def run_pipeline(
         say("変換 / Converting ..." if d.kind != "cut" else "カットフォルダをそのまま検査 / Checking the cut folder in place")
         made = _convert(d, out, palette=palette, studio_profile=studio_profile, timesheet=timesheet, fps=fps, say=say)
         results: list[CutResult] = []
+        names = {"tlv": "TLV", "psd": "PSD", "tga": "TGA", "images": "PNG / TIFF"}
         for name, cut_path, notes in made:
+            notes = list(notes)
+            for kind, n in d.ignored.items():
+                notes.append(f"同じフォルダにある {names[kind]} {n}個は使っていません（1回に読む形式は1つだけです）。 / {n} {names[kind]} file(s) in the same folder were not used (one format is read per run).")
+            mem = _memory_note(cut_path)
+            if mem:
+                notes.append(mem)
+                say(mem)
             folder = out if len(made) == 1 else out / name
             folder.mkdir(parents=True, exist_ok=True)
             say(f"検査 / Checking {name} ...")
@@ -249,10 +285,17 @@ def run_pipeline(
     except RunError:
         _tidy(out, made_out)
         raise
+    except KeyboardInterrupt:
+        _tidy(out, made_out)
+        raise
     except expected as e:
         _tidy(out, made_out)
         applog.logger.error("run failed: %s", e, exc_info=e)
         raise RunError(str(e).split("\n")[0], str(e).split("\n")[-1]) from e
+    except OSError as e:  # a read-only or full disk, a path that cannot be written
+        _tidy(out, made_out)
+        applog.logger.error("run failed: %s", e, exc_info=e)
+        raise RunError(f"ファイルを読み書きできませんでした（{e.strerror or type(e).__name__}）。出力先の空き容量と書き込み権限を確認してください。", f"A file could not be read or written ({e.strerror or type(e).__name__}): check the free space and write permission of the output folder.") from e
     except MemoryError as e:
         _tidy(out, made_out)
         applog.logger.error("run failed: out of memory", exc_info=e)

@@ -180,7 +180,7 @@ def check_cmd(
 def run_cmd(
     delivery: Annotated[Path, typer.Argument(help="A studio's delivery: a folder of TGA, PNG / TIFF or PSD files, an OpenToonz .tlv (or a folder with one), a PaintBucket-Character folder, or one of our cut folders. Never modified.")],
     out: Annotated[Path, typer.Option("--out", help="New folder for the converted cut, report.html / report.json and the retake list (must not exist or be empty).")],
-    palette: Annotated[Optional[Path], typer.Option("--palette", help="palette.json (the colour model); default is the one in the delivery folder.")] = None,
+    palette: Annotated[Optional[Path], typer.Option("--palette", help="palette.json (the colour model; for a TLV, its .tpl palette); default is the one in the delivery folder.")] = None,
     studio_profile: Annotated[Optional[Path], typer.Option("--studio-profile", help="PSD deliveries: studio_profile.json (layer and file names); default is the one in the delivery folder.")] = None,
     timesheet: Annotated[Optional[Path], typer.Option("--timesheet", help="timesheet.csv for TGA and PNG / TIFF deliveries; default is one frame per drawing number.")] = None,
     lang: Annotated[str, typer.Option("--lang", help="Language of the retake list: ja (default), en, zh or all.")] = "ja",

@@ -235,3 +235,107 @@ def test_psd_without_its_settings_says_what_to_pass(clean: Path, tmp_path: Path)
     src2 = write_delivery(clean, tmp_path / "delivery2")
     (src2 / "palette.json").unlink()
     refused(run(str(src2), "--out", str(tmp_path / "o2")), "色指定", "--palette")
+
+
+# ---------------------------------------------------------------- odd files (Step 41 hardening)
+
+def test_a_second_format_in_the_folder_is_named_not_silently_dropped(tmp_path: Path) -> None:
+    src = tga_delivery(tmp_path)
+    (src / "B_0001.png").write_bytes(png_bytes(picture()))
+    res = run(str(src), "--out", str(tmp_path / "out"))
+    assert res.exit_code == 0 and "PNG / TIFF 1個" in res.output and "were not used" in res.output, res.output
+
+
+def test_a_colour_model_png_beside_psds_is_not_a_warning(clean: Path, tmp_path: Path) -> None:
+    pytest.importorskip("psd_tools")
+    from tests.fixtures.delivery import write_delivery
+
+    src = write_delivery(clean, tmp_path / "delivery")
+    (src / "model.png").write_bytes(png_bytes(picture()))
+    res = run(str(src), "--out", str(tmp_path / "out"))
+    assert res.exit_code == 0 and "使っていません" not in res.output, res.output
+
+
+@pytest.mark.parametrize("bad", ["[1, 2, 3]", "{not json", '{"parts": 5}'])
+def test_a_palette_json_that_is_not_a_colour_model_is_named(bad: str, tmp_path: Path) -> None:
+    src = tga_delivery(tmp_path)
+    (src / "palette.json").write_text(bad, encoding="utf-8")
+    res = run(str(src), "--out", str(tmp_path / "out"))
+    refused(res, "色指定 palette.json を読めません", "Cannot read the colour model palette.json")
+    assert "unexpected" not in res.output and not (tmp_path / "out").exists()
+
+
+@pytest.mark.parametrize("mode", ["L", "LA", "P", "1", "CMYK"])
+def test_wrong_colour_modes_are_refused_with_the_export_advice(mode: str, tmp_path: Path) -> None:
+    from PIL import Image
+
+    src = tmp_path / "d"
+    for kind in ("line", "paint"):
+        (src / kind).mkdir(parents=True)
+        Image.new(mode, (6, 4)).save(src / kind / ("A_0001.tif" if mode == "CMYK" else "A_0001.png"), "TIFF" if mode == "CMYK" else "PNG")
+    (src / "palette.json").write_text(json.dumps(PALETTE), encoding="utf-8")
+    res = run(str(src), "--out", str(tmp_path / "out"))
+    refused(res, "export RGB or RGBA")
+    assert not (tmp_path / "out").exists()
+
+
+@pytest.mark.parametrize("name,data", [("A_0001.tga", b""), ("A_0001.png", b""), ("A_0001.png", b"not a picture"), ("A_0001.tif", b"II*\x00")])
+def test_empty_and_fake_picture_files_are_refused(name: str, data: bytes, tmp_path: Path) -> None:
+    src = tmp_path / "d"
+    src.mkdir()
+    (src / name).write_bytes(data)
+    (src / "palette.json").write_text(json.dumps(PALETTE), encoding="utf-8")
+    res = run(str(src), "--out", str(tmp_path / "out"))
+    refused(res, name)
+    assert not (tmp_path / "out").exists()
+
+
+def test_a_picture_that_claims_an_absurd_size_is_refused_before_it_is_read(tmp_path: Path) -> None:
+    import struct
+    import zlib
+
+    def chunk(kind: bytes, body: bytes) -> bytes:
+        return struct.pack(">I", len(body)) + kind + body + struct.pack(">I", zlib.crc32(kind + body) & 0xFFFFFFFF)
+
+    src = tmp_path / "d"
+    src.mkdir()
+    (src / "A_0001.png").write_bytes(b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", struct.pack(">IIBBBBB", 200000, 200000, 8, 6, 0, 0, 0)) + chunk(b"IDAT", zlib.compress(b"\0" * 100)) + chunk(b"IEND", b""))
+    (src / "palette.json").write_text(json.dumps(PALETTE), encoding="utf-8")
+    refused(run(str(src), "--out", str(tmp_path / "out")), "A_0001.png")
+
+
+def test_japanese_and_spaced_folder_names_work(tmp_path: Path) -> None:
+    src = tga_delivery(tmp_path)
+    renamed = src.rename(tmp_path / "納品 第3話 C012")
+    res = run(str(renamed), "--out", str(tmp_path / "出力 先"))
+    assert res.exit_code == 0, res.output
+    check_outputs(tmp_path / "出力 先")
+
+
+def test_ctrl_c_leaves_no_half_written_folder(clean: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    def stop(cut):  # type: ignore[no-untyped-def]
+        raise KeyboardInterrupt
+
+    monkeypatch.setattr(pipeline, "run_all", stop)
+    res = run(str(clean), "--out", str(tmp_path / "out"))
+    assert res.exit_code != 0 and not (tmp_path / "out").exists()
+
+
+@pytest.mark.parametrize("err", [PermissionError(13, "Permission denied"), OSError(28, "No space left on device")])
+def test_a_disk_that_cannot_be_written_is_a_message(err: OSError, clean: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    def fail(*a, **k):  # type: ignore[no-untyped-def]
+        raise err
+
+    monkeypatch.setattr(pipeline, "write_html", fail)
+    res = run(str(clean), "--out", str(tmp_path / "out"))
+    refused(res, "読み書きできませんでした", "free space", err.strerror or "")
+    assert not (tmp_path / "out").exists()
+
+
+def test_pictures_too_big_for_the_machine_get_a_heads_up_and_still_run(clean: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    from animecheck import batch
+
+    monkeypatch.setattr(batch, "default_memory_mb", lambda: 50.0)
+    res = run(str(clean), "--out", str(tmp_path / "out"))
+    assert res.exit_code == 0 and "メモリ不足" in res.output and "out of memory" in res.output, res.output
+    check_outputs(tmp_path / "out")
