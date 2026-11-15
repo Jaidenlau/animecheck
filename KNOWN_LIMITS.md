@@ -664,3 +664,10 @@ Why, and what would change it:
 * **Cannot tell which side is wrong.** It says the delivery and the sheet disagree and gives both durations; whether the sheet or the render is right is for a person to decide. A drawing held one frame longer is two flags (that drawing is a frame too long, the next a frame too short).
 * **Changes too close together can be matched to the wrong partner** (sheet changes every frame or two with a shift of two frames); the tolerance drops to one frame there, which turns a two-frame shift into a missing and an extra change.
 
+## CUT_EDGE_FRAME (Step 44)
+
+* **Only the first and last frame of a clip.** A stray frame inside an episode file (at the join of two cuts) looks like one more frame of the neighbouring cut, which the picture cannot tell from correct timing, so joins are not examined. Use it on one cut per file.
+* **Needs a hard difference.** A stray frame from a similar scene (same location, a different angle, similar colours) can stay under the 0.45 histogram distance and is missed. Two stray frames are not flagged (they may be a deliberate 2-frame flash).
+* **No injector and no recall measurement on real footage.** The video injector plants errors inside pictures only, never on the first or last pictures, so `eval-video` shows 0 injected. Tested on hand-made 128x96 clips and on three clean synthetic clips (0 flags). Not tested: real episodes with slates, colour bars or audio tones at the head.
+* A clip that opens on a deliberate single-frame flash or title card of a different picture (rare) is flagged; the remedy is the 誤検出 button.
+

@@ -19,6 +19,7 @@ from animecheck.video.checks.color_pop import ColorPopCheck
 from animecheck.video.checks.element_drop import ElementDropCheck
 from animecheck.video.checks.frame_dup_drop import FrameDupDropCheck
 from animecheck.video.checks.jitter import JitterCheck
+from animecheck.video.checks.edge_frame import EdgeFrameCheck
 from animecheck.video.clip import Clip
 from animecheck.video.context import build_context
 from animecheck.video.retakes import render_html, write_retake_csv
@@ -26,7 +27,7 @@ from animecheck.video.schemas import VideoFlag, VideoReport
 
 log = logging.getLogger("animecheck")
 
-ALL_VIDEO_CHECKS: tuple[type[VideoCheck], ...] = (ColorPopCheck, ElementDropCheck, JitterCheck, FrameDupDropCheck, BlankFrameCheck)
+ALL_VIDEO_CHECKS: tuple[type[VideoCheck], ...] = (ColorPopCheck, ElementDropCheck, JitterCheck, FrameDupDropCheck, BlankFrameCheck, EdgeFrameCheck)
 
 
 def run_checks(clip: Clip, checks: tuple[type[VideoCheck], ...] = ALL_VIDEO_CHECKS, profile: str | Path | None = None, use_context: bool = True, progress=None, on_flag=None) -> list[VideoFlag]:  # type: ignore[no-untyped-def]

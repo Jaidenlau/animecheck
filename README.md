@@ -64,7 +64,7 @@ animecheck inject-video clips/clean_001.mp4 --out bad.mp4 --errors 20   # plants
 animecheck eval-video clips/clean_001.mp4 --work eval_work --errors 20  # the clean test, then recall and precision per code
 ```
 
-Codes: COLOR_POP (色パカ), ELEMENT_DROP (素材抜け), JITTER (ガタつき), FRAME_DUP_DROP (コマ重複・コマ落ち), BLANK_FRAME (空白フレーム). Flashes, impact frames,
+Codes: COLOR_POP (色パカ), ELEMENT_DROP (素材抜け), JITTER (ガタつき), FRAME_DUP_DROP (コマ重複・コマ落ち), BLANK_FRAME (空白フレーム), CUT_EDGE_FRAME (頭尻の1コマ残り). Flashes, impact frames,
 smears, fades, dissolves, static overlays and deliberate holds are recognised and do not raise flags at display confidence (SPEC 15.5). Footage is
 never committed. Limits are in KNOWN_LIMITS.md.
 
