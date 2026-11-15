@@ -686,3 +686,12 @@ Why, and what would change it:
 * **Dense horizontal patterns that move** (some screen tones, window blinds, scan-line overlays that scroll) can look like a comb and are flagged; the 誤検出 button is the remedy. Not seen in the clean clips.
 * The 4:2:0 chroma of an interlaced source (the colour combing) is not examined; only grey levels are.
 
+## BLOCK_BANDING (Step 47)
+
+* **Thresholds are from synthetic and re-encoded clips, not from real studio exports.** Block noise: clean clips 1.0 to 1.2, libx264 crf 18 up to 1.33 on a single frame, crf 40 and 60 kbit/s about 1.4 and up (3 clips, one source). A real episode with grain, a heavy texture or an unusual encoder may sit elsewhere; not measured.
+* **Banding is judged on one-level staircases only.** A gradient that has banded *and* been compressed (so its steps are no longer one level) is not seen as banding, and one that has been dithered is not banded. The check says nothing about whether a staircase is wanted: a deliberately posterised background with long one-level steps would be flagged.
+* **The encoder's own block noise on smooth gradients counts.** The test encoder (OpenCV mp4v at its default quality) puts block noise on a smooth gradient at every keyframe, and the check flags that, correctly; a smooth gradient therefore cannot be used as clean test content.
+* **Not judged below 480 px wide.** The existing 128x96 and 320x180 test clips scored as heavily compressed (a clip encoded twice with mp4v at 320x180 reaches 1.4); below 480 px the check stays silent rather than flag every small encode. A low-resolution proxy of an episode therefore gets no block-noise or banding verdict.
+* **Sampled, not every frame** (120 frames; at most 60 listed per flag), and **one frame is never enough** (a run of 4 sampled frames within 12 frames of each other): a single bad frame, such as a keyframe pumping in a long GOP, can be missed.
+* Grey levels only: chroma blocking and colour banding in a single channel are not examined.
+

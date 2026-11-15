@@ -557,10 +557,10 @@ SHAPE_STRONG_AREA_FACTOR: float = 3.0
 
 
 # SPEC 15 video QC (finished footage). Pixel sizes are at the analysis width (VIDEO_ANALYSIS_WIDTH); boxes are mapped back to the file.
-VIDEO_CODES: tuple[str, ...] = ("COLOR_POP", "ELEMENT_DROP", "JITTER", "FRAME_DUP_DROP", "BLANK_FRAME", "CUT_EDGE_FRAME", "VIDEO_SPEC", "INTERLACE_COMB")
+VIDEO_CODES: tuple[str, ...] = ("COLOR_POP", "ELEMENT_DROP", "JITTER", "FRAME_DUP_DROP", "BLANK_FRAME", "CUT_EDGE_FRAME", "VIDEO_SPEC", "INTERLACE_COMB", "BLOCK_BANDING")
 VIDEO_CODE_LABELS: dict[str, dict[str, str]] = {
-    "ja": {"COLOR_POP": "色パカ", "ELEMENT_DROP": "素材抜け", "JITTER": "ガタつき", "FRAME_DUP_DROP": "コマ重複・コマ落ち", "BLANK_FRAME": "空白フレーム", "CUT_EDGE_FRAME": "頭尻の1コマ残り", "VIDEO_SPEC": "解像度・フレームレート違い", "INTERLACE_COMB": "インターレースの残り"},
-    "en": {"COLOR_POP": "Colour pop", "ELEMENT_DROP": "Element drop", "JITTER": "Jitter", "FRAME_DUP_DROP": "Duplicated or dropped frame", "BLANK_FRAME": "Blank frame", "CUT_EDGE_FRAME": "Stray frame at the head or tail", "VIDEO_SPEC": "Resolution or frame rate differs from the spec", "INTERLACE_COMB": "Interlace combing left in the frames"},
+    "ja": {"COLOR_POP": "色パカ", "ELEMENT_DROP": "素材抜け", "JITTER": "ガタつき", "FRAME_DUP_DROP": "コマ重複・コマ落ち", "BLANK_FRAME": "空白フレーム", "CUT_EDGE_FRAME": "頭尻の1コマ残り", "VIDEO_SPEC": "解像度・フレームレート違い", "INTERLACE_COMB": "インターレースの残り", "BLOCK_BANDING": "ブロックノイズ・バンディング"},
+    "en": {"COLOR_POP": "Colour pop", "ELEMENT_DROP": "Element drop", "JITTER": "Jitter", "FRAME_DUP_DROP": "Duplicated or dropped frame", "BLANK_FRAME": "Blank frame", "CUT_EDGE_FRAME": "Stray frame at the head or tail", "VIDEO_SPEC": "Resolution or frame rate differs from the spec", "INTERLACE_COMB": "Interlace combing left in the frames", "BLOCK_BANDING": "Block noise or colour banding"},
 }
 VIDEO_CODE_MESSAGES: dict[str, dict[str, str]] = {
     "ja": {
@@ -572,6 +572,7 @@ VIDEO_CODE_MESSAGES: dict[str, dict[str, str]] = {
         "CUT_EDGE_FRAME": "カットの頭（または尻）に、別の絵が1コマだけ残っています",
         "VIDEO_SPEC": "動画の解像度またはフレームレートが、スタジオの規格と違います",
         "INTERLACE_COMB": "動く輪郭が櫛状にずれています（インターレースの残り）",
+        "BLOCK_BANDING": "映像にブロックノイズ、または色の段差（バンディング）が見えます",
     },
     "en": {
         "COLOR_POP": "A region changes colour for one or two frames",
@@ -582,9 +583,10 @@ VIDEO_CODE_MESSAGES: dict[str, dict[str, str]] = {
         "CUT_EDGE_FRAME": "A single frame of another picture is left at the head or tail of the cut",
         "VIDEO_SPEC": "The video's resolution or frame rate differs from the studio's spec",
         "INTERLACE_COMB": "Moving edges show comb-like interlace artefacts",
+        "BLOCK_BANDING": "Block noise or colour banding is visible in the picture",
     },
 }
-VIDEO_SEVERITY: dict[str, str] = {"COLOR_POP": "medium", "ELEMENT_DROP": "high", "JITTER": "medium", "FRAME_DUP_DROP": "medium", "BLANK_FRAME": "high", "CUT_EDGE_FRAME": "high", "VIDEO_SPEC": "high", "INTERLACE_COMB": "medium"}
+VIDEO_SEVERITY: dict[str, str] = {"COLOR_POP": "medium", "ELEMENT_DROP": "high", "JITTER": "medium", "FRAME_DUP_DROP": "medium", "BLANK_FRAME": "high", "CUT_EDGE_FRAME": "high", "VIDEO_SPEC": "high", "INTERLACE_COMB": "medium", "BLOCK_BANDING": "medium"}
 VIDEO_ANALYSIS_WIDTH: int = 320
 VIDEO_BLOCK_PX: int = 10  # block size of the region maps, at the analysis size
 VIDEO_MIN_REGION_SHARE: float = 0.015  # smallest region, as a share of the frame
@@ -648,6 +650,21 @@ VIDEO_COMB_MIN_SHARE: float = 0.2  # ... and this share of the moving blocks
 VIDEO_COMB_CLUSTER_GAP: int = 12  # combed frames this close are one flag
 VIDEO_COMB_CONFIDENCE: float = 0.8  # two or more combed frames
 VIDEO_COMB_SINGLE_CONFIDENCE: float = 0.7  # one combed frame
+
+# BLOCK_BANDING
+VIDEO_BLOCK_SAMPLES: int = 120  # frames read at full size
+VIDEO_BLOCK_MIN_WIDTH: int = 480  # narrower clips are not judged: at 128 to 320 px every encoder's own 8 to 16 px grid is a large part of the picture and scores as block noise
+VIDEO_BLOCK_STEP_LO: float = 2.0  # steps between neighbouring pixels counted for block edges: at least this many grey levels (a one-level step is a plain gradient) ...
+VIDEO_BLOCK_STEP_HI: float = 24.0  # ... and at most this many (larger ones are picture edges)
+VIDEO_BLOCK_RATIO: float = 1.35  # the strongest block-edge phase against the rest (clean footage 1.0 to 1.2, heavily compressed 1.4 and up)
+VIDEO_BLOCK_PEAK: float = 1.0  # and its mean step over the frame, in grey levels (a smaller step cannot be seen)
+VIDEO_BLOCK_MIN_FRAMES: int = 4  # sampled frames in a run before it is flagged
+VIDEO_BLOCK_CLUSTER_GAP: int = 12  # frames this close belong to one run
+VIDEO_BLOCK_CONFIDENCE: float = 0.7
+VIDEO_BAND_MIN_RUN: int = 10  # flat pixels between two one-level steps of a band
+VIDEO_BAND_MIN_STEPS: int = 4  # steps in a row for it to be a staircase
+VIDEO_BAND_SHARE: float = 0.15  # share of the sampled rows or columns that are staircases for the frame to count as banded
+VIDEO_BAND_ROW_STEP: int = 2  # every second row (and column) is read
 
 VIDEO_THUMB: tuple[int, int] = (32, 18)
 VIDEO_TRANSITION_WINDOWS: tuple[int, ...] = (3, 5, 8, 12, 16)
