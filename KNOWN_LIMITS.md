@@ -695,3 +695,13 @@ Why, and what would change it:
 * **Sampled, not every frame** (120 frames; at most 60 listed per flag), and **one frame is never enough** (a run of 4 sampled frames within 12 frames of each other): a single bad frame, such as a keyframe pumping in a long GOP, can be missed.
 * Grey levels only: chroma blocking and colour banding in a single channel are not examined.
 
+## The free check (Step 48)
+
+* **Only what is inside the case folder is purged.** The case holds a copy of the delivery; the studio's original (a download, an email attachment, a USB stick) is the operator's to delete (the intake and the purge both say so). Backups of the folder (Time Machine, a cloud sync that the warning does not recognise) keep their own copies. The sync warning looks at folder names (OneDrive, Dropbox, iCloud, Google Drive, ...) and at iCloud Desktop and Documents sync on macOS; it does not know every service.
+* **Deletion is ordinary file deletion, not secure erasure.** On an SSD or with snapshots the bytes may remain until overwritten. Full-disk encryption is the real protection.
+* **One cut or one clip per case.** A delivery of several cuts (a PaintBucket folder, two clips) is refused. Episode-level free checks are not supported.
+* **The review screen is the app's regular one.** A cel case opens the web UI straight into the cut (the same page as the demo mode, so it also shows the guided-demo button); footage opens the video player. There is no single page that shows both a case's status and its flags, and the page does not stop by itself: Ctrl+C in the terminal ends the review.
+* **"Confirmed" means a person clicked 正しい.** The export trusts those clicks; it does not re-check the flag. A flag whose clicks were made, then changed on another run of the same cut, uses the last click. Flags below the display line are only sent if a person marked them.
+* **The anonymous counts are anonymous by content, not by the folder.** `counts.json` has no name, file or id, but its folder is named by date and number, and the month of intake is in it; whoever knows the date can guess the case.
+* The purge-by reminder is printed and listed (`cases`); nothing runs on a schedule, so an overdue case is only noticed when someone runs `cases`.
+

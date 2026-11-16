@@ -226,6 +226,159 @@ def run_cmd(
         typer.echo(f"  リテイク表 / Retake list: {', '.join(str(p) for p in c.retake_files)}")
 
 
+# ---------------------------------------------------------------------------------------------------- free check (SPEC Step 48)
+def _case_error(command: str, e: Exception) -> typer.Exit:
+    _log_error(command, e)
+    typer.echo(str(e), err=True)
+    return typer.Exit(1)
+
+
+def _open_review(case_dir: Path, port: int | None, open_browser: bool) -> None:
+    """The app's own review screen on this case: a cel cut in the web UI, footage in the video player. Their 正しい / 誤検出 buttons save next to the cut or the report. Blocks until Ctrl+C."""
+    from animecheck import case as cases
+
+    c = cases.load_case(case_dir)
+    if c.kind == "cel":
+        cut = cases.cut_folder(case_dir, c)
+        serve_cmd(port=port or 8765, start=cut.parent, open_browser=open_browser, demo=False, notes=False, demo_cut=cut)
+    else:
+        serve_video_cmd(video=case_dir / c.review, report=case_dir / "run", credit="", port=port or 8766, open_browser=open_browser)
+
+
+def _review_summary(case_dir: Path) -> None:
+    from animecheck import case as cases
+
+    its = cases.items(case_dir)
+    ok, bad, open_ = cases.totals(its)
+    typer.echo(f"確認 / Review: 正しい {ok} · 誤検出 {bad} · 未確認 {open_}")
+    if open_:
+        typer.echo("  未確認が残っています。もう一度 / Not all reviewed: animecheck review " + str(case_dir))
+    else:
+        typer.echo("  次は / Next: animecheck export-case " + str(case_dir))
+
+
+@app.command("intake")
+def intake_cmd(
+    delivery: Annotated[Path, typer.Argument(help="What the studio sent for the free check: one cut (a cut folder, TGA, PNG / TIFF, PSD, TLV) or one finished clip (mp4, mov). Copied into the case; the original is not touched.")],
+    studio: Annotated[str, typer.Option("--studio", help="The studio's name (kept only in case.json, which the purge deletes).")],
+    root: Annotated[Optional[Path], typer.Option("--root", help="Where cases are kept (default ~/Desktop/passato-data/cases, or $PASSATO_CASES).")] = None,
+    review: Annotated[bool, typer.Option("--review/--no-review", help="Open the review screen when the check is done (default on).")] = True,
+    port: Annotated[Optional[int], typer.Option(help="Port of the review screen on 127.0.0.1.")] = None,
+    open_browser: Annotated[bool, typer.Option("--open/--no-open", help="Open the review screen in your browser.")] = True,
+) -> None:
+    """Free check, step 1: make a case folder, run the check, and open the review screen so a person marks the false alarms before anything is sent. Nothing is sent by this command."""
+    from animecheck import case as cases
+
+    _licence_gate()
+    try:
+        case_dir, c = cases.intake(delivery, studio, root, say=typer.echo)
+    except (cases.CaseError, ValueError) as e:
+        raise _case_error("intake", e) from e
+    typer.echo(f"ケース / Case: {case_dir}")
+    warn = cases.sync_warning(case_dir.parent)
+    if warn:
+        typer.echo(warn)
+    typer.echo(f"  {c.studio} · {c.kind} · {c.shown} 件（表示基準以上の指摘） / {c.shown} flag(s) at or above the display line (a draft: nothing is reviewed or sent yet)")
+    typer.echo(cases.reminder(c, case_dir))
+    typer.echo("次の手順 / Next:  1) review  2) export-case  3) purge")
+    if review:
+        typer.echo("確認画面を開きます。正しい / 誤検出 を付け終えたら Ctrl+C で閉じてください / Opening the review screen: mark every flag, then press Ctrl+C.")
+        try:
+            _open_review(case_dir, port, open_browser)
+        except KeyboardInterrupt:
+            pass
+        _review_summary(case_dir)
+
+
+@app.command("review")
+def review_cmd(
+    case: Annotated[str, typer.Argument(help="The case folder, or its id (20261116-01).")],
+    root: Annotated[Optional[Path], typer.Option("--root", help="Cases root, when CASE is an id.")] = None,
+    port: Annotated[Optional[int], typer.Option(help="Port on 127.0.0.1.")] = None,
+    open_browser: Annotated[bool, typer.Option("--open/--no-open")] = True,
+) -> None:
+    """Free check: open (again) the review screen of a case. Mark each flag 正しい or 誤検出, then Ctrl+C."""
+    from animecheck import case as cases
+
+    _licence_gate()
+    try:
+        case_dir = cases.resolve(case, root)
+        cases.load_case(case_dir)
+        _open_review(case_dir, port, open_browser)
+    except KeyboardInterrupt:
+        pass
+    except (cases.CaseError, ValueError) as e:
+        raise _case_error("review", e) from e
+    _review_summary(case_dir)
+
+
+@app.command("export-case")
+def export_case_cmd(
+    case: Annotated[str, typer.Argument(help="The case folder, or its id.")],
+    root: Annotated[Optional[Path], typer.Option("--root", help="Cases root, when CASE is an id.")] = None,
+    lang: Annotated[str, typer.Option("--lang", help="ja (default), en, zh or all.")] = "ja",
+    fmt: Annotated[str, typer.Option("--format", help="Retake list files: a comma list of xlsx, html, csv, pdf.")] = "xlsx,html",
+    skip_unreviewed: Annotated[bool, typer.Option("--skip-unreviewed", help="Send only what is confirmed even if some flags were never reviewed (they are left out).")] = False,
+) -> None:
+    """Free check, step 2: write send/ with only the flags a person confirmed: the Japanese report and the retake list, ready to send."""
+    from animecheck import case as cases
+
+    _licence_gate()
+    try:
+        case_dir = cases.resolve(case, root)
+        res = cases.export_confirmed(case_dir, lang, tuple(x.strip() for x in fmt.split(",") if x.strip()), skip_unreviewed)
+    except (cases.CaseError, ValueError) as e:
+        raise _case_error("export-case", e) from e
+    typer.echo(f"送付用 / Ready to send: {res.send}")
+    typer.echo(f"  確認済み {res.confirmed} 件を書き出しました（誤検出 {res.false_alarms} 件、未確認 {res.unreviewed} 件は含めていません） / {res.confirmed} confirmed flag(s) exported; {res.false_alarms} false alarm(s) and {res.unreviewed} unreviewed left out")
+    for f in res.files:
+        typer.echo(f"  {f.name}")
+    for w in res.warnings:
+        typer.echo(f"  ! {w}")
+    typer.echo("送付したら / After sending:  animecheck purge " + str(case_dir))
+
+
+@app.command("purge")
+def purge_cmd(
+    case: Annotated[str, typer.Argument(help="The case folder, or its id.")],
+    root: Annotated[Optional[Path], typer.Option("--root", help="Cases root, when CASE is an id.")] = None,
+    yes: Annotated[bool, typer.Option("--yes", help="Do not ask.")] = False,
+    force: Annotated[bool, typer.Option("--force", help="Purge even though the case was never exported.")] = False,
+) -> None:
+    """Free check, step 3: delete the studio's footage and everything made from it. Only an anonymous counts.json (true and false alarms per check) stays. This cannot be undone."""
+    from animecheck import case as cases
+
+    _licence_gate()
+    try:
+        case_dir = cases.resolve(case, root)
+        c = cases.load_case(case_dir)
+        inv = cases.inventory(case_dir)
+        if c.status != "exported" and not force:
+            cases.purge(case_dir, force=False)  # raises the "not exported yet" refusal
+        typer.echo(f"消去する / Will delete: {inv.files} ファイル / files, {inv.bytes / 1048576:.1f} MB in {case_dir}（残るのは counts.json だけ / only counts.json stays）")
+        if not yes and not typer.confirm("消去します。元に戻せません。よろしいですか？ / This cannot be undone. Delete?", default=False):
+            typer.echo("中止しました / Cancelled. Nothing was deleted.")
+            raise typer.Exit(1)
+        done = cases.purge(case_dir, force=force)
+    except (cases.CaseError, ValueError) as e:
+        raise _case_error("purge", e) from e
+    typer.echo(f"消去しました / Purged: {done.files} ファイル / files. 受け取った元のファイル（ダウンロード・メール添付）も削除してください / Delete the original download or attachment yourself.")
+
+
+@app.command("cases")
+def cases_cmd(root: Annotated[Optional[Path], typer.Option("--root", help="Cases root.")] = None) -> None:
+    """List the free-check cases: status and the date each must be purged by (overdue ones are marked)."""
+    from animecheck import case as cases
+
+    rows = cases.list_cases(root)
+    if not rows:
+        typer.echo("ケースはありません / No cases.")
+        return
+    for r in rows:
+        late = "  ⚠ 期限超過 / OVERDUE: animecheck purge " + r.id if r.overdue and r.status != "purged" else ""
+        typer.echo(f"{r.id}  {r.studio}  {r.status:<8} 受付 {r.created}  期限 {r.purge_by or '-'}  {r.detail}{late}")
+
+
 @app.command("check-video")
 def check_video_cmd(
     video: Annotated[Path, typer.Argument(help="Finished footage, .mp4 or .mov (never modified).")],

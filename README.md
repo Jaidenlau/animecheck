@@ -223,6 +223,18 @@ cut_001/
 
 `animecheck run <delivery> --out DIR` takes what a studio sent (a folder of TGA, PNG / TIFF or PSD files, an OpenToonz `.tlv`, a PaintBucket-Character folder, or one of our cut folders), finds the format itself, converts it into a new cut folder, checks every frame and writes `DIR/report.html` (Japanese by default), `report.json` and the retake list (`retake_list_ja.xlsx` and `.html`; `--lang all` and `--format csv,pdf` are options). The delivery is never changed. PSD deliveries also need `studio_profile.json` and `palette.json` in the folder (or `--studio-profile` and `--palette`).
 
+## The free check (one cut, results the same day, footage deleted after)
+
+Five commands; nothing in them ever sends anything.
+
+1. `animecheck intake <the studio's cut or clip> --studio "Studio name"`: copies it into a new case folder (under `~/Desktop/passato-data/cases`, or `--root`), runs the check, prints the **purge-by date (30 days)**, and opens the review screen.
+2. In the review screen mark every problem **正しい** (a real mistake) or **誤検出** (a false alarm), then press Ctrl+C in the terminal. `animecheck review <case>` opens it again.
+3. `animecheck export-case <case>`: writes `send/` with **only the problems you marked 正しい**: the Japanese report and the retake sheet (xlsx and html; `--format xlsx,html,pdf`). If some were never marked it says so and stops (`--skip-unreviewed` leaves them out).
+4. Send the files in `send/` yourself.
+5. `animecheck purge <case>` (and delete the studio's original download or attachment yourself): everything is deleted except an anonymous `counts.json` (true and false alarms per check). `animecheck cases` lists every case with its purge-by date and marks the overdue ones.
+
+Keep the cases folder somewhere that is not synced to a cloud service (the intake warns if it is).
+
 ## Windows package
 
 `Build apps` (Actions, by hand) builds `Passato-windows.zip` with its `.sha256` file and then unzips it on a fresh Windows machine and runs `Passato.exe run` on the demo cuts, an empty folder and a PSD delivery. The guide for a studio PC is `docs/install_ja.md` (PDF next to it); the one-page security note is `docs/security_ja.md`. The package is not code-signed, so Windows may show a SmartScreen warning; the guide says what to do.
